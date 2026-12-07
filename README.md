@@ -16,11 +16,17 @@ Permanent project rules live in [`.cursor/skills/drum-rhythm-trainer/`](.cursor/
 
 ## Play online (GitHub Pages)
 
-HTTPS site (Web MIDI works in Chrome/Edge):
+**Public URL (after Pages is enabled):** https://andrefog.github.io/DrumTrainner/
 
-**https://andrefog.github.io/DrumTrainner/**
+Root `index.html` redirects to [`mvp-phase1/`](https://andrefog.github.io/DrumTrainner/mvp-phase1/). Source on GitHub: branch **`main`**, folder **`/` (root)**.
 
-Root redirects to [`mvp-phase1/`](https://andrefog.github.io/DrumTrainner/mvp-phase1/). Pages is deployed from the `main` branch at `/` (repository root).
+If the URL still 404s, the repo owner must enable Pages once:
+
+1. Open https://github.com/andrefog/DrumTrainner/settings/pages  
+2. **Build and deployment → Source:** Deploy from a branch  
+3. Branch: **`main`** · Folder: **`/ (root)`** · Save  
+
+HTTPS + Web MIDI work in Chrome/Edge once the site is live.
 
 ## Run Phase 1 MVP locally (HTTP)
 
