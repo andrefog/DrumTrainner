@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "title": "Fixture: Groove Demo",
+  "bpm": 108,
+  "timeSignature": [
+    4,
+    4
+  ],
+  "audio": {
+    "drums": null,
+    "backing": null
+  },
+  "sections": [
+    {
+      "id": "verse",
+      "name": "Groove Verso",
+      "startBar": 0,
+      "barCount": 3,
+      "kind": "groove"
+    },
+    {
+      "id": "fill",
+      "name": "Virada",
+      "startBar": 3,
+      "barCount": 1,
+      "kind": "fill"
+    }
+  ],
+  "notes": [
+    {
+      "bar": 0,
+      "t": 0.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 0,
+      "t": 0.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 0,
+      "t": 1.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 0,
+      "t": 1.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 0,
+      "t": 2.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 0,
+      "t": 2.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 0,
+      "t": 3.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 0,
+      "t": 3.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 0,
+      "t": 0,
+      "piece": "kick",
+      "vel": 110
+    },
+    {
+      "bar": 0,
+      "t": 2,
+      "piece": "kick",
+      "vel": 105
+    },
+    {
+      "bar": 0,
+      "t": 1,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 0,
+      "t": 3,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 1,
+      "t": 0.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 1,
+      "t": 0.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 1,
+      "t": 1.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 1,
+      "t": 1.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 1,
+      "t": 2.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 1,
+      "t": 2.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 1,
+      "t": 3.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 1,
+      "t": 3.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 1,
+      "t": 0,
+      "piece": "kick",
+      "vel": 110
+    },
+    {
+      "bar": 1,
+      "t": 2,
+      "piece": "kick",
+      "vel": 105
+    },
+    {
+      "bar": 1,
+      "t": 1,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 1,
+      "t": 3,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 2,
+      "t": 0.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 2,
+      "t": 0.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 2,
+      "t": 1.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 2,
+      "t": 1.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 2,
+      "t": 2.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 2,
+      "t": 2.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 2,
+      "t": 3.0,
+      "piece": "hihat_closed",
+      "vel": 90
+    },
+    {
+      "bar": 2,
+      "t": 3.5,
+      "piece": "hihat_closed",
+      "vel": 70
+    },
+    {
+      "bar": 2,
+      "t": 0,
+      "piece": "kick",
+      "vel": 110
+    },
+    {
+      "bar": 2,
+      "t": 2,
+      "piece": "kick",
+      "vel": 105
+    },
+    {
+      "bar": 2,
+      "t": 1,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 2,
+      "t": 3,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 3,
+      "t": 0,
+      "piece": "snare",
+      "vel": 100
+    },
+    {
+      "bar": 3,
+      "t": 0.5,
+      "piece": "tom_high",
+      "vel": 105
+    },
+    {
+      "bar": 3,
+      "t": 1,
+      "piece": "tom_mid",
+      "vel": 108
+    },
+    {
+      "bar": 3,
+      "t": 1.5,
+      "piece": "tom_floor",
+      "vel": 110
+    },
+    {
+      "bar": 3,
+      "t": 2,
+      "piece": "snare",
+      "vel": 112
+    },
+    {
+      "bar": 3,
+      "t": 2.5,
+      "piece": "tom_high",
+      "vel": 100
+    },
+    {
+      "bar": 3,
+      "t": 3,
+      "piece": "tom_floor",
+      "vel": 115
+    },
+    {
+      "bar": 3,
+      "t": 3.5,
+      "piece": "crash",
+      "vel": 120
+    },
+    {
+      "bar": 3,
+      "t": 3.5,
+      "piece": "kick",
+      "vel": 120
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+import type { PieceId } from "../types/score";
+import type { AudioClock } from "./AudioClock";
+
+type HitSpec = {
+  type: "sine" | "square" | "sawtooth" | "triangle" | "highpass";
+  f0: number;
+  f1?: number;
+  dur: number;
+  gain: number;
+  noise?: boolean;
+};
+
+const SPECS: Record<string, HitSpec> = {
+  kick: { type: "sine", f0: 140, f1: 48, dur: 0.22, gain: 0.55 },
+  snare: { type: "triangle", f0: 220, f1: 160, dur: 0.14, gain: 0.35, noise: true },
+  hihat_closed: { type: "highpass", f0: 8000, dur: 0.05, gain: 0.2, noise: true },
+  hihat_open: { type: "highpass", f0: 7000, dur: 0.28, gain: 0.18, noise: true },
+  tom_high: { type: "sine", f0: 260, f1: 180, dur: 0.16, gain: 0.35 },
+  tom_mid: { type: "sine", f0: 190, f1: 120, dur: 0.18, gain: 0.38 },
+  tom_floor: { type: "sine", f0: 130, f1: 80, dur: 0.22, gain: 0.4 },
+  ride: { type: "square", f0: 520, f1: 480, dur: 0.35, gain: 0.12 },
+  crash: { type: "sawtooth", f0: 600, f1: 300, dur: 0.55, gain: 0.16, noise: true },
+};
+
+export class Synth {
+  constructor(private clock: AudioClock) {}
+
+  click(when: number, accent: boolean) {
+    const ctx = this.clock.ensure();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "square";
+    o.frequency.setValueAtTime(accent ? 1320 : 880, when);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(accent ? 0.22 : 0.12, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + (accent ? 0.07 : 0.045));
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(when);
+    o.stop(when + 0.09);
+  }
+
+  hit(pieceId: PieceId, when: number | null, vel: number) {
+    const ctx = this.clock.ensure();
+    const v = Math.max(0.05, Math.min(1, (vel || 100) / 127));
+    const t = when == null ? ctx.currentTime : when;
+    const s = SPECS[pieceId] || SPECS.snare;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(s.gain * v, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
+    g.connect(ctx.destination);
+
+    if (s.noise) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * s.dur));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      if (s.type === "highpass") {
+        const f = ctx.createBiquadFilter();
+        f.type = "highpass";
+        f.frequency.value = s.f0;
+        src.connect(f);
+        f.connect(g);
+      } else {
+        src.connect(g);
+      }
+      src.start(t);
+      src.stop(t + s.dur);
+    }
+    if (s.type !== "highpass") {
+      const o = ctx.createOscillator();
+      o.type = s.type;
+      o.frequency.setValueAtTime(s.f0, t);
+      if (s.f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, s.f1), t + s.dur * 0.85);
+      o.connect(g);
+      o.start(t);
+      o.stop(t + s.dur);
+    }
+  }
+}

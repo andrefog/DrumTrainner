@@ -1,0 +1,209 @@
+import { AudioClock } from "../audio/AudioClock";
+import { Synth } from "../audio/Synth";
+import { HitJudge } from "../judge/HitJudge";
+import { InputHub, type MidiDevice } from "../input/InputHub";
+import { Render } from "../render/Render";
+import { PRESETS } from "../score/presets";
+import { ScoreLoop } from "../score/ScoreLoop";
+import type { PieceId, Score, VisualMode } from "../types/score";
+
+export type HudSnapshot = {
+  combo: number;
+  mult: number;
+  score: number;
+  accuracy: number;
+  perfect: number;
+  earlyLate: number;
+  miss: number;
+  judgment: string;
+  judgmentClass: string;
+  msText: string;
+  playing: boolean;
+  sectionLabel: string;
+  nextSection: { next: string; current: string; barsLeft: number };
+  midiMonitor: string;
+  midiDevices: MidiDevice[];
+  midiSelectedId: string;
+  flashPiece: PieceId | null;
+};
+
+type HudListener = (hud: HudSnapshot) => void;
+
+/** Composes clock, loop, judge, input, and renderers for the React shell. */
+export class GameEngine {
+  clock = new AudioClock();
+  synth = new Synth(this.clock);
+  loop = new ScoreLoop(this.clock, this.synth);
+  judge = new HitJudge(this.clock, this.synth, this.loop);
+  input = new InputHub(this.clock, this.judge);
+  render = new Render(this.clock, this.loop, this.judge);
+
+  private raf = 0;
+  private lastFrameAC: number | null = null;
+  private hudListeners = new Set<HudListener>();
+  private sectionLabel = "Seção: —";
+  private nextSection = { next: "—", current: "—", barsLeft: 0 };
+  private midiMonitor = "MIDI: —";
+  private midiDevices: MidiDevice[] = [];
+  private midiSelectedId = "";
+  private flashPiece: PieceId | null = null;
+  private flashTimer = 0;
+  private started = false;
+
+  constructor() {
+    this.clock.bind(
+      this.synth,
+      () => this.loop.scheduleGuideWindow(),
+      () => this.emitHud(),
+    );
+    this.judge.listeners = {
+      onHud: () => this.emitHud(),
+      onFlashPiece: (id) => {
+        this.flashPiece = id;
+        this.emitHud();
+        window.clearTimeout(this.flashTimer);
+        this.flashTimer = window.setTimeout(() => {
+          this.flashPiece = null;
+          this.emitHud();
+        }, 120);
+      },
+    };
+    this.input.listeners = {
+      onMidiMonitor: (text) => {
+        this.midiMonitor = text;
+        this.emitHud();
+      },
+      onDevices: (devices, selectedId) => {
+        this.midiDevices = devices;
+        this.midiSelectedId = selectedId;
+        this.emitHud();
+      },
+    };
+    this.render.soft = {
+      onSectionLabel: (text) => {
+        this.sectionLabel = text;
+      },
+      onNextSection: (info) => {
+        this.nextSection = info;
+      },
+    };
+  }
+
+  subscribe(listener: HudListener): () => void {
+    this.hudListeners.add(listener);
+    listener(this.snapshot());
+    return () => this.hudListeners.delete(listener);
+  }
+
+  snapshot(): HudSnapshot {
+    const j = this.judge.lastJudgment;
+    const map: Record<string, [string, string]> = {
+      perfect: ["PERFEITO", "perfect"],
+      early: ["CEDO", "early"],
+      late: ["TARDE", "late"],
+      miss: ["ERRO", "miss"],
+    };
+    const [judgment, judgmentClass] = j ? map[j] : ["—", ""];
+    return {
+      combo: this.judge.combo,
+      mult: this.judge.multiplier(),
+      score: this.judge.score,
+      accuracy: this.judge.accuracy(),
+      perfect: this.judge.perfect,
+      earlyLate: this.judge.earlyLate,
+      miss: this.judge.miss,
+      judgment,
+      judgmentClass,
+      msText: `Δ ${this.judge.lastMs > 0 ? "+" : ""}${this.judge.lastMs} ms`,
+      playing: this.clock.playing && !this.clock.paused,
+      sectionLabel: this.sectionLabel,
+      nextSection: this.nextSection,
+      midiMonitor: this.midiMonitor,
+      midiDevices: this.midiDevices,
+      midiSelectedId: this.midiSelectedId,
+      flashPiece: this.flashPiece,
+    };
+  }
+
+  private emitHud() {
+    const snap = this.snapshot();
+    for (const l of this.hudListeners) l(snap);
+  }
+
+  start(gameCanvas: HTMLCanvasElement, upperCanvas: HTMLCanvasElement) {
+    if (this.started) {
+      this.render.attach(gameCanvas, upperCanvas);
+      return;
+    }
+    this.started = true;
+    this.render.attach(gameCanvas, upperCanvas);
+    this.loadScore(PRESETS.groove_verso);
+    const frame = () => {
+      const now = this.clock.ctx ? this.clock.ctx.currentTime : 0;
+      let dt = 1 / 60;
+      if (this.lastFrameAC != null && this.clock.ctx) {
+        dt = Math.min(0.05, Math.max(0, now - this.lastFrameAC));
+      }
+      this.lastFrameAC = now;
+      this.render.draw(dt);
+      // Soft HUD fields update every frame without forcing React re-render storms:
+      // emit occasionally when section text changes.
+      this.raf = requestAnimationFrame(frame);
+    };
+    this.raf = requestAnimationFrame(frame);
+    void this.input.init();
+  }
+
+  stopLoop() {
+    cancelAnimationFrame(this.raf);
+    this.render.detach();
+  }
+
+  loadScore(score: Score) {
+    this.loop.load(score);
+    this.clock.stop();
+    this.clock.bpm = score.bpm;
+    this.clock.beatsPerBar = score.timeSignature[0] || 4;
+    this.judge.reset();
+    this.loop.ensureFuture(0);
+    this.emitHud();
+  }
+
+  loadPreset(id: string) {
+    const score = PRESETS[id];
+    if (!score) return;
+    const playing = this.clock.playing && !this.clock.paused;
+    this.loadScore(score);
+    if (playing) this.clock.play();
+  }
+
+  stopReset() {
+    this.clock.stop();
+    this.loop.resetQueue();
+    this.judge.reset();
+    this.judge.floaters = [];
+    if (this.loop.score) this.loop.ensureFuture(0);
+    this.emitHud();
+  }
+
+  togglePlay() {
+    this.clock.ensure();
+    this.clock.toggle();
+  }
+
+  setMode(mode: VisualMode) {
+    this.render.mode = mode;
+  }
+
+  setZoom(z: number) {
+    this.render.zoom = z;
+  }
+
+  setColoredNotes(v: boolean) {
+    this.render.coloredNotes = v;
+  }
+
+  getBpm() {
+    return this.clock.bpm;
+  }
+}

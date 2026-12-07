@@ -75,9 +75,17 @@ Phases, sync model, score contract details, and folder layout: `references/archi
 
 ## Phase 1 checklist (quick)
 
-- [ ] Master clock = `AudioContext.currentTime` + lookahead scheduler
-- [ ] Infinite loop keeps ≥6 future bars queued; discards past notes
-- [ ] Web MIDI + keyboard; velocity 0 / noteOff filtered; ~25–30ms debounce per piece
-- [ ] Hit windows: Perfect ≤45ms, Early/Late ≤95ms, Miss >95ms
-- [ ] UI 100vh, no page scroll; modes switchable live
-- [ ] Local HTTP server required for Web MIDI (not `file://`)
+- [x] Master clock = `AudioContext.currentTime` + lookahead scheduler
+- [x] Infinite loop keeps ≥6 future bars queued; discards past notes
+- [x] Web MIDI + keyboard; velocity 0 / noteOff filtered; ~25–30ms debounce per piece
+- [x] Hit windows: Perfect ≤45ms, Early/Late ≤95ms, Miss >95ms
+- [x] UI 100vh, no page scroll; modes switchable live
+- [x] Local HTTP server required for Web MIDI (not `file://`)
+
+## Phase 2 checklist (quick)
+
+- [x] Vite React+TS frontend with modular audio / MIDI / judge / renderers
+- [x] FastAPI jobs API: create / status / score + storage URLs
+- [x] Pipeline wired: ingest → Demucs `htdemucs` (optional) → BPM → JSON score (`sections[]` included)
+- [x] Fixture path for demo without GPU/Demucs (`backend/fixtures/`)
+- [x] README documents Phase 1 Pages + Phase 2 local run

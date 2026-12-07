@@ -1,0 +1,11 @@
+# Optional: real Demucs `htdemucs` separation (large download on first run).
+# Install AFTER requirements.txt, preferably with a CUDA torch wheel if you have a GPU.
+#
+#   pip install -r requirements.txt
+#   pip install -r requirements-demucs.txt
+#
+# First Demucs job downloads the pretrained `htdemucs` weights (~ hundreds of MB).
+
+demucs>=4.0.0
+torch>=2.1.0
+torchaudio>=2.1.0
