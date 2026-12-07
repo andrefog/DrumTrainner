@@ -62,7 +62,7 @@ API: http://127.0.0.1:8000/api/health · docs: http://127.0.0.1:8000/docs
 
 If Demucs / the separation service / ffmpeg is missing, the job **fails** with clear PT-BR instructions. It does **not** silently load the fixture or invent a fake “song” score. Use **Carregar fixture** for the offline demo — that button is separate on purpose.
 
-Artifacts land in `backend/storage/` (gitignored). Score `audio` contract:
+Artifacts land in `backend/storage/` (gitignored). Each job also persists **`job.json`** + **`request.json`** so status survives `uvicorn --reload`; incomplete jobs are re-queued on startup when possible (otherwise the UI shows a PT-BR “servidor reiniciou / job expirou” message — never raw `{"detail":...}`). Score `audio` contract:
 
 ```json
 {

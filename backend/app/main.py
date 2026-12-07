@@ -10,12 +10,17 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import STORAGE_ROOT
-from .jobs import create_job, get_job, list_jobs, load_score
+from .jobs import bootstrap_jobs_from_disk, create_job, get_job, list_jobs, load_score
 from .models import Capabilities, JobCreate, JobStatus
 from .pipeline.capabilities import detect
 from .pipeline.fixture import ensure_repo_fixture_files
 
 app = FastAPI(title="DrumTrainner Phase 2 API", version="0.2.0")
+
+# Stable machine codes for the frontend to map into PT-BR (never show raw JSON).
+JOB_NOT_FOUND = "job_not_found"
+JOB_NOT_READY = "job_not_ready"
+SCORE_MISSING = "score_missing"
 
 app.add_middleware(
     CORSMiddleware,
@@ -32,6 +37,13 @@ app.mount("/storage", StaticFiles(directory=str(STORAGE_ROOT)), name="storage")
 @app.on_event("startup")
 def _startup() -> None:
     ensure_repo_fixture_files()
+    # Reload jobs from backend/storage so uvicorn --reload does not wipe in-memory state.
+    stats = bootstrap_jobs_from_disk()
+    if stats["loaded"]:
+        print(
+            f"[jobs] restored {stats['loaded']} from disk "
+            f"(resumed={stats['resumed']}, interrupted={stats['interrupted']})"
+        )
 
 
 @app.get("/api/health")
@@ -96,7 +108,7 @@ async def api_upload_job(
 def api_get_job(job_id: str) -> JobStatus:
     job = get_job(job_id)
     if not job:
-        raise HTTPException(404, "job not found")
+        raise HTTPException(404, detail={"code": JOB_NOT_FOUND, "message": "job not found"})
     return job
 
 
@@ -104,13 +116,20 @@ def api_get_job(job_id: str) -> JobStatus:
 def api_get_score(job_id: str) -> dict:
     job = get_job(job_id)
     if not job:
-        raise HTTPException(404, "job not found")
+        raise HTTPException(404, detail={"code": JOB_NOT_FOUND, "message": "job not found"})
     if job.status != "done":
-        raise HTTPException(409, f"job not ready (status={job.status})")
+        raise HTTPException(
+            409,
+            detail={
+                "code": JOB_NOT_READY,
+                "message": f"job not ready (status={job.status})",
+                "status": job.status,
+            },
+        )
     try:
         return load_score(job_id)
     except FileNotFoundError as exc:
-        raise HTTPException(404, "score missing") from exc
+        raise HTTPException(404, detail={"code": SCORE_MISSING, "message": "score missing"}) from exc
 
 
 @app.get("/api/fixtures/sample_score")
