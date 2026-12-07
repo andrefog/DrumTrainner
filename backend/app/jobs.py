@@ -11,11 +11,21 @@ from typing import Any, Optional
 from .config import STORAGE_ROOT, STORAGE_URL_PREFIX
 from .models import JobStatus
 from .pipeline.analyze import estimate_bpm
-from .pipeline.capabilities import detect
+from .pipeline.capabilities import detect, explain_pipeline_error, missing_for_url
 from .pipeline.fixture import materialize_fixture_job
 from .pipeline.ingest import download_url, save_upload
 from .pipeline.separate import separate_demucs, separate_passthrough
 from .pipeline.transcribe import transcribe_drums
+
+# Machine keys → short PT-BR reasons shown in job.warning / job.error
+_REASON_PT = {
+    "ffmpeg_missing": "ffmpeg ausente (WinError 2 / não encontrado no PATH)",
+    "demucs_missing": "Demucs ausente — stems reais não foram gerados",
+    "ytdlp_error": "falha no yt-dlp ao baixar a URL",
+    "librosa_missing": "librosa ausente — não foi possível transcrever",
+    "pipeline_error": "falha no pipeline de áudio",
+    "tools_missing": "ferramentas de processamento incompletas",
+}
 
 
 _lock = threading.Lock()
@@ -108,6 +118,30 @@ def _run_job(
             _finish(job_id, score, mode="fixture")
             return
 
+        caps = detect()
+        # Without yt-dlp or ffmpeg, real URL/upload processing cannot produce stems.
+        # Fall back to fixture immediately with an explicit warning (not a fake success).
+        if source == "url" and not caps.get("yt_dlp"):
+            _fixture_fallback(
+                job_id,
+                d,
+                title,
+                progress,
+                reason_key="ytdlp_error",
+                detail="yt-dlp não está instalado",
+            )
+            return
+        if not caps.get("ffmpeg"):
+            _fixture_fallback(
+                job_id,
+                d,
+                title,
+                progress,
+                reason_key="ffmpeg_missing",
+                detail="ffmpeg não está no PATH",
+            )
+            return
+
         if source == "url":
             if not url:
                 raise RuntimeError("URL is required")
@@ -119,16 +153,22 @@ def _run_job(
         else:
             raise RuntimeError(f"Unknown source: {source}")
 
-        caps = detect()
         if caps["demucs"]:
             drums, backing = separate_demucs(audio, d, progress)
             used_mode = "demucs"
+            warning = None
         else:
             drums, backing = separate_passthrough(audio, d, progress)
-            used_mode = "fallback"
+            used_mode = "partial"
+            warning = (
+                f"{_REASON_PT['demucs_missing']}. "
+                "Áudio processado sem separação de stems (passthrough)."
+            )
 
         bpm = estimate_bpm(drums, progress)
-        score_title = title or (f"Transcrição ({used_mode})" if not url else f"URL · {used_mode}")
+        score_title = title or (
+            f"Transcrição ({used_mode})" if not url else f"URL · {used_mode}"
+        )
         score = transcribe_drums(
             drums,
             bpm,
@@ -138,19 +178,67 @@ def _run_job(
             backing_name=backing.name,
         )
         (d / "score.json").write_text(json.dumps(score, indent=2), encoding="utf-8")
-        _finish(job_id, score, mode=used_mode)
+        _finish(job_id, score, mode=used_mode, warning=warning)
     except Exception as exc:
         traceback.print_exc()
-        _update(
-            job_id,
-            status="error",
-            stage="error",
-            progress=1.0,
-            error=str(exc),
-        )
+        reason_key = explain_pipeline_error(exc)
+        try:
+            _fixture_fallback(
+                job_id,
+                d,
+                title,
+                progress,
+                reason_key=reason_key,
+                detail=str(exc),
+            )
+        except Exception as fallback_exc:
+            traceback.print_exc()
+            _update(
+                job_id,
+                status="error",
+                stage="error",
+                progress=1.0,
+                error=f"{_REASON_PT.get(reason_key, reason_key)}: {exc} | fallback: {fallback_exc}",
+                warning=None,
+            )
 
 
-def _finish(job_id: str, score: dict[str, Any], mode: str) -> None:
+def _fixture_fallback(
+    job_id: str,
+    d: Path,
+    title: str | None,
+    progress,
+    *,
+    reason_key: str,
+    detail: str,
+) -> None:
+    """Load demo fixture after YouTube/upload processing failed or tools are missing."""
+    progress("fixture-fallback", 0.8)
+    reason = _REASON_PT.get(reason_key, reason_key)
+    missing = missing_for_url()
+    missing_txt = f" Ausentes: {', '.join(missing)}." if missing else ""
+    warning = (
+        f"Processamento YouTube/áudio falhou ({reason}). "
+        f"Detalhe: {detail}.{missing_txt} "
+        "Carregando fixture local — stems reais NÃO foram gerados."
+    )
+    score = materialize_fixture_job(
+        d,
+        job_id,
+        title or "Fixture (após falha YouTube)",
+        progress,
+    )
+    score["title"] = title or "Fixture local (fallback)"
+    (d / "score.json").write_text(json.dumps(score, indent=2), encoding="utf-8")
+    _finish(job_id, score, mode="fixture_fallback", warning=warning)
+
+
+def _finish(
+    job_id: str,
+    score: dict[str, Any],
+    mode: str,
+    warning: str | None = None,
+) -> None:
     _update(
         job_id,
         status="done",
@@ -159,6 +247,8 @@ def _finish(job_id: str, score: dict[str, Any], mode: str) -> None:
         mode=mode,
         title=score.get("title"),
         scoreUrl=f"{STORAGE_URL_PREFIX}/{job_id}/score.json",
+        warning=warning,
+        error=None,
         artifacts={
             "drums": score.get("audio", {}).get("drums"),
             "backing": score.get("audio", {}).get("backing"),

@@ -80,6 +80,10 @@ export class Render {
 
   draw(dt: number) {
     if (!this.ctx || !this.uctx) return;
+    // Re-measure if layout wasn't ready on attach (0×0 stage → blank highway).
+    if (this._cssW < 2 || this._cssH < 2 || this._uW < 2 || this._uH < 2) {
+      this._resize();
+    }
     const beat = this.clock.currentBeat();
     this.loop.ensureFuture(beat);
     if (this.clock.playing && !this.clock.paused) this.judge.scanMisses(beat);
