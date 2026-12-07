@@ -74,12 +74,13 @@ Artifacts land in `backend/storage/` (gitignored). Each job also persists **`job
 }
 ```
 
-Transcription always uses the **drums** stem. Piece labels come from **band-energy heuristics** on short onset windows (kick / snare / toms / hats / cymbals → canonical piece IDs). This is a practice sketch, not a finished chart:
+Transcription always uses the **drums** stem. Piece labels come from **multi-band onset detection** + **soft template scores** (peak Hz, tonality, rolloff, ZCR) with **multi-label** emission for overlapping hits (kick/tom + hat). Still a practice sketch — not ADTOF-class:
 
-- Overlapping hits (kick+hat, tom+hat) usually collapse to one piece
+- Kick+hat / floor-tom+hat can emit two pieces; three-way stacks are under-detected
 - Hi-hat pedal vs stick, ghost notes, and cymbal identity are often wrong
 - Timing is quantized to 16th notes (expressive microtiming is lost)
-- Edit notes in the score when the automatic transcription misses the groove
+- UI shows a PT-BR note that transcription is **provisional**; the **stem mixer** is the reliable reference
+- Regression: `backend/tests/test_sna_intro_transcription.py` (SNA-like floor tom + hat pedal)
 
 ### Frontend (Vite + React + TypeScript)
 
