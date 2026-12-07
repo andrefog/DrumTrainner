@@ -74,7 +74,12 @@ Artifacts land in `backend/storage/` (gitignored). Each job also persists **`job
 }
 ```
 
-Transcription always uses the **drums** stem.
+Transcription always uses the **drums** stem. Piece labels come from **band-energy heuristics** on short onset windows (kick / snare / toms / hats / cymbals → canonical piece IDs). This is a practice sketch, not a finished chart:
+
+- Overlapping hits (kick+hat, tom+hat) usually collapse to one piece
+- Hi-hat pedal vs stick, ghost notes, and cymbal identity are often wrong
+- Timing is quantized to 16th notes (expressive microtiming is lost)
+- Edit notes in the score when the automatic transcription misses the groove
 
 ### Frontend (Vite + React + TypeScript)
 
@@ -86,7 +91,7 @@ npm run dev
 
 Open http://localhost:5173/ — Vite proxies `/api` and `/storage` to the backend on port 8000.
 
-**Mixer (PT-BR):** after a real Demucs job, use **Ouvir** / **Solo** for Voz, Guitarra/other, Baixo, Bateria guia. Defaults: accompaniment on, drums guide muted. Mix runs on `AudioContext` with the transport clock.
+**Mixer (PT-BR):** when the score `audio` object has stem URLs (Demucs job or multi-stem fixture), **Ouvir** / **Solo** for Voz, Guitarra/other, Baixo, Bateria guia become usable immediately. Stems decode into `AudioContext` and follow the transport clock. Defaults: accompaniment on, drums guide muted.
 
 ---
 

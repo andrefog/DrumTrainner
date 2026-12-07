@@ -16,7 +16,7 @@ import {
   type Capabilities,
   type JobStatus,
 } from "./api/client";
-import { DEFAULT_STEM_MUTE, type StemMuteState } from "./audio/StemMixer";
+import { DEFAULT_STEM_MUTE, scoreHasMixerAudio, type StemMuteState } from "./audio/StemMixer";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
@@ -111,13 +111,16 @@ export default function App() {
         setJobStatus(formatJobProgress(st));
         if (st.status === "done") {
           const score = await getJobScore(id);
-          engine.loadScore(score);
           setBpm(score.bpm);
           setPresetId("");
           setStemMute({ ...DEFAULT_STEM_MUTE });
           setStemSolo(null);
-          // Allow decode to finish before advertising mixer
-          window.setTimeout(() => setStemsReady(engine.hasStems()), 400);
+          // Enable Ouvir/Solo as soon as the score exposes stem URLs (do not wait on decode).
+          const hasUrls = scoreHasMixerAudio(score.audio);
+          setStemsReady(hasUrls);
+          const decoded = await engine.loadScore(score);
+          // Keep enabled if URLs exist even when a stem fails to decode; otherwise use buffers.
+          setStemsReady(hasUrls || decoded || engine.hasStems());
           const msg = formatJobDoneMessage(st, score.title);
           if (st.mode === "demucs" || st.mode === "demucs_service" || st.mode === "fixture") {
             setJobTone("ok");
@@ -261,7 +264,10 @@ export default function App() {
               const id = e.target.value;
               setPresetId(id);
               if (id) {
-                engine.loadPreset(id);
+                setStemsReady(false);
+                setStemMute({ ...DEFAULT_STEM_MUTE });
+                setStemSolo(null);
+                void engine.loadPreset(id);
                 setBpm(PRESETS[id].bpm);
               }
             }}
@@ -442,8 +448,8 @@ export default function App() {
         <strong>Mixer</strong>
         <span className="mixer-hint">
           {stemsReady
-            ? "Acompanhamento ligado; bateria guia opcional (AudioContext)"
-            : "Carregue um score com stems (URL/upload + Demucs) para misturar"}
+            ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
+            : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
         </span>
         {STEM_LABELS.map(({ id, label }) => (
           <div key={id} className="stem-row">

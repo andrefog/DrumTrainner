@@ -91,6 +91,11 @@ def materialize_fixture_job(job_dir: Path, job_id: str, title: str | None, progr
     score_dst = job_dir / "score.json"
 
     shutil.copyfile(FIXTURES_ROOT / "drums.wav", drums_dst)
+    # Silent accompaniment stems so the Mixer (Ouvir/Solo) can exercise all four buses.
+    for stem in ("bass", "other", "vocals"):
+        dst = job_dir / f"{stem}.wav"
+        if not dst.exists():
+            _write_silent_wav(dst, seconds=2.0)
     # Prefer mp3 name in contract; copy wav then rename via ffmpeg if available, else keep wav URL.
     src_back = FIXTURES_ROOT / "drumless.wav"
     try:
@@ -112,9 +117,9 @@ def materialize_fixture_job(job_dir: Path, job_id: str, title: str | None, progr
     score["audio"] = {
         "drums": f"{STORAGE_URL_PREFIX}/{job_id}/drums.wav",
         "backing": f"{STORAGE_URL_PREFIX}/{job_id}/{backing_name}",
-        "bass": None,
-        "other": None,
-        "vocals": None,
+        "bass": f"{STORAGE_URL_PREFIX}/{job_id}/bass.wav",
+        "other": f"{STORAGE_URL_PREFIX}/{job_id}/other.wav",
+        "vocals": f"{STORAGE_URL_PREFIX}/{job_id}/vocals.wav",
     }
     score_dst.write_text(json.dumps(score, indent=2), encoding="utf-8")
     progress("done", 1.0)
