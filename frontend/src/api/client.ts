@@ -9,7 +9,7 @@ export type JobStatus = {
   warning?: string | null;
   scoreUrl?: string | null;
   title?: string | null;
-  mode?: "fixture" | "demucs" | "partial" | "fixture_fallback" | "fallback" | string;
+  mode?: "fixture" | "demucs" | "demucs_service" | "blocked" | string;
 };
 
 export type JobCreateResponse = {
@@ -25,6 +25,8 @@ export type Capabilities = {
   ffmpeg: boolean;
   fixture: boolean;
   torch?: boolean;
+  separation_service?: boolean;
+  can_separate?: boolean;
 };
 
 const jsonHeaders = { Accept: "application/json" };
@@ -79,17 +81,11 @@ export async function listCapabilities(): Promise<Capabilities> {
   return res.json();
 }
 
-/** PT-BR status line for a finished job — distinguishes success / partial / fixture fallback. */
+/** PT-BR status line for a finished job — never pretends fixture is the YouTube song. */
 export function formatJobDoneMessage(job: JobStatus, scoreTitle: string): string {
   const mode = job.mode || "";
-  if (mode === "fixture_fallback" || job.warning?.includes("falhou")) {
-    return `Falha no YouTube/áudio → fixture local. ${job.warning || ""} Score: ${scoreTitle}`;
-  }
-  if (mode === "partial" || mode === "fallback") {
-    return `Processamento parcial (sem Demucs / stems reais). ${job.warning || ""} Score: ${scoreTitle}`;
-  }
-  if (mode === "demucs") {
-    return `Sucesso · YouTube/Demucs OK: ${scoreTitle}`;
+  if (mode === "demucs" || mode === "demucs_service") {
+    return `Sucesso · stems reais (htdemucs): ${scoreTitle}`;
   }
   if (mode === "fixture") {
     return `Fixture carregado: ${scoreTitle}`;
@@ -100,11 +96,24 @@ export function formatJobDoneMessage(job: JobStatus, scoreTitle: string): string
   return `Score carregado (${mode || "ok"}): ${scoreTitle}`;
 }
 
+/**
+ * Block Processar URL when tools for *real* stems are missing.
+ * Returns PT-BR instructions; never suggests silent fixture fallback.
+ */
 export function urlProcessingBlocked(caps: Capabilities | null): string | null {
   if (!caps) return null;
   const gaps: string[] = [];
   if (!caps.yt_dlp) gaps.push("yt-dlp");
   if (!caps.ffmpeg) gaps.push("ffmpeg");
+  if (!caps.can_separate && !caps.demucs && !caps.separation_service) {
+    gaps.push("Demucs ou Docker (SEPARATION_SERVICE_URL)");
+  } else if (!caps.can_separate) {
+    gaps.push("Demucs ou Docker (SEPARATION_SERVICE_URL)");
+  }
   if (!gaps.length) return null;
-  return `Processar URL limitado: falta ${gaps.join(" e ")}. O job cairá no fixture local.`;
+  return (
+    `Processar URL bloqueado: falta ${gaps.join(", ")}. ` +
+    `Instale conforme o README (Windows: uv tool install demucs OU docker compose up demucs). ` +
+    `O botão «Carregar fixture» é só o demo local — não processa a URL.`
+  );
 }

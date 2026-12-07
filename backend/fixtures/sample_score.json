@@ -8,7 +8,10 @@
   ],
   "audio": {
     "drums": null,
-    "backing": null
+    "backing": null,
+    "bass": null,
+    "other": null,
+    "vocals": null
   },
   "sections": [
     {

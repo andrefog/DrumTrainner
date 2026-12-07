@@ -1,0 +1,19 @@
+# Optional Demucs separation service (Windows-friendly — no local Rust/VS C++).
+#
+#   docker compose up demucs
+#   set SEPARATION_SERVICE_URL=http://127.0.0.1:8091   # PowerShell: $env:SEPARATION_SERVICE_URL=...
+#   then start the FastAPI backend as usual
+#
+services:
+  demucs:
+    build:
+      context: .
+      dockerfile: backend/services/demucs/Dockerfile
+    ports:
+      - "8091:8091"
+    volumes:
+      - demucs-torch-cache:/data
+    restart: unless-stopped
+
+volumes:
+  demucs-torch-cache:

@@ -10,11 +10,19 @@ import {
   urlProcessingBlocked,
   type Capabilities,
 } from "./api/client";
+import { DEFAULT_STEM_MUTE, type StemMuteState } from "./audio/StemMixer";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
-import type { VisualMode } from "./types/score";
+import type { StemId, VisualMode } from "./types/score";
 import "./styles/app.css";
+
+const STEM_LABELS: { id: StemId; label: string }[] = [
+  { id: "vocals", label: "Voz" },
+  { id: "other", label: "Guitarra / other" },
+  { id: "bass", label: "Baixo" },
+  { id: "drums", label: "Bateria guia" },
+];
 
 const emptyHud: HudSnapshot = {
   combo: 0,
@@ -55,6 +63,9 @@ export default function App() {
   const [jobTone, setJobTone] = useState<"ok" | "warn" | "err" | "info">("info");
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stemMute, setStemMute] = useState<StemMuteState>({ ...DEFAULT_STEM_MUTE });
+  const [stemSolo, setStemSolo] = useState<StemId | null>(null);
+  const [stemsReady, setStemsReady] = useState(false);
   const urlBlock = urlProcessingBlocked(caps);
 
   useEffect(() => {
@@ -69,7 +80,7 @@ export default function App() {
         const block = urlProcessingBlocked(c);
         setJobTone(block ? "warn" : "ok");
         setJobStatus(
-          `Backend OK · Demucs ${c.demucs ? "sim" : "não"} · yt-dlp ${c.yt_dlp ? "sim" : "não"} · ffmpeg ${c.ffmpeg ? "sim" : "não"} · fixture pronto` +
+          `Backend OK · Demucs ${c.demucs ? "sim" : "não"} · Docker sep. ${c.separation_service ? "sim" : "não"} · yt-dlp ${c.yt_dlp ? "sim" : "não"} · ffmpeg ${c.ffmpeg ? "sim" : "não"} · fixture pronto` +
             (block ? ` · ${block}` : ""),
         );
       })
@@ -94,10 +105,12 @@ export default function App() {
         engine.loadScore(score);
         setBpm(score.bpm);
         setPresetId("");
+        setStemMute({ ...DEFAULT_STEM_MUTE });
+        setStemSolo(null);
+        // Allow decode to finish before advertising mixer
+        window.setTimeout(() => setStemsReady(engine.hasStems()), 400);
         const msg = formatJobDoneMessage(st, score.title);
-        if (st.mode === "fixture_fallback" || st.warning) {
-          setJobTone(st.mode === "demucs" ? "ok" : "warn");
-        } else if (st.mode === "demucs" || st.mode === "fixture") {
+        if (st.mode === "demucs" || st.mode === "demucs_service" || st.mode === "fixture") {
           setJobTone("ok");
         } else {
           setJobTone("warn");
@@ -132,12 +145,13 @@ export default function App() {
 
   async function runUrl() {
     if (!url.trim()) return;
+    if (urlBlock) {
+      setJobTone("err");
+      setJobStatus(urlBlock);
+      return;
+    }
     setBusy(true);
     setJobTone("info");
-    if (urlBlock) {
-      setJobTone("warn");
-      setJobStatus(`${urlBlock} Iniciando mesmo assim…`);
-    }
     try {
       const job = await createUrlJob(url.trim());
       await pollJob(job.id);
@@ -151,6 +165,11 @@ export default function App() {
 
   async function runUpload(file: File | null) {
     if (!file) return;
+    if (urlBlock) {
+      setJobTone("err");
+      setJobStatus(urlBlock);
+      return;
+    }
     setBusy(true);
     setJobTone("info");
     try {
@@ -162,6 +181,19 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function toggleStemMute(id: StemId) {
+    const next = !stemMute[id];
+    const state = { ...stemMute, [id]: next };
+    setStemMute(state);
+    engine.setStemMuted(id, next);
+  }
+
+  function toggleStemSolo(id: StemId) {
+    const next = stemSolo === id ? null : id;
+    setStemSolo(next);
+    engine.setStemSolo(next);
   }
 
   return (
@@ -329,18 +361,23 @@ export default function App() {
         <button
           type="button"
           className="btn"
-          disabled={busy}
-          title={urlBlock || "Baixa a URL e gera score (Demucs se disponível)"}
+          disabled={busy || !!urlBlock}
+          title={urlBlock || "Baixa a URL, separa stems (htdemucs) e transcreve a bateria"}
           onClick={() => void runUrl()}
         >
           Processar URL
         </button>
-        <label className="btn" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <label
+          className="btn"
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: urlBlock ? 0.5 : 1 }}
+          title={urlBlock || "Upload de áudio/vídeo → stems reais"}
+        >
           Upload
           <input
             type="file"
             accept="audio/*,video/*"
             hidden
+            disabled={!!urlBlock}
             onChange={(e) => void runUpload(e.target.files?.[0] ?? null)}
           />
         </label>
@@ -348,19 +385,42 @@ export default function App() {
           Carregar fixture
         </button>
         <span className={`status tone-${jobTone}`}>{jobStatus}</span>
-        {caps && (!caps.demucs || !caps.ffmpeg || !caps.yt_dlp) && (
-          <span className="caps-hint" title="Instale as ferramentas faltantes para o pipeline real">
-            ·{" "}
-            {[
-              !caps.demucs ? "Demucs ausente" : null,
-              !caps.ffmpeg ? "ffmpeg ausente" : null,
-              !caps.yt_dlp ? "yt-dlp ausente" : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}{" "}
-            → URL usa fixture/parcial
+        {urlBlock && (
+          <span className="caps-hint" title={urlBlock}>
+            · Processar URL exige Demucs ou Docker — fixture é botão separado
           </span>
         )}
+      </div>
+
+      <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
+        <strong>Mixer</strong>
+        <span className="mixer-hint">
+          {stemsReady
+            ? "Acompanhamento ligado; bateria guia opcional (AudioContext)"
+            : "Carregue um score com stems (URL/upload + Demucs) para misturar"}
+        </span>
+        {STEM_LABELS.map(({ id, label }) => (
+          <div key={id} className="stem-row">
+            <span className="stem-name">{label}</span>
+            <label className="stem-toggle">
+              <input
+                type="checkbox"
+                checked={!stemMute[id]}
+                disabled={!stemsReady}
+                onChange={() => toggleStemMute(id)}
+              />{" "}
+              Ouvir
+            </label>
+            <button
+              type="button"
+              className={`btn stem-solo${stemSolo === id ? " active-mode" : ""}`}
+              disabled={!stemsReady}
+              onClick={() => toggleStemSolo(id)}
+            >
+              Solo
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="upper-staff-wrap">

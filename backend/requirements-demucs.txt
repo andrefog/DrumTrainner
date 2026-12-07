@@ -1,11 +1,35 @@
-# Optional: real Demucs `htdemucs` separation (large download on first run).
-# Install AFTER requirements.txt, preferably with a CUDA torch wheel if you have a GPU.
+# Optional: real Demucs `htdemucs` separation (large first-run model download).
+# Install AFTER requirements.txt.
 #
 #   pip install -r requirements.txt
 #   pip install -r requirements-demucs.txt
 #
-# First Demucs job downloads the pretrained `htdemucs` weights (~ hundreds of MB).
+# ---------------------------------------------------------------------------
+# WINDOWS 11 — avoid compiling sphn (needs VS C++ + Rust)
+# ---------------------------------------------------------------------------
+# Prefer ONE of these paths (in order):
+#
+# A) Official uv tool (recommended if pip fails on sphn):
+#      winget install --id=astral-sh.uv -e
+#      uv tool install demucs
+#    Then either call demucs via PATH, or still `pip install demucs` inside a
+#    Python 3.11 or 3.12 venv (NOT 3.13+) so prebuilt wheels resolve.
+#
+# B) Pin to Python 3.11/3.12 + CPU torch from pytorch.org, then demucs:
+#      py -3.12 -m venv .venv
+#      .\.venv\Scripts\Activate.ps1
+#      pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+#      pip install demucs
+#
+# C) Docker separation service (no local Demucs at all):
+#      docker compose up demucs
+#      $env:SEPARATION_SERVICE_URL="http://127.0.0.1:8091"
+#    See root README / docker-compose.yml.
+#
+# If `pip install demucs` tries to build `sphn` from source and fails, stop and
+# use path A or C — do not install Visual Studio solely for this project.
+# ---------------------------------------------------------------------------
 
-demucs>=4.0.0
+demucs>=4.0.0,<5
 torch>=2.1.0
 torchaudio>=2.1.0

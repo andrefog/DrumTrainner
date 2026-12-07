@@ -51,7 +51,13 @@ def build_sample_score(title: str = "Fixture: Groove Demo") -> dict[str, Any]:
         "title": title,
         "bpm": 108,
         "timeSignature": [4, 4],
-        "audio": {"drums": None, "backing": None},
+        "audio": {
+            "drums": None,
+            "backing": None,
+            "bass": None,
+            "other": None,
+            "vocals": None,
+        },
         "sections": [
             {"id": "verse", "name": "Groove Verso", "startBar": 0, "barCount": 3, "kind": "groove"},
             {"id": "fill", "name": "Virada", "startBar": 3, "barCount": 1, "kind": "fill"},
@@ -106,6 +112,9 @@ def materialize_fixture_job(job_dir: Path, job_id: str, title: str | None, progr
     score["audio"] = {
         "drums": f"{STORAGE_URL_PREFIX}/{job_id}/drums.wav",
         "backing": f"{STORAGE_URL_PREFIX}/{job_id}/{backing_name}",
+        "bass": None,
+        "other": None,
+        "vocals": None,
     }
     score_dst.write_text(json.dumps(score, indent=2), encoding="utf-8")
     progress("done", 1.0)

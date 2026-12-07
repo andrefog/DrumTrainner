@@ -18,7 +18,7 @@ class JobStatus(BaseModel):
     stage: str = "queued"
     progress: float = 0.0
     error: Optional[str] = None
-    # Soft warning when done via fixture fallback / partial pipeline (not a hard failure).
+    # Soft warning (fixture jobs may leave this null; URL/upload never soft-fallback)
     warning: Optional[str] = None
     scoreUrl: Optional[str] = None
     title: Optional[str] = None
@@ -33,3 +33,5 @@ class Capabilities(BaseModel):
     ffmpeg: bool = False
     fixture: bool = True
     torch: bool = False
+    separation_service: bool = False
+    can_separate: bool = False

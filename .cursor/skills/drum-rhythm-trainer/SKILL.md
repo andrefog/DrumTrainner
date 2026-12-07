@@ -16,7 +16,7 @@ Apply these rules for **every** DrumTrainner change: MVP HTML, React frontend, F
 | Phase | Scope | Stack / location |
 |-------|--------|------------------|
 | **1 — MVP** | Single-file rhythm trainer: clock, MIDI/keyboard, hit judge, 3 visual modes, infinite loop presets | `mvp-phase1/index.html` only; no heavy deps |
-| **2 — AI engine + Web App** | YouTube → stems → JSON score; full web app | Vite React+TS in `frontend/`; Python FastAPI + yt-dlp + Demucs `htdemucs` → `drums.wav` + `drumless.mp3` + BPM/bars + JSON score transcription in `backend/` |
+| **2 — AI engine + Web App** | YouTube → stems → JSON score; full web app | Vite React+TS in `frontend/`; Python FastAPI + yt-dlp + Demucs `htdemucs` → `drums`/`bass`/`other`/`vocals` + `drumless.mp3`; transcription from **drums** stem; optional Docker separation service |
 | **3 — Smart training** | Bar similarity → auto sections; section loops + count-in; 50%–100% speed without pitch change | Clustering on 16th-note matrices (cosine/Jaccard) → Groove Verso / Refrão / Viradas; time-stretch loops |
 
 **Do not** ship Phase 2/3 application code while Phase 1 is the active deliverable unless explicitly requested. Document the roadmap in `references/architecture-and-roadmap.md`.
@@ -86,6 +86,7 @@ Phases, sync model, score contract details, and folder layout: `references/archi
 
 - [x] Vite React+TS frontend with modular audio / MIDI / judge / renderers
 - [x] FastAPI jobs API: create / status / score + storage URLs
-- [x] Pipeline wired: ingest → Demucs `htdemucs` (optional) → BPM → JSON score (`sections[]` included)
-- [x] Fixture path for demo without GPU/Demucs (`backend/fixtures/`)
+- [x] Pipeline wired: ingest → Demucs `htdemucs` (4 stems) or Docker service → BPM → JSON from drums stem (`sections[]` included)
+- [x] Fixture path for demo without GPU/Demucs (`backend/fixtures/`) — explicit only; URL/upload fails hard without separation
+- [x] Stem mixer (PT-BR) vs AudioContext; README documents Windows Demucs / Docker paths
 - [x] README documents Phase 1 Pages + Phase 2 local run
