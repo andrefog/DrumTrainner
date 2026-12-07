@@ -1798,12 +1798,13 @@
     requestAnimationFrame(frame);
   }
 
-  async function boot() {
+  function boot() {
     ui.init();
     Render.init();
-    await InputHub.init();
     ScoreLoop.ensureFuture(0);
+    // Start render loop immediately — never block on MIDI permission dialog
     requestAnimationFrame(frame);
+    InputHub.init().catch((err) => console.warn("MIDI init failed", err));
   }
 
   boot();
