@@ -14,9 +14,17 @@ Permanent project rules live in [`.cursor/skills/drum-rhythm-trainer/`](.cursor/
 
 **This repository currently ships Phase 1 only.** `frontend/` and `backend/` are placeholders for later phases.
 
-## Run Phase 1 MVP (required: local HTTP)
+## Play online (GitHub Pages)
 
-Web MIDI does **not** work reliably from `file://`. Serve the folder over **localhost HTTP** (preferably Chrome or Edge).
+HTTPS site (Web MIDI works in Chrome/Edge):
+
+**https://andrefog.github.io/DrumTrainner/**
+
+Root redirects to [`mvp-phase1/`](https://andrefog.github.io/DrumTrainner/mvp-phase1/). Pages is deployed from the `main` branch at `/` (repository root).
+
+## Run Phase 1 MVP locally (HTTP)
+
+Web MIDI does **not** work reliably from `file://`. Prefer the Pages URL above, or serve over **localhost HTTP**.
 
 ```bash
 # from the repository root
