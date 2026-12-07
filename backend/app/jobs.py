@@ -30,12 +30,66 @@ _REASON_PT = {
     "librosa_missing": "librosa ausente — não foi possível transcrever a stem de bateria",
     "pipeline_error": "falha no pipeline de áudio",
     "tools_missing": "ferramentas de processamento incompletas",
+    "server_restart": "processamento interrompido (servidor reiniciou)",
 }
 
+INTERRUPTED_PT = (
+    "O processamento foi interrompido (servidor reiniciou ou o job expirou). "
+    "Clique Processar URL de novo."
+)
+
+JOB_FILE = "job.json"
+REQUEST_FILE = "request.json"
 
 _lock = threading.Lock()
 _jobs: dict[str, JobStatus] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
+_bootstrapped = False
+
+
+def _job_path(job_id: str) -> Path:
+    return job_dir(job_id) / JOB_FILE
+
+
+def _request_path(job_id: str) -> Path:
+    return job_dir(job_id) / REQUEST_FILE
+
+
+def _persist(job: JobStatus) -> None:
+    """Write job status to disk so uvicorn --reload does not lose it."""
+    d = job_dir(job.id)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / JOB_FILE
+    tmp = d / f".{JOB_FILE}.tmp"
+    tmp.write_text(json.dumps(job.model_dump(), indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _persist_request(job_id: str, request: dict[str, Any]) -> None:
+    d = job_dir(job_id)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / REQUEST_FILE
+    tmp = d / f".{REQUEST_FILE}.tmp"
+    tmp.write_text(json.dumps(request, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _load_request(job_id: str) -> dict[str, Any] | None:
+    path = _request_path(job_id)
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _load_job_file(path: Path) -> JobStatus | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return JobStatus(**data)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return None
 
 
 def _update(job_id: str, **kwargs: Any) -> None:
@@ -43,12 +97,25 @@ def _update(job_id: str, **kwargs: Any) -> None:
         job = _jobs[job_id]
         data = job.model_dump()
         data.update(kwargs)
-        _jobs[job_id] = JobStatus(**data)
+        updated = JobStatus(**data)
+        _jobs[job_id] = updated
+        _persist(updated)
 
 
 def get_job(job_id: str) -> Optional[JobStatus]:
     with _lock:
-        return _jobs.get(job_id)
+        job = _jobs.get(job_id)
+        if job is not None:
+            return job
+    # Disk fallback (e.g. after reload before bootstrap finished, or orphaned artifact)
+    path = _job_path(job_id)
+    if path.exists():
+        loaded = _load_job_file(path)
+        if loaded is not None:
+            with _lock:
+                _jobs[job_id] = loaded
+            return loaded
+    return None
 
 
 def list_jobs() -> list[JobStatus]:
@@ -76,6 +143,15 @@ def create_job(
     elif source in ("url", "upload"):
         mode = "demucs" if caps.get("can_separate") else "blocked"
 
+    # For uploads, copy into the job dir up front so a restart can resume.
+    stored_upload: str | None = None
+    if source == "upload" and upload_path is not None and not force_fixture:
+        d = job_dir(job_id)
+        d.mkdir(parents=True, exist_ok=True)
+        dest = d / f"source{upload_path.suffix or '.bin'}"
+        dest.write_bytes(upload_path.read_bytes())
+        stored_upload = dest.name
+
     status = JobStatus(
         id=job_id,
         status="queued",
@@ -84,8 +160,17 @@ def create_job(
         mode=mode,
         title=title,
     )
+    request = {
+        "source": source,
+        "url": url,
+        "title": title,
+        "force_fixture": force_fixture,
+        "upload_name": stored_upload,
+    }
     with _lock:
         _jobs[job_id] = status
+        _persist(status)
+        _persist_request(job_id, request)
 
     _executor.submit(
         _run_job,
@@ -94,25 +179,39 @@ def create_job(
         url,
         title,
         force_fixture,
-        upload_path,
+        Path(job_dir(job_id) / stored_upload) if stored_upload else None,
         mode,
     )
     return status
 
 
-def _fail(job_id: str, reason_key: str, detail: str) -> None:
+def _fail(job_id: str, reason_key: str, detail: str, *, progress: float | None = None) -> None:
     reason = _REASON_PT.get(reason_key, reason_key)
     missing = missing_for_url()
     missing_txt = f" Ausentes: {', '.join(missing)}." if missing else ""
-    error = (
-        f"{reason}. {detail}.{missing_txt} "
-        f"{install_hint_pt()}"
-    )
+    if reason_key == "server_restart":
+        error = INTERRUPTED_PT
+    else:
+        error = (
+            f"{reason}. {detail}.{missing_txt} "
+            f"{install_hint_pt()}"
+        )
+    current = get_job(job_id)
+    # Keep last step + percent so the UI can show where processing stopped.
+    last_stage = "error"
+    last_progress = 1.0
+    if current is not None:
+        if current.stage not in ("", "done"):
+            last_stage = current.stage
+        if current.progress > 0:
+            last_progress = current.progress
+    if progress is not None:
+        last_progress = progress
     _update(
         job_id,
         status="error",
-        stage="error",
-        progress=1.0,
+        stage=last_stage,
+        progress=last_progress,
         error=error,
         warning=None,
         scoreUrl=None,
@@ -166,9 +265,13 @@ def _run_job(
                 raise RuntimeError("URL is required")
             audio = download_url(url, d, progress)
         elif source == "upload":
-            if not upload_path:
+            if not upload_path or not upload_path.exists():
                 raise RuntimeError("upload path missing")
-            audio = save_upload(upload_path, d, progress)
+            if upload_path.resolve().parent == d.resolve():
+                progress("upload", 0.2)
+                audio = upload_path
+            else:
+                audio = save_upload(upload_path, d, progress)
         else:
             raise RuntimeError(f"Unknown source: {source}")
 
@@ -227,3 +330,78 @@ def load_score(job_id: str) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(job_id)
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _can_resume(request: dict[str, Any]) -> bool:
+    source = request.get("source")
+    if source in ("fixture", "url") or request.get("force_fixture"):
+        return True
+    if source == "upload":
+        name = request.get("upload_name")
+        return bool(name)
+    return False
+
+
+def _resume_job(job: JobStatus, request: dict[str, Any]) -> None:
+    source = str(request.get("source") or "fixture")
+    url = request.get("url")
+    title = request.get("title")
+    force_fixture = bool(request.get("force_fixture"))
+    upload_name = request.get("upload_name")
+    upload_path = job_dir(job.id) / upload_name if upload_name else None
+    mode = job.mode or ("fixture" if force_fixture or source == "fixture" else "demucs")
+    _update(
+        job.id,
+        status="queued",
+        stage="queued",
+        error=None,
+        warning=None,
+    )
+    _executor.submit(
+        _run_job,
+        job.id,
+        source,
+        url,
+        title,
+        force_fixture,
+        upload_path,
+        mode,
+    )
+
+
+def bootstrap_jobs_from_disk() -> dict[str, int]:
+    """
+    Load persisted jobs after process start / uvicorn --reload.
+
+    Incomplete jobs are re-queued when enough request metadata remains
+    (URL / fixture / uploaded source file). Otherwise they are marked
+    interrupted with a clear PT-BR message.
+    """
+    global _bootstrapped
+    resumed = 0
+    interrupted = 0
+    loaded = 0
+
+    if not STORAGE_ROOT.exists():
+        _bootstrapped = True
+        return {"loaded": 0, "resumed": 0, "interrupted": 0}
+
+    for path in sorted(STORAGE_ROOT.glob(f"*/{JOB_FILE}")):
+        job = _load_job_file(path)
+        if job is None:
+            continue
+        loaded += 1
+        with _lock:
+            _jobs[job.id] = job
+
+        if job.status in ("queued", "running"):
+            request = _load_request(job.id)
+            if request and _can_resume(request):
+                _resume_job(job, request)
+                resumed += 1
+            else:
+                _fail(job.id, "server_restart", "uvicorn reload / restart", progress=job.progress)
+                interrupted += 1
+
+    _bootstrapped = True
+    return {"loaded": loaded, "resumed": resumed, "interrupted": interrupted}

@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ApiError,
+  capabilitiesSummary,
   createFixtureJob,
   createUploadJob,
   createUrlJob,
   formatJobDoneMessage,
+  formatJobFailureMessage,
+  formatJobProgress,
   getJob,
   getJobScore,
   listCapabilities,
+  mapApiError,
   urlProcessingBlocked,
   type Capabilities,
+  type JobStatus,
 } from "./api/client";
 import { DEFAULT_STEM_MUTE, type StemMuteState } from "./audio/StemMixer";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
@@ -79,14 +85,11 @@ export default function App() {
         setCaps(c);
         const block = urlProcessingBlocked(c);
         setJobTone(block ? "warn" : "ok");
-        setJobStatus(
-          `Backend OK · Demucs ${c.demucs ? "sim" : "não"} · Docker sep. ${c.separation_service ? "sim" : "não"} · yt-dlp ${c.yt_dlp ? "sim" : "não"} · ffmpeg ${c.ffmpeg ? "sim" : "não"} · fixture pronto` +
-            (block ? ` · ${block}` : ""),
-        );
+        setJobStatus(capabilitiesSummary(c) + (block ? ` · ${block}` : ""));
       })
-      .catch(() => {
+      .catch((e) => {
         setJobTone("warn");
-        setJobStatus("Backend offline — presets locais ainda funcionam");
+        setJobStatus(`${mapApiError(e, "generic")} — presets locais ainda funcionam`);
       });
     return () => {
       unsub();
@@ -96,48 +99,89 @@ export default function App() {
   }, [engine]);
 
   async function pollJob(id: string) {
+    let last: JobStatus | null = null;
+    let networkBlips = 0;
+
     for (let i = 0; i < 180; i++) {
-      const st = await getJob(id);
-      setJobTone("info");
-      setJobStatus(`Job ${id.slice(0, 8)} · ${st.status} · ${st.stage} (${Math.round(st.progress * 100)}%)`);
-      if (st.status === "done") {
-        const score = await getJobScore(id);
-        engine.loadScore(score);
-        setBpm(score.bpm);
-        setPresetId("");
-        setStemMute({ ...DEFAULT_STEM_MUTE });
-        setStemSolo(null);
-        // Allow decode to finish before advertising mixer
-        window.setTimeout(() => setStemsReady(engine.hasStems()), 400);
-        const msg = formatJobDoneMessage(st, score.title);
-        if (st.mode === "demucs" || st.mode === "demucs_service" || st.mode === "fixture") {
-          setJobTone("ok");
-        } else {
-          setJobTone("warn");
+      try {
+        const st = await getJob(id);
+        last = st;
+        networkBlips = 0;
+        setJobTone("info");
+        setJobStatus(formatJobProgress(st));
+        if (st.status === "done") {
+          const score = await getJobScore(id);
+          engine.loadScore(score);
+          setBpm(score.bpm);
+          setPresetId("");
+          setStemMute({ ...DEFAULT_STEM_MUTE });
+          setStemSolo(null);
+          // Allow decode to finish before advertising mixer
+          window.setTimeout(() => setStemsReady(engine.hasStems()), 400);
+          const msg = formatJobDoneMessage(st, score.title);
+          if (st.mode === "demucs" || st.mode === "demucs_service" || st.mode === "fixture") {
+            setJobTone("ok");
+          } else {
+            setJobTone("warn");
+          }
+          setJobStatus(msg);
+          return;
         }
-        setJobStatus(msg);
-        return;
-      }
-      if (st.status === "error") {
-        setJobTone("err");
-        setJobStatus(`Falha: ${st.error || "erro no pipeline"} — nenhum score carregado`);
-        return;
+        if (st.status === "error") {
+          setJobTone("err");
+          setJobStatus(formatJobFailureMessage(st, caps));
+          return;
+        }
+      } catch (e) {
+        const mapped = mapApiError(e, "job");
+        const code = e instanceof ApiError ? e.code : null;
+        if (code === "job_not_found") {
+          setJobTone("err");
+          const kept = last
+            ? `Último passo: ${formatJobProgress(last)}. ${mapped}`
+            : mapped;
+          setJobStatus(kept);
+          return;
+        }
+        // uvicorn --reload blip: keep last step/percent and retry briefly
+        networkBlips += 1;
+        if (networkBlips <= 8) {
+          setJobTone("warn");
+          setJobStatus(
+            last
+              ? `${formatJobProgress(last)} · reconectando ao servidor…`
+              : "Reconectando ao backend (possível reload)…",
+          );
+        } else {
+          setJobTone("err");
+          setJobStatus(
+            last
+              ? `${formatJobProgress(last)}. ${mapped}`
+              : mapped,
+          );
+          return;
+        }
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
     setJobTone("err");
-    setJobStatus("Timeout aguardando job");
+    setJobStatus(
+      last
+        ? `Timeout em «${formatJobProgress(last)}» — tente Processar URL de novo.`
+        : "Timeout aguardando job — tente Processar URL de novo.",
+    );
   }
 
   async function runFixture() {
     setBusy(true);
     setJobTone("info");
+    setJobStatus("Job — · Na fila · 0%");
     try {
       const job = await createFixtureJob();
       await pollJob(job.id);
     } catch (e) {
       setJobTone("err");
-      setJobStatus(`Falha fixture: ${e instanceof Error ? e.message : String(e)}`);
+      setJobStatus(mapApiError(e, "fixture"));
     } finally {
       setBusy(false);
     }
@@ -152,12 +196,13 @@ export default function App() {
     }
     setBusy(true);
     setJobTone("info");
+    setJobStatus("Job — · Na fila · 0%");
     try {
       const job = await createUrlJob(url.trim());
       await pollJob(job.id);
     } catch (e) {
       setJobTone("err");
-      setJobStatus(`Falha URL: ${e instanceof Error ? e.message : String(e)}`);
+      setJobStatus(mapApiError(e, "url"));
     } finally {
       setBusy(false);
     }
@@ -172,12 +217,13 @@ export default function App() {
     }
     setBusy(true);
     setJobTone("info");
+    setJobStatus("Job — · Na fila · 0%");
     try {
       const job = await createUploadJob(file);
       await pollJob(job.id);
     } catch (e) {
       setJobTone("err");
-      setJobStatus(`Falha upload: ${e instanceof Error ? e.message : String(e)}`);
+      setJobStatus(mapApiError(e, "upload"));
     } finally {
       setBusy(false);
     }
@@ -387,7 +433,7 @@ export default function App() {
         <span className={`status tone-${jobTone}`}>{jobStatus}</span>
         {urlBlock && (
           <span className="caps-hint" title={urlBlock}>
-            · Processar URL exige Demucs ou Docker — fixture é botão separado
+            · Separação indisponível (can_separate=não) — confira Demucs ou SEPARATION_SERVICE_URL; fixture é botão separado
           </span>
         )}
       </div>
