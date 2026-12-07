@@ -1,0 +1,133 @@
+# DrumTrainner — Architecture & Roadmap
+
+## Vision
+
+DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (primary target: **Alesis Nitro Pro** via Web MIDI), with keyboard fallback and three visual languages (Rock Band–style 3D highway, Melodics-style lanes, and scrolling staff / partitura).
+
+## Three-phase roadmap
+
+### Phase 1 — MVP (`mvp-phase1/index.html`)
+
+**Goal:** Prove timing, input, judging, and hybrid UI with hand-authored JSON presets.
+
+- Single polished HTML file (CSS + JS modular *within* the file)
+- No heavy frameworks or npm deps
+- Presets: Groove Verso, Rock + Virada, Hard Rock Ride, Música Completa (8 bars)
+- Truly infinite loop via dynamic bar generation ahead of `AudioContext.currentTime`
+- Web MIDI device selector + live note monitor + keyboard fallback
+- Visual modes: Rock Band 3D | Melodics | Partitura (live switch, music keeps playing)
+
+### Phase 2 — AI engine + Web App (`frontend/` + `backend/`)
+
+**Goal:** Turn any YouTube (or audio) source into a playable JSON score + practice stems.
+
+| Concern | Technology |
+|---------|------------|
+| Frontend | Vite, React, TypeScript |
+| Backend | Python FastAPI |
+| Download | yt-dlp |
+| Separation | Demucs `htdemucs` → `drums.wav` + drumless mix exported as `drumless.mp3` |
+| Analysis | BPM / bar grid estimation + drum transcription → **same JSON score contract** |
+
+Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
+
+### Phase 3 — Smart training
+
+**Goal:** Structure practice like a coach, not only a note highway.
+
+1. Build **16th-note activation matrices** per bar of a piece
+2. Cluster bars with **cosine** and/or **Jaccard** similarity
+3. Auto-label sections: Groove Verso, Refrão, Viradas (fills), etc.
+4. **Infinite section loops** with audible count-in
+5. Practice **50%–100% speed without pitch change** (time-stretch on guide/backing)
+
+Phase 3 still feeds the Phase 1/2 engine via the JSON contract (`sections[]` + `notes[]`).
+
+## High-precision sync model
+
+```
+AudioContext.currentTime  ──►  Transport (startOffset, bpm, latencyMs)
+         │
+         ├── Lookahead scheduler (~100–140ms)
+         │      • metronome clicks
+         │      • guide groove SFX
+         │      • optional hit confirmation SFX
+         │
+         └── rAF render loop
+                • scroll notes by musical time
+                • receptors / judgments / HUD
+```
+
+**Rules**
+
+- Musical position (beats, bars) is derived only from `AudioContext.currentTime`, BPM, and transport start.
+- Scheduler scans a short future window and `audioContext.create…().start(when)` for sample-accurate events.
+- `requestAnimationFrame` paints; it must not advance the logical clock.
+- Forbidden as game clock: `setInterval`, `setTimeout` chains, `Date.now()`, `performance.now()` for note timing (latency calibration may use measured offsets, but playback remains AC-clocked).
+
+## JSON score contract
+
+Canonical shape (versioned):
+
+```ts
+type Score = {
+  version: number;
+  title: string;
+  bpm: number;
+  timeSignature: [number, number]; // e.g. [4, 4]
+  audio: {
+    drums: string | null;   // Phase 2+ URL
+    backing: string | null; // drumless / guide
+  };
+  sections: Section[];
+  notes: Note[];
+};
+
+type Section = {
+  id: string;
+  name: string;       // UI may localize display
+  startBar: number;   // inclusive, 0-based
+  barCount: number;
+  kind: "groove" | "chorus" | "fill" | "other";
+};
+
+type Note = {
+  bar: number;        // 0-based absolute bar index in the score pattern
+  t: number;          // beat within bar (0 = downbeat)
+  piece: PieceId;     // see MIDI mapping reference
+  vel?: number;       // 1–127
+};
+```
+
+**Infinite loop (Phase 1):** treat the score’s bar span as a pattern length. At runtime, instantiate notes into absolute bar indices `patternBar + n * patternLength` so the queue always holds **≥ 6 future bars** relative to the playhead; drop notes whose hit time is past the miss window.
+
+## Modular boundaries (SOLID / DRY)
+
+Even in the MVP single file, keep clear sections:
+
+| Module | Responsibility |
+|--------|----------------|
+| `AudioClock` | Transport, BPM, latency, scheduler |
+| `InputHub` | Web MIDI + keyboard → canonical `piece` events |
+| `HitJudge` | Window matching, combo/multiplier, miss detection |
+| `ScoreLoop` | Pattern → absolute notes, section cursor |
+| `RenderRockBand3D` / `RenderMelodics` / `RenderStaff` | Visual only |
+| `Synth` | Metronome + drum one-shots (Web Audio) |
+
+Phase 2 should promote these to real packages/modules without changing the score contract.
+
+## Repository layout
+
+```
+.
+├── mvp-phase1/index.html     # Phase 1 only
+├── frontend/                 # Phase 2+ (placeholder until then)
+├── backend/                  # Phase 2+ (placeholder; storage/ gitignored)
+├── .cursor/skills/drum-rhythm-trainer/
+└── README.md
+```
+
+## UI language
+
+- Identifiers & comments: **English**
+- Visible strings: **Brazilian Portuguese (PT-BR)** — e.g. Play/Pausar, Parar e Zerar, PERFEITO, CEDO, TARDE, ERRO, Ouvir Guia, Próxima Seção
