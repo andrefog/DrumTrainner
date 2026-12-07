@@ -7,7 +7,7 @@ Browser-first drum rhythm trainer for electronic kits (Alesis Nitro Pro via Web 
 | Phase | What it is | Where |
 |-------|------------|--------|
 | **1 — MVP** | Single-file trainer: `AudioContext` clock, MIDI/keyboard, hit judge, Rock Band 3D / Melodics / Partitura, infinite JSON presets | [`mvp-phase1/index.html`](mvp-phase1/index.html) |
-| **2 — AI engine + Web App** | YouTube/upload → stems → JSON score; full app | `frontend/` (Vite React+TS), `backend/` (FastAPI + yt-dlp + Demucs `htdemucs` → `drums.wav` + `drumless.mp3` + BPM/bars + JSON transcription) |
+| **2 — AI engine + Web App** | YouTube/upload → **real Demucs stems** → JSON score from the **drums** stem; mixer UI | `frontend/` (Vite React+TS), `backend/` (FastAPI + yt-dlp + Demucs `htdemucs`) |
 | **3 — Smart training** | Bar similarity clustering → auto sections (Groove Verso, Refrão, Viradas); section loops + count-in; 50%–100% speed without pitch change | Builds on the same JSON score contract |
 
 Permanent project rules live in [`.cursor/skills/drum-rhythm-trainer/`](.cursor/skills/drum-rhythm-trainer/SKILL.md).
@@ -49,18 +49,32 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 API: http://127.0.0.1:8000/api/health · docs: http://127.0.0.1:8000/docs
 
-**Optional real Demucs separation** (large first-run model download):
+### Honest URL / upload processing
 
-```bash
-pip install -r requirements-demucs.txt
-# Prefer a CUDA torch wheel from https://pytorch.org if you have a GPU.
+**Processar URL** and **Upload** require:
+
+| Tool | Purpose |
+|------|---------|
+| **ffmpeg** | On PATH |
+| **yt-dlp** | Via `requirements.txt` (URLs) |
+| **librosa** | Drum-stem transcription |
+| **Demucs `htdemucs`** *or* **Docker separation service** | Real stems: `drums`, `bass`, `other`, `vocals` + `drumless.mp3` |
+
+If Demucs / the separation service / ffmpeg is missing, the job **fails** with clear PT-BR instructions. It does **not** silently load the fixture or invent a fake “song” score. Use **Carregar fixture** for the offline demo — that button is separate on purpose.
+
+Artifacts land in `backend/storage/` (gitignored). Score `audio` contract:
+
+```json
+{
+  "drums": "/storage/<id>/drums.wav",
+  "bass": "/storage/<id>/bass.wav",
+  "other": "/storage/<id>/other.wav",
+  "vocals": "/storage/<id>/vocals.wav",
+  "backing": "/storage/<id>/drumless.mp3"
+}
 ```
 
-Without Demucs the API still works: **fixture jobs** always succeed, and URL/upload jobs use a **passthrough fallback** (source → `drums.wav`, silent `drumless.mp3` + librosa BPM/onset transcription).
-
-System tools expected for the real / fallback pipeline: **ffmpeg** (and **yt-dlp** via pip for URLs). No API secrets are required for fixture mode.
-
-Artifacts land in `backend/storage/` (gitignored). Committed offline demo score: `backend/fixtures/sample_score.json`.
+Transcription always uses the **drums** stem.
 
 ### Frontend (Vite + React + TypeScript)
 
@@ -72,18 +86,83 @@ npm run dev
 
 Open http://localhost:5173/ — Vite proxies `/api` and `/storage` to the backend on port 8000.
 
-**Demo without GPU/Demucs:** click **Carregar fixture** in the app (or `POST /api/jobs` with `{"source":"fixture"}`). Local presets under **Treino** also work fully offline.
+**Mixer (PT-BR):** after a real Demucs job, use **Ouvir** / **Solo** for Voz, Guitarra/other, Baixo, Bateria guia. Defaults: accompaniment on, drums guide muted. Mix runs on `AudioContext` with the transport clock.
+
+---
+
+## Windows 11 — Demucs without compiling Rust (`sphn`)
+
+`pip install demucs` on Windows often fails building **`sphn`** (needs Visual Studio C++ + Rust). Prefer one of these paths — **do not** install VS Build Tools only for DrumTrainner.
+
+### Path A — `uv tool install demucs` (official Demucs Windows docs)
+
+Uses Astral `uv`; avoids a broken local wheel build when possible.
+
+```powershell
+winget install --id=astral-sh.uv -e
+winget install Gyan.FFmpeg
+# Python 3.11 or 3.12 recommended (avoid 3.13+ for Demucs wheels)
+cd backend
+py -3.12 -m pip install --user virtualenv
+py -3.12 -m virtualenv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+# Prefer uv's managed Demucs CLI + install into the same venv when wheels exist:
+uv tool install demucs
+pip install demucs
+# Optional CUDA torch: see https://pytorch.org — then pip install demucs again if needed
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Check: http://127.0.0.1:8000/api/capabilities → `"demucs": true`, `"can_separate": true`.
+
+### Path B — CPU torch from pytorch.org, then demucs (Python 3.11/3.12)
+
+```powershell
+cd backend
+py -3.12 -m virtualenv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+pip install demucs
+```
+
+If `sphn` starts compiling from source → **stop** and use Path A or C.
+
+### Path C — Docker separation service (no local Demucs)
+
+Best when pip cannot install Demucs on the host.
+
+```powershell
+# Docker Desktop running
+cd <repo root>
+docker compose up demucs --build
+```
+
+In the backend terminal:
+
+```powershell
+$env:SEPARATION_SERVICE_URL="http://127.0.0.1:8091"
+cd backend
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+`GET /api/capabilities` should show `"separation_service": true`, `"can_separate": true`.
+
+First separation downloads `htdemucs` weights inside the container (cached in a Docker volume).
 
 ### Useful API endpoints
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/capabilities` | Whether Demucs / yt-dlp / librosa are installed |
-| `POST` | `/api/jobs` | JSON body: `{ "source": "fixture" \| "url", "url"?: "...", "forceFixture"?: bool }` |
+| `GET` | `/api/capabilities` | Demucs / Docker / yt-dlp / ffmpeg / `can_separate` |
+| `POST` | `/api/jobs` | `{ "source": "fixture" \| "url", "url"?: "..." }` |
 | `POST` | `/api/jobs/upload` | multipart file upload |
-| `GET` | `/api/jobs/{id}` | Job status / progress |
-| `GET` | `/api/jobs/{id}/score` | Shared JSON score contract when `done` |
-| `GET` | `/storage/{id}/…` | `drums.wav`, `drumless.mp3`, `score.json` |
+| `GET` | `/api/jobs/{id}` | Job status / progress (`error` on hard failure) |
+| `GET` | `/api/jobs/{id}/score` | Shared JSON score when `done` |
+| `GET` | `/storage/{id}/…` | Stems + `score.json` |
 
 ## Controls (summary)
 
@@ -93,13 +172,14 @@ Open http://localhost:5173/ — Vite proxies `/api` and `/storage` to the backen
 - **BPM** 45–180 · **Latência** −100…+100 ms · **Zoom Temporal** 0.8x–2.0x (visible window only)
 - **MIDI** device selector + last-note monitor
 - Checkboxes: Metrônomo, Som ao bater, Ouvir Guia
+- **Mixer** — mute/solo stems after Demucs jobs
 - Visual mode switchable live: Rock Band 3D | Melodics | Partitura
 - Keyboard fallback: Space kick, F/D snare, J/U hats, G/H/K toms, L ride, I crash
 
 ## Architecture highlights
 
 - Single source of truth: `AudioContext.currentTime` + lookahead scheduler (~120 ms); `requestAnimationFrame` for rendering only
-- Shared JSON score contract (`version`, `title`, `bpm`, `timeSignature`, `audio`, `sections[]`, `notes[]`)
+- Shared JSON score contract (`version`, `title`, `bpm`, `timeSignature`, `audio` stems, `sections[]`, `notes[]`)
 - Code/identifiers in English; UI in Brazilian Portuguese (PT-BR)
 
 ## License

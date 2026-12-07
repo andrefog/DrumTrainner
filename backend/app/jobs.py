@@ -11,18 +11,23 @@ from typing import Any, Optional
 from .config import STORAGE_ROOT, STORAGE_URL_PREFIX
 from .models import JobStatus
 from .pipeline.analyze import estimate_bpm
-from .pipeline.capabilities import detect, explain_pipeline_error, missing_for_url
+from .pipeline.capabilities import (
+    detect,
+    explain_pipeline_error,
+    install_hint_pt,
+    missing_for_url,
+)
 from .pipeline.fixture import materialize_fixture_job
 from .pipeline.ingest import download_url, save_upload
-from .pipeline.separate import separate_demucs, separate_passthrough
+from .pipeline.separate import separate_stems
 from .pipeline.transcribe import transcribe_drums
 
-# Machine keys → short PT-BR reasons shown in job.warning / job.error
+# Machine keys → short PT-BR reasons shown in job.error
 _REASON_PT = {
     "ffmpeg_missing": "ffmpeg ausente (WinError 2 / não encontrado no PATH)",
-    "demucs_missing": "Demucs ausente — stems reais não foram gerados",
+    "demucs_missing": "Demucs / serviço de separação ausente — stems reais não foram gerados",
     "ytdlp_error": "falha no yt-dlp ao baixar a URL",
-    "librosa_missing": "librosa ausente — não foi possível transcrever",
+    "librosa_missing": "librosa ausente — não foi possível transcrever a stem de bateria",
     "pipeline_error": "falha no pipeline de áudio",
     "tools_missing": "ferramentas de processamento incompletas",
 }
@@ -69,7 +74,7 @@ def create_job(
     if source == "fixture" or force_fixture:
         mode = "fixture"
     elif source in ("url", "upload"):
-        mode = "demucs" if caps["demucs"] else "fallback"
+        mode = "demucs" if caps.get("can_separate") else "blocked"
 
     status = JobStatus(
         id=job_id,
@@ -93,6 +98,25 @@ def create_job(
         mode,
     )
     return status
+
+
+def _fail(job_id: str, reason_key: str, detail: str) -> None:
+    reason = _REASON_PT.get(reason_key, reason_key)
+    missing = missing_for_url()
+    missing_txt = f" Ausentes: {', '.join(missing)}." if missing else ""
+    error = (
+        f"{reason}. {detail}.{missing_txt} "
+        f"{install_hint_pt()}"
+    )
+    _update(
+        job_id,
+        status="error",
+        stage="error",
+        progress=1.0,
+        error=error,
+        warning=None,
+        scoreUrl=None,
+    )
 
 
 def _run_job(
@@ -119,27 +143,22 @@ def _run_job(
             return
 
         caps = detect()
-        # Without yt-dlp or ffmpeg, real URL/upload processing cannot produce stems.
-        # Fall back to fixture immediately with an explicit warning (not a fake success).
+
         if source == "url" and not caps.get("yt_dlp"):
-            _fixture_fallback(
-                job_id,
-                d,
-                title,
-                progress,
-                reason_key="ytdlp_error",
-                detail="yt-dlp não está instalado",
-            )
+            _fail(job_id, "ytdlp_error", "yt-dlp não está instalado")
             return
         if not caps.get("ffmpeg"):
-            _fixture_fallback(
+            _fail(job_id, "ffmpeg_missing", "ffmpeg não está no PATH")
+            return
+        if not caps.get("can_separate"):
+            _fail(
                 job_id,
-                d,
-                title,
-                progress,
-                reason_key="ffmpeg_missing",
-                detail="ffmpeg não está no PATH",
+                "demucs_missing",
+                "sem Demucs local e sem serviço Docker de separação ativo",
             )
+            return
+        if not caps.get("librosa"):
+            _fail(job_id, "librosa_missing", "librosa não está instalado")
             return
 
         if source == "url":
@@ -153,17 +172,8 @@ def _run_job(
         else:
             raise RuntimeError(f"Unknown source: {source}")
 
-        if caps["demucs"]:
-            drums, backing = separate_demucs(audio, d, progress)
-            used_mode = "demucs"
-            warning = None
-        else:
-            drums, backing = separate_passthrough(audio, d, progress)
-            used_mode = "partial"
-            warning = (
-                f"{_REASON_PT['demucs_missing']}. "
-                "Áudio processado sem separação de stems (passthrough)."
-            )
+        stems, used_mode = separate_stems(audio, d, progress)
+        drums = stems["drums"]
 
         bpm = estimate_bpm(drums, progress)
         score_title = title or (
@@ -175,62 +185,14 @@ def _run_job(
             job_id,
             score_title,
             progress,
-            backing_name=backing.name,
+            stem_files=stems,
         )
         (d / "score.json").write_text(json.dumps(score, indent=2), encoding="utf-8")
-        _finish(job_id, score, mode=used_mode, warning=warning)
+        _finish(job_id, score, mode=used_mode, warning=None)
     except Exception as exc:
         traceback.print_exc()
         reason_key = explain_pipeline_error(exc)
-        try:
-            _fixture_fallback(
-                job_id,
-                d,
-                title,
-                progress,
-                reason_key=reason_key,
-                detail=str(exc),
-            )
-        except Exception as fallback_exc:
-            traceback.print_exc()
-            _update(
-                job_id,
-                status="error",
-                stage="error",
-                progress=1.0,
-                error=f"{_REASON_PT.get(reason_key, reason_key)}: {exc} | fallback: {fallback_exc}",
-                warning=None,
-            )
-
-
-def _fixture_fallback(
-    job_id: str,
-    d: Path,
-    title: str | None,
-    progress,
-    *,
-    reason_key: str,
-    detail: str,
-) -> None:
-    """Load demo fixture after YouTube/upload processing failed or tools are missing."""
-    progress("fixture-fallback", 0.8)
-    reason = _REASON_PT.get(reason_key, reason_key)
-    missing = missing_for_url()
-    missing_txt = f" Ausentes: {', '.join(missing)}." if missing else ""
-    warning = (
-        f"Processamento YouTube/áudio falhou ({reason}). "
-        f"Detalhe: {detail}.{missing_txt} "
-        "Carregando fixture local — stems reais NÃO foram gerados."
-    )
-    score = materialize_fixture_job(
-        d,
-        job_id,
-        title or "Fixture (após falha YouTube)",
-        progress,
-    )
-    score["title"] = title or "Fixture local (fallback)"
-    (d / "score.json").write_text(json.dumps(score, indent=2), encoding="utf-8")
-    _finish(job_id, score, mode="fixture_fallback", warning=warning)
+        _fail(job_id, reason_key, str(exc))
 
 
 def _finish(
@@ -239,6 +201,7 @@ def _finish(
     mode: str,
     warning: str | None = None,
 ) -> None:
+    audio = score.get("audio", {}) or {}
     _update(
         job_id,
         status="done",
@@ -250,8 +213,11 @@ def _finish(
         warning=warning,
         error=None,
         artifacts={
-            "drums": score.get("audio", {}).get("drums"),
-            "backing": score.get("audio", {}).get("backing"),
+            "drums": audio.get("drums"),
+            "backing": audio.get("backing"),
+            "bass": audio.get("bass"),
+            "other": audio.get("other"),
+            "vocals": audio.get("vocals"),
         },
     )
 

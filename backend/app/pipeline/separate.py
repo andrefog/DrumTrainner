@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import io
+import os
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Callable
 
+from .capabilities import has_module, separation_service_url
+
 
 Progress = Callable[[str, float], None]
+
+STEM_NAMES = ("drums", "bass", "other", "vocals")
 
 
 def _ffmpeg_to_mp3(wav_path: Path, mp3_path: Path) -> None:
@@ -18,16 +27,45 @@ def _ffmpeg_to_mp3(wav_path: Path, mp3_path: Path) -> None:
     )
 
 
-def separate_demucs(source: Path, job_dir: Path, progress: Progress) -> tuple[Path, Path]:
-    """Run Demucs htdemucs → drums.wav + drumless.mp3 under job_dir."""
-    progress("demucs", 0.3)
-    try:
-        import demucs  # noqa: F401
-    except ImportError as exc:
+def _mix_drumless(job_dir: Path, stems: dict[str, Path]) -> Path:
+    """Mix bass + other + vocals → drumless.mp3 (accompaniment without drums)."""
+    drumless_wav = job_dir / "drumless.wav"
+    drumless_mp3 = job_dir / "drumless.mp3"
+    inputs = [stems["bass"], stems["other"], stems["vocals"]]
+    cmd = ["ffmpeg", "-y"]
+    for p in inputs:
+        cmd += ["-i", str(p)]
+    filter_complex = (
+        f"amix=inputs={len(inputs)}:duration=longest:dropout_transition=0:normalize=0"
+    )
+    cmd += ["-filter_complex", filter_complex, "-ac", "2", str(drumless_wav)]
+    subprocess.run(cmd, check=True, capture_output=True)
+    _ffmpeg_to_mp3(drumless_wav, drumless_mp3)
+    drumless_wav.unlink(missing_ok=True)
+    return drumless_mp3
+
+
+def _copy_stems_from_demucs_tree(out_root: Path, job_dir: Path) -> dict[str, Path]:
+    """Locate htdemucs/{track}/{stem}.wav and copy into job_dir as {stem}.wav."""
+    stems: dict[str, Path] = {}
+    for name in STEM_NAMES:
+        matches = list(out_root.rglob(f"{name}.wav"))
+        if not matches:
+            raise RuntimeError(f"Demucs finished but stem '{name}.wav' was not found under {out_root}")
+        dst = job_dir / f"{name}.wav"
+        shutil.copyfile(matches[0], dst)
+        stems[name] = dst
+    return stems
+
+
+def separate_demucs_local(source: Path, job_dir: Path, progress: Progress) -> dict[str, Path]:
+    """Run Demucs htdemucs → drums/bass/other/vocals + drumless.mp3 under job_dir."""
+    progress("demucs", 0.28)
+    if not has_module("demucs"):
         raise RuntimeError(
-            "Demucs is not installed. pip install -r requirements-demucs.txt "
-            "(first run also downloads htdemucs weights)."
-        ) from exc
+            "Demucs is not installed. See README Windows/Demucs install, "
+            "or start the Docker separation service (SEPARATION_SERVICE_URL)."
+        )
 
     out_root = job_dir / "demucs_out"
     if out_root.exists():
@@ -40,7 +78,6 @@ def separate_demucs(source: Path, job_dir: Path, progress: Progress) -> tuple[Pa
         "demucs",
         "-n",
         "htdemucs",
-        "--two-stems=drums",
         "-o",
         str(out_root),
         str(source),
@@ -49,47 +86,102 @@ def separate_demucs(source: Path, job_dir: Path, progress: Progress) -> tuple[Pa
     if proc.returncode != 0:
         raise RuntimeError(f"Demucs failed: {proc.stderr[-2000:] or proc.stdout[-2000:]}")
 
-    # demucs layout: out_root/htdemucs/<track>/{drums,no_drums}.wav
-    stems = list(out_root.rglob("drums.wav"))
-    others = list(out_root.rglob("no_drums.wav"))
-    if not stems or not others:
-        raise RuntimeError("Demucs finished but drums/no_drums stems were not found")
-
-    drums_dst = job_dir / "drums.wav"
-    no_drums_wav = job_dir / "no_drums.wav"
-    drumless_mp3 = job_dir / "drumless.mp3"
-    shutil.copyfile(stems[0], drums_dst)
-    shutil.copyfile(others[0], no_drums_wav)
-    progress("export", 0.55)
-    _ffmpeg_to_mp3(no_drums_wav, drumless_mp3)
+    progress("export", 0.52)
+    stems = _copy_stems_from_demucs_tree(out_root, job_dir)
+    drumless = _mix_drumless(job_dir, stems)
+    stems["backing"] = drumless
     progress("demucs", 0.6)
-    return drums_dst, drumless_mp3
+    return stems
 
 
-def separate_passthrough(source: Path, job_dir: Path, progress: Progress) -> tuple[Path, Path]:
+def _extract_stems_zip(data: bytes, job_dir: Path) -> dict[str, Path]:
+    stems: dict[str, Path] = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = set(zf.namelist())
+        for stem in STEM_NAMES:
+            arc = f"{stem}.wav"
+            if arc not in names:
+                raise RuntimeError(f"Separation zip missing {arc}")
+            dst = job_dir / arc
+            with zf.open(arc) as src, dst.open("wb") as out:
+                shutil.copyfileobj(src, out)
+            stems[stem] = dst
+    return stems
+
+
+def separate_via_service(source: Path, job_dir: Path, progress: Progress) -> dict[str, Path]:
+    """POST source audio to SEPARATION_SERVICE_URL; expect a ZIP of stem WAVs."""
+    base = separation_service_url()
+    if not base:
+        raise RuntimeError("Separation service URL is not configured")
+
+    progress("demucs-service", 0.28)
+    endpoint = f"{base.rstrip('/')}/separate"
+    timeout = float(os.environ.get("SEPARATION_TIMEOUT", "3600"))
+
+    curl = shutil.which("curl")
+    if curl:
+        cmd = [
+            curl,
+            "-sS",
+            "-X",
+            "POST",
+            "-F",
+            f"file=@{source}",
+            "--max-time",
+            str(int(timeout)),
+            endpoint,
+        ]
+        proc = subprocess.run(cmd, capture_output=True)
+        if proc.returncode != 0:
+            err = (proc.stderr or b"").decode("utf-8", errors="replace")[-1500:]
+            raise RuntimeError(f"Separation service curl failed: {err}")
+        data = proc.stdout
+        if data[:2] != b"PK":
+            text = data[:800].decode("utf-8", errors="replace")
+            raise RuntimeError(f"Separation service did not return a ZIP: {text}")
+    else:
+        boundary = "----DrumTrainnerBoundary7MA4YWxkTrZu0gW"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{source.name}"\r\n'
+            f"Content-Type: application/octet-stream\r\n\r\n"
+        ).encode() + source.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(
+            endpoint,
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = resp.read()
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Separation service unreachable at {endpoint}: {exc}") from exc
+        if data[:2] != b"PK":
+            raise RuntimeError(
+                f"Separation service did not return a ZIP: {data[:500]!r}"
+            )
+
+    progress("export", 0.52)
+    stems = _extract_stems_zip(data, job_dir)
+    drumless = _mix_drumless(job_dir, stems)
+    stems["backing"] = drumless
+    progress("demucs-service", 0.6)
+    return stems
+
+
+def separate_stems(source: Path, job_dir: Path, progress: Progress) -> tuple[dict[str, Path], str]:
     """
-    Fallback when Demucs is unavailable: treat the source as the drum stem and
-    emit a near-silent backing track so the JSON contract still has audio URLs.
+    Produce real htdemucs stems. Prefers local Demucs, then SEPARATION_SERVICE_URL.
+    Returns (stems_dict including 'backing', mode_label).
+    Raises RuntimeError if neither path works — callers must fail the job honestly.
     """
-    progress("separate-fallback", 0.35)
-    job_dir.mkdir(parents=True, exist_ok=True)
-    drums_dst = job_dir / "drums.wav"
-    drumless_mp3 = job_dir / "drumless.mp3"
-
-    # Normalize source to wav via ffmpeg
-    subprocess.run(
-        ["ffmpeg", "-y", "-i", str(source), "-ac", "1", "-ar", "44100", str(drums_dst)],
-        check=True,
-        capture_output=True,
+    if has_module("demucs"):
+        return separate_demucs_local(source, job_dir, progress), "demucs"
+    if separation_service_url():
+        return separate_via_service(source, job_dir, progress), "demucs_service"
+    raise RuntimeError(
+        "demucs_missing: neither local Demucs nor SEPARATION_SERVICE_URL is available. "
+        "Install Demucs (see README) or start docker compose service 'demucs'."
     )
-    # Silent backing placeholder (same duration)
-    silent = job_dir / "_silent.wav"
-    subprocess.run(
-        ["ffmpeg", "-y", "-i", str(drums_dst), "-af", "volume=0", str(silent)],
-        check=True,
-        capture_output=True,
-    )
-    _ffmpeg_to_mp3(silent, drumless_mp3)
-    silent.unlink(missing_ok=True)
-    progress("separate-fallback", 0.55)
-    return drums_dst, drumless_mp3

@@ -26,13 +26,13 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 | Frontend | Vite, React, TypeScript (`frontend/`) — modular port of Phase 1 engine |
 | Backend | Python FastAPI (`backend/app/`) |
 | Download | yt-dlp (URL) or multipart upload |
-| Separation | Demucs `htdemucs` → `drums.wav` + drumless mix exported as `drumless.mp3` (optional install via `requirements-demucs.txt`) |
-| Analysis | BPM / bar grid estimation (librosa) + onset transcription → **same JSON score contract** |
+| Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install **or** Docker service on `:8091`) |
+| Analysis | BPM + onset transcription from the **drums stem only** → **same JSON score contract** |
 | Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
 
 Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
 
-When Demucs/torch are missing, URL/upload jobs use a **passthrough fallback** (normalize source → `drums.wav`, silent `drumless.mp3`, still produce a valid score). Fixture mode is the supported CI/cloud demo path.
+When Demucs/torch **and** `SEPARATION_SERVICE_URL` are missing, URL/upload jobs **fail honestly** (PT-BR install hints). They must not auto-load the fixture or invent a fake song score. Fixture remains an explicit button / `source=fixture`.
 
 ### Phase 3 — Smart training
 
@@ -79,8 +79,11 @@ type Score = {
   bpm: number;
   timeSignature: [number, number]; // e.g. [4, 4]
   audio: {
-    drums: string | null;   // Phase 2+ URL
-    backing: string | null; // drumless / guide
+    drums: string | null;   // Phase 2+ drums stem URL
+    backing: string | null; // drumless mix (bass+other+vocals)
+    bass?: string | null;
+    other?: string | null;
+    vocals?: string | null;
   };
   sections: Section[];
   notes: Note[];

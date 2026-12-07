@@ -28,15 +28,23 @@ export type Note = {
   vel?: number;
 };
 
+/** Per-stem URLs from Demucs htdemucs (+ drumless mix as backing). */
+export type ScoreAudio = {
+  drums: string | null;
+  backing: string | null;
+  bass?: string | null;
+  other?: string | null;
+  vocals?: string | null;
+};
+
+export type StemId = "drums" | "bass" | "other" | "vocals";
+
 export type Score = {
   version: number;
   title: string;
   bpm: number;
   timeSignature: [number, number];
-  audio: {
-    drums: string | null;
-    backing: string | null;
-  };
+  audio: ScoreAudio;
   sections: Section[];
   notes: Note[];
 };

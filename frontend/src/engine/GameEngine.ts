@@ -1,11 +1,12 @@
 import { AudioClock } from "../audio/AudioClock";
+import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
 import { InputHub, type MidiDevice } from "../input/InputHub";
 import { Render } from "../render/Render";
 import { PRESETS } from "../score/presets";
 import { ScoreLoop } from "../score/ScoreLoop";
-import type { PieceId, Score, VisualMode } from "../types/score";
+import type { PieceId, Score, StemId, VisualMode } from "../types/score";
 
 export type HudSnapshot = {
   combo: number;
@@ -33,6 +34,7 @@ type HudListener = (hud: HudSnapshot) => void;
 export class GameEngine {
   clock = new AudioClock();
   synth = new Synth(this.clock);
+  stems = new StemMixer(this.clock);
   loop = new ScoreLoop(this.clock, this.synth);
   judge = new HitJudge(this.clock, this.synth, this.loop);
   input = new InputHub(this.clock, this.judge);
@@ -54,7 +56,10 @@ export class GameEngine {
     this.clock.bind(
       this.synth,
       () => this.loop.scheduleGuideWindow(),
-      () => this.emitHud(),
+      () => {
+        this.stems.syncToTransport();
+        this.emitHud();
+      },
     );
     this.judge.listeners = {
       onHud: () => this.emitHud(),
@@ -136,6 +141,9 @@ export class GameEngine {
       this.started = true;
       this.loadScore(PRESETS.groove_verso);
       void this.input.init();
+      if (import.meta.env.DEV) {
+        (window as unknown as { __drumEngine?: GameEngine }).__drumEngine = this;
+      }
     }
     // Always (re)start the rAF loop. React StrictMode remounts cancel the previous
     // frame via stopLoop(); an early return here left the highway blank forever.
@@ -169,10 +177,12 @@ export class GameEngine {
   loadScore(score: Score) {
     this.loop.load(score);
     this.clock.stop();
+    this.stems.stop();
     this.clock.bpm = score.bpm;
     this.clock.beatsPerBar = score.timeSignature[0] || 4;
     this.judge.reset();
     this.loop.ensureFuture(0);
+    void this.stems.loadFromScoreAudio(score.audio).then(() => this.emitHud());
     this.emitHud();
   }
 
@@ -186,6 +196,7 @@ export class GameEngine {
 
   stopReset() {
     this.clock.stop();
+    this.stems.stop();
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
@@ -196,6 +207,22 @@ export class GameEngine {
   togglePlay() {
     this.clock.ensure();
     this.clock.toggle();
+  }
+
+  setStemMuted(id: StemId, muted: boolean) {
+    this.stems.setMuted(id, muted);
+  }
+
+  setStemSolo(id: StemId | null) {
+    this.stems.setSolo(id);
+  }
+
+  stemMuteState(): StemMuteState {
+    return this.stems.getMuteState();
+  }
+
+  hasStems(): boolean {
+    return this.stems.hasMixerStems();
   }
 
   setMode(mode: VisualMode) {

@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+# CPU torch wheels from the default PyPI index (Linux container — no sphn/Rust on the host)
+torch>=2.1.0
+torchaudio>=2.1.0
+demucs>=4.0.0

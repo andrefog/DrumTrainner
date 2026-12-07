@@ -63,21 +63,61 @@ def _classify_onset(y_slice, sr: int) -> str:
     return "snare"
 
 
+def _audio_urls(job_id: str, stem_files: dict[str, Path] | None) -> dict[str, str | None]:
+    """Build the score `audio` contract with per-stem URLs + drumless backing."""
+    prefix = f"{STORAGE_URL_PREFIX}/{job_id}"
+    audio: dict[str, str | None] = {
+        "drums": None,
+        "backing": None,
+        "bass": None,
+        "other": None,
+        "vocals": None,
+    }
+    if not stem_files:
+        return audio
+
+    mapping = {
+        "drums": "drums",
+        "bass": "bass",
+        "other": "other",
+        "vocals": "vocals",
+        "backing": "backing",
+    }
+    for key, stem_key in mapping.items():
+        path = stem_files.get(stem_key)
+        if path and path.exists():
+            audio[key] = f"{prefix}/{path.name}"
+    # Default drums URL if only the path name is known
+    if audio["drums"] is None and "drums" in (stem_files or {}):
+        audio["drums"] = f"{prefix}/drums.wav"
+    if audio["backing"] is None:
+        # Prefer drumless.mp3 name for contract stability
+        audio["backing"] = f"{prefix}/drumless.mp3"
+    return audio
+
+
 def transcribe_drums(
     drums_wav: Path,
     bpm: float,
     job_id: str,
     title: str,
     progress: Progress,
+    stem_files: dict[str, Path] | None = None,
     backing_name: str = "drumless.mp3",
 ) -> dict[str, Any]:
-    """Onset-based drum transcription → shared JSON score contract (includes sections[])."""
+    """
+    Onset-based drum transcription from the **drums stem only** → shared JSON score.
+    Never pretends full-mix onsets are the song groove when stems exist.
+    """
     progress("transcribe", 0.78)
     try:
         import librosa
         import numpy as np
     except ImportError as exc:
         raise RuntimeError("librosa is required for transcription") from exc
+
+    if not drums_wav.exists():
+        raise RuntimeError("drums stem missing — cannot transcribe without Demucs drums.wav")
 
     y, sr = librosa.load(str(drums_wav), sr=22050, mono=True)
     duration = float(librosa.get_duration(y=y, sr=sr))
@@ -106,7 +146,7 @@ def transcribe_drums(
     notes = unique
 
     if not notes:
-        # Ensure the trainer always has something playable
+        # Ensure the trainer always has something playable when the stem is near-silent
         notes = [
             {"bar": 0, "t": 0.0, "piece": "kick", "vel": 110},
             {"bar": 0, "t": 1.0, "piece": "snare", "vel": 110},
@@ -127,15 +167,18 @@ def transcribe_drums(
         }
     ]
 
+    files = dict(stem_files or {})
+    if "backing" not in files:
+        files["backing"] = drums_wav.parent / backing_name
+    if "drums" not in files:
+        files["drums"] = drums_wav
+
     score = {
         "version": 1,
         "title": title,
-        "bpm": bpm,
+        "bpm": round(float(bpm), 2),
         "timeSignature": [4, 4],
-        "audio": {
-            "drums": f"{STORAGE_URL_PREFIX}/{job_id}/drums.wav",
-            "backing": f"{STORAGE_URL_PREFIX}/{job_id}/{backing_name}",
-        },
+        "audio": _audio_urls(job_id, files),
         "sections": sections,
         "notes": notes,
     }

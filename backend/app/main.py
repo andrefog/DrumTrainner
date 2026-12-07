@@ -43,6 +43,8 @@ def health() -> dict:
         "ffmpeg": caps.get("ffmpeg", False),
         "demucs": caps.get("demucs", False),
         "yt_dlp": caps.get("yt_dlp", False),
+        "separation_service": caps.get("separation_service", False),
+        "can_separate": caps.get("can_separate", False),
     }
 
 
