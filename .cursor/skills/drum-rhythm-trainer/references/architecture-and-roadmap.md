@@ -27,7 +27,7 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 | Backend | Python FastAPI (`backend/app/`) |
 | Download | yt-dlp (URL) or multipart upload |
 | Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install **or** Docker service on `:8091`) |
-| Analysis | BPM + onset transcription from the **drums stem only** → **same JSON score contract** |
+| Analysis | BPM + **band-feature** onset transcription from the **drums stem only** → **same JSON score contract** (approximate; see transcription limits below) |
 | Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
 
 Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
@@ -106,6 +106,17 @@ type Note = {
 ```
 
 **Infinite loop (Phase 1):** treat the score’s bar span as a pattern length. At runtime, instantiate notes into absolute bar indices `patternBar + n * patternLength` so the queue always holds **≥ 6 future bars** relative to the playhead; drop notes whose hit time is past the miss window.
+
+### Automatic transcription limits (Phase 2)
+
+Drum piece IDs are inferred from **spectral band energies** on ~80 ms windows around librosa onsets on the Demucs **drums** stem only. They map to the existing canonical IDs (`kick`, `snare`, `tom_*`, `hihat_*`, `ride`, `crash`).
+
+This is **not** a trained drum transcription model:
+
+- Simultaneous pieces usually become a single note
+- Pedal hat vs stick hat, ghosts, and cymbal choice are unreliable
+- Events quantize to 16th notes
+- Treat the result as a practice sketch; hand-edit when the groove is wrong (e.g. kick+floor+hat pedal misread as snare/ride)
 
 ## Modular boundaries (SOLID / DRY)
 

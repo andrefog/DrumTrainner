@@ -18,6 +18,24 @@ const STEM_URL_KEYS: Record<StemId, keyof ScoreAudio> = {
   vocals: "vocals",
 };
 
+const MIXER_STEM_IDS: StemId[] = ["vocals", "bass", "other", "drums"];
+
+/**
+ * True when the score `audio` contract already has stem URLs the mixer can use.
+ * UI should enable Ouvir/Solo from this — do not wait on decode timing.
+ */
+export function scoreHasMixerAudio(audio: ScoreAudio | null | undefined): boolean {
+  if (!audio) return false;
+  const named = MIXER_STEM_IDS.map((id) => audio[STEM_URL_KEYS[id]]).filter(
+    (u): u is string => typeof u === "string" && u.length > 0,
+  );
+  if (named.length >= 2) return true;
+  // Fixture / legacy: drums + drumless backing is a valid two-bus mix
+  if (audio.drums && audio.backing) return true;
+  if (named.length >= 1 && audio.backing) return true;
+  return false;
+}
+
 /**
  * Loads score stems and mixes them against AudioContext, synced to transport origin.
  * Gain nodes handle mute/solo; musical time still comes only from AudioClock.
@@ -32,6 +50,7 @@ export class StemMixer {
   private master: GainNode | null = null;
   private loadedUrls = "";
   private playing = false;
+  private loadGeneration = 0;
 
   constructor(clock: AudioClock) {
     this.clock = clock;
@@ -45,6 +64,13 @@ export class StemMixer {
     return this.solo;
   }
 
+  /** Reset mute/solo to trainer defaults (accompaniment on, drums guide off). */
+  resetMixControls() {
+    this.mute = { ...DEFAULT_STEM_MUTE };
+    this.solo = null;
+    this.applyGains();
+  }
+
   /** True when accompaniment stems (not only silent fixture drums) are loaded. */
   hasStems(): boolean {
     return (
@@ -55,16 +81,21 @@ export class StemMixer {
     );
   }
 
-  /** Multi-stem Demucs mix available for mute/solo UI. */
+  /** Multi-stem Demucs mix available for mute/solo playback. */
   hasMixerStems(): boolean {
     let n = 0;
-    for (const id of ["vocals", "bass", "other", "drums"] as StemId[]) {
+    for (const id of MIXER_STEM_IDS) {
       if (this.buffers.has(id)) n += 1;
     }
     return n >= 2;
   }
 
+  loadedStemIds(): StemId[] {
+    return MIXER_STEM_IDS.filter((id) => this.buffers.has(id));
+  }
+
   async loadFromScoreAudio(audio: ScoreAudio | undefined | null): Promise<boolean> {
+    const generation = ++this.loadGeneration;
     this.stopSources();
     this.buffers.clear();
     if (!audio) {
@@ -73,12 +104,12 @@ export class StemMixer {
     }
 
     const entries: { id: StemId; url: string }[] = [];
-    for (const id of Object.keys(STEM_URL_KEYS) as StemId[]) {
+    for (const id of MIXER_STEM_IDS) {
       const url = audio[STEM_URL_KEYS[id]];
       if (url) entries.push({ id, url });
     }
 
-    // Legacy two-file scores: drums + drumless backing as "other"
+    // Legacy / fixture two-file scores: drums + drumless backing as "other"
     if (entries.length <= 1 && audio.backing) {
       if (!entries.some((e) => e.id === "other")) {
         entries.push({ id: "other", url: audio.backing });
@@ -96,15 +127,28 @@ export class StemMixer {
       entries.map(async ({ id, url }) => {
         try {
           const res = await fetch(url);
-          if (!res.ok) return;
+          if (!res.ok) {
+            if (import.meta.env.DEV) {
+              console.warn(`[StemMixer] fetch ${url} → ${res.status}`);
+            }
+            return;
+          }
           const raw = await res.arrayBuffer();
+          if (generation !== this.loadGeneration) return;
           const buf = await ctx.decodeAudioData(raw.slice(0));
+          if (generation !== this.loadGeneration) return;
           this.buffers.set(id, buf);
-        } catch {
-          // Skip missing/broken stems; mixer still works with whatever loaded
+        } catch (err) {
+          if (import.meta.env.DEV) {
+            console.warn(`[StemMixer] failed to load ${id} from ${url}`, err);
+          }
         }
       }),
     );
+
+    if (generation !== this.loadGeneration) return false;
+
+    this.ensureGraph();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
     return this.hasMixerStems();
   }

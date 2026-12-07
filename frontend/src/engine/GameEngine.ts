@@ -139,7 +139,7 @@ export class GameEngine {
     this.render.attach(gameCanvas, upperCanvas);
     if (!this.started) {
       this.started = true;
-      this.loadScore(PRESETS.groove_verso);
+      void this.loadScore(PRESETS.groove_verso);
       void this.input.init();
       if (import.meta.env.DEV) {
         (window as unknown as { __drumEngine?: GameEngine }).__drumEngine = this;
@@ -174,24 +174,28 @@ export class GameEngine {
     this.render.detach();
   }
 
-  loadScore(score: Score) {
+  async loadScore(score: Score): Promise<boolean> {
     this.loop.load(score);
     this.clock.stop();
     this.stems.stop();
+    this.stems.resetMixControls();
     this.clock.bpm = score.bpm;
     this.clock.beatsPerBar = score.timeSignature[0] || 4;
     this.judge.reset();
     this.loop.ensureFuture(0);
-    void this.stems.loadFromScoreAudio(score.audio).then(() => this.emitHud());
     this.emitHud();
+    const ready = await this.stems.loadFromScoreAudio(score.audio);
+    this.emitHud();
+    return ready;
   }
 
-  loadPreset(id: string) {
+  async loadPreset(id: string): Promise<boolean> {
     const score = PRESETS[id];
-    if (!score) return;
+    if (!score) return false;
     const playing = this.clock.playing && !this.clock.paused;
-    this.loadScore(score);
+    const ready = await this.loadScore(score);
     if (playing) this.clock.play();
+    return ready;
   }
 
   stopReset() {
@@ -223,6 +227,11 @@ export class GameEngine {
 
   hasStems(): boolean {
     return this.stems.hasMixerStems();
+  }
+
+  /** Stem buffers currently decoded into AudioContext. */
+  loadedStemIds(): StemId[] {
+    return this.stems.loadedStemIds();
   }
 
   setMode(mode: VisualMode) {
