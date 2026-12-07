@@ -18,6 +18,8 @@ class JobStatus(BaseModel):
     stage: str = "queued"
     progress: float = 0.0
     error: Optional[str] = None
+    # Soft warning when done via fixture fallback / partial pipeline (not a hard failure).
+    warning: Optional[str] = None
     scoreUrl: Optional[str] = None
     title: Optional[str] = None
     mode: Optional[str] = None
@@ -28,5 +30,6 @@ class Capabilities(BaseModel):
     demucs: bool
     yt_dlp: bool
     librosa: bool
+    ffmpeg: bool = False
     fixture: bool = True
     torch: bool = False

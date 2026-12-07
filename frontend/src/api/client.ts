@@ -6,15 +6,25 @@ export type JobStatus = {
   stage: string;
   progress: number;
   error?: string | null;
+  warning?: string | null;
   scoreUrl?: string | null;
   title?: string | null;
-  mode?: "fixture" | "demucs" | string;
+  mode?: "fixture" | "demucs" | "partial" | "fixture_fallback" | "fallback" | string;
 };
 
 export type JobCreateResponse = {
   id: string;
   status: string;
   mode: string;
+};
+
+export type Capabilities = {
+  demucs: boolean;
+  yt_dlp: boolean;
+  librosa: boolean;
+  ffmpeg: boolean;
+  fixture: boolean;
+  torch?: boolean;
 };
 
 const jsonHeaders = { Accept: "application/json" };
@@ -63,13 +73,38 @@ export async function getJobScore(id: string): Promise<Score> {
   return res.json();
 }
 
-export async function listCapabilities(): Promise<{
-  demucs: boolean;
-  yt_dlp: boolean;
-  librosa: boolean;
-  fixture: boolean;
-}> {
+export async function listCapabilities(): Promise<Capabilities> {
   const res = await fetch("/api/capabilities", { headers: jsonHeaders });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
+}
+
+/** PT-BR status line for a finished job — distinguishes success / partial / fixture fallback. */
+export function formatJobDoneMessage(job: JobStatus, scoreTitle: string): string {
+  const mode = job.mode || "";
+  if (mode === "fixture_fallback" || job.warning?.includes("falhou")) {
+    return `Falha no YouTube/áudio → fixture local. ${job.warning || ""} Score: ${scoreTitle}`;
+  }
+  if (mode === "partial" || mode === "fallback") {
+    return `Processamento parcial (sem Demucs / stems reais). ${job.warning || ""} Score: ${scoreTitle}`;
+  }
+  if (mode === "demucs") {
+    return `Sucesso · YouTube/Demucs OK: ${scoreTitle}`;
+  }
+  if (mode === "fixture") {
+    return `Fixture carregado: ${scoreTitle}`;
+  }
+  if (job.warning) {
+    return `Concluído com aviso (${mode}): ${job.warning} · ${scoreTitle}`;
+  }
+  return `Score carregado (${mode || "ok"}): ${scoreTitle}`;
+}
+
+export function urlProcessingBlocked(caps: Capabilities | null): string | null {
+  if (!caps) return null;
+  const gaps: string[] = [];
+  if (!caps.yt_dlp) gaps.push("yt-dlp");
+  if (!caps.ffmpeg) gaps.push("ffmpeg");
+  if (!gaps.length) return null;
+  return `Processar URL limitado: falta ${gaps.join(" e ")}. O job cairá no fixture local.`;
 }

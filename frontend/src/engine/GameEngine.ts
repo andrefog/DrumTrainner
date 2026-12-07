@@ -131,13 +131,21 @@ export class GameEngine {
   }
 
   start(gameCanvas: HTMLCanvasElement, upperCanvas: HTMLCanvasElement) {
-    if (this.started) {
-      this.render.attach(gameCanvas, upperCanvas);
-      return;
-    }
-    this.started = true;
     this.render.attach(gameCanvas, upperCanvas);
-    this.loadScore(PRESETS.groove_verso);
+    if (!this.started) {
+      this.started = true;
+      this.loadScore(PRESETS.groove_verso);
+      void this.input.init();
+    }
+    // Always (re)start the rAF loop. React StrictMode remounts cancel the previous
+    // frame via stopLoop(); an early return here left the highway blank forever.
+    this._startRenderLoop();
+  }
+
+  private _startRenderLoop() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.lastFrameAC = null;
     const frame = () => {
       const now = this.clock.ctx ? this.clock.ctx.currentTime : 0;
       let dt = 1 / 60;
@@ -146,16 +154,15 @@ export class GameEngine {
       }
       this.lastFrameAC = now;
       this.render.draw(dt);
-      // Soft HUD fields update every frame without forcing React re-render storms:
-      // emit occasionally when section text changes.
       this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);
-    void this.input.init();
   }
 
   stopLoop() {
     cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.lastFrameAC = null;
     this.render.detach();
   }
 

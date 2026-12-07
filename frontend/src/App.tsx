@@ -3,9 +3,12 @@ import {
   createFixtureJob,
   createUploadJob,
   createUrlJob,
+  formatJobDoneMessage,
   getJob,
   getJobScore,
   listCapabilities,
+  urlProcessingBlocked,
+  type Capabilities,
 } from "./api/client";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
@@ -49,8 +52,11 @@ export default function App() {
   const [coloredNotes, setColoredNotes] = useState(true);
   const [url, setUrl] = useState("");
   const [jobStatus, setJobStatus] = useState("Backend: aguardando…");
-  const [caps, setCaps] = useState<{ demucs: boolean; yt_dlp: boolean; librosa: boolean } | null>(null);
+  const [jobTone, setJobTone] = useState<"ok" | "warn" | "err" | "info">("info");
+  const [caps, setCaps] = useState<Capabilities | null>(null);
   const [busy, setBusy] = useState(false);
+  const urlBlock = urlProcessingBlocked(caps);
+
   useEffect(() => {
     if (!gameRef.current || !upperRef.current) return;
     engine.start(gameRef.current, upperRef.current);
@@ -60,11 +66,17 @@ export default function App() {
     void listCapabilities()
       .then((c) => {
         setCaps(c);
+        const block = urlProcessingBlocked(c);
+        setJobTone(block ? "warn" : "ok");
         setJobStatus(
-          `Backend OK · Demucs ${c.demucs ? "sim" : "não"} · yt-dlp ${c.yt_dlp ? "sim" : "não"} · fixture pronto`,
+          `Backend OK · Demucs ${c.demucs ? "sim" : "não"} · yt-dlp ${c.yt_dlp ? "sim" : "não"} · ffmpeg ${c.ffmpeg ? "sim" : "não"} · fixture pronto` +
+            (block ? ` · ${block}` : ""),
         );
       })
-      .catch(() => setJobStatus("Backend offline — presets locais ainda funcionam"));
+      .catch(() => {
+        setJobTone("warn");
+        setJobStatus("Backend offline — presets locais ainda funcionam");
+      });
     return () => {
       unsub();
       clearInterval(soft);
@@ -75,30 +87,43 @@ export default function App() {
   async function pollJob(id: string) {
     for (let i = 0; i < 180; i++) {
       const st = await getJob(id);
+      setJobTone("info");
       setJobStatus(`Job ${id.slice(0, 8)} · ${st.status} · ${st.stage} (${Math.round(st.progress * 100)}%)`);
       if (st.status === "done") {
         const score = await getJobScore(id);
         engine.loadScore(score);
         setBpm(score.bpm);
         setPresetId("");
-        setJobStatus(`Score carregado (${st.mode}): ${score.title}`);
+        const msg = formatJobDoneMessage(st, score.title);
+        if (st.mode === "fixture_fallback" || st.warning) {
+          setJobTone(st.mode === "demucs" ? "ok" : "warn");
+        } else if (st.mode === "demucs" || st.mode === "fixture") {
+          setJobTone("ok");
+        } else {
+          setJobTone("warn");
+        }
+        setJobStatus(msg);
         return;
       }
       if (st.status === "error") {
-        setJobStatus(`Erro: ${st.error || "falha no pipeline"}`);
+        setJobTone("err");
+        setJobStatus(`Falha: ${st.error || "erro no pipeline"} — nenhum score carregado`);
         return;
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
+    setJobTone("err");
     setJobStatus("Timeout aguardando job");
   }
 
   async function runFixture() {
     setBusy(true);
+    setJobTone("info");
     try {
       const job = await createFixtureJob();
       await pollJob(job.id);
     } catch (e) {
+      setJobTone("err");
       setJobStatus(`Falha fixture: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
@@ -108,10 +133,16 @@ export default function App() {
   async function runUrl() {
     if (!url.trim()) return;
     setBusy(true);
+    setJobTone("info");
+    if (urlBlock) {
+      setJobTone("warn");
+      setJobStatus(`${urlBlock} Iniciando mesmo assim…`);
+    }
     try {
       const job = await createUrlJob(url.trim());
       await pollJob(job.id);
     } catch (e) {
+      setJobTone("err");
       setJobStatus(`Falha URL: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
@@ -121,10 +152,12 @@ export default function App() {
   async function runUpload(file: File | null) {
     if (!file) return;
     setBusy(true);
+    setJobTone("info");
     try {
       const job = await createUploadJob(file);
       await pollJob(job.id);
     } catch (e) {
+      setJobTone("err");
       setJobStatus(`Falha upload: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
@@ -293,7 +326,13 @@ export default function App() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <button type="button" className="btn" disabled={busy} onClick={() => void runUrl()}>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          title={urlBlock || "Baixa a URL e gera score (Demucs se disponível)"}
+          onClick={() => void runUrl()}
+        >
           Processar URL
         </button>
         <label className="btn" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -308,9 +347,19 @@ export default function App() {
         <button type="button" className="btn primary" disabled={busy} onClick={() => void runFixture()}>
           Carregar fixture
         </button>
-        <span className="status">{jobStatus}</span>
-        {caps && !caps.demucs && (
-          <span title="Instale demucs + torch para o pipeline real">· Demucs ausente → fixture/auto-fallback</span>
+        <span className={`status tone-${jobTone}`}>{jobStatus}</span>
+        {caps && (!caps.demucs || !caps.ffmpeg || !caps.yt_dlp) && (
+          <span className="caps-hint" title="Instale as ferramentas faltantes para o pipeline real">
+            ·{" "}
+            {[
+              !caps.demucs ? "Demucs ausente" : null,
+              !caps.ffmpeg ? "ffmpeg ausente" : null,
+              !caps.yt_dlp ? "yt-dlp ausente" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            → URL usa fixture/parcial
+          </span>
         )}
       </div>
 

@@ -125,7 +125,17 @@ html, body, #root {
   color: var(--muted);
 }
 .jobbar input[type="text"] { min-width: 220px; flex: 1; }
-.jobbar .status { color: var(--accent); font-variant-numeric: tabular-nums; }
+.jobbar .status {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  max-width: 52rem;
+  line-height: 1.35;
+}
+.jobbar .status.tone-ok { color: var(--perfect); }
+.jobbar .status.tone-warn { color: var(--earlylate); }
+.jobbar .status.tone-err { color: var(--miss); }
+.jobbar .status.tone-info { color: var(--accent); }
+.jobbar .caps-hint { color: var(--earlylate); }
 
 .upper-staff-wrap {
   background: var(--panel);
@@ -202,8 +212,14 @@ html, body, #root {
   border-radius: 12px;
   overflow: hidden;
   min-height: 0;
+  height: 100%;
 }
-.center-stage canvas { width: 100%; height: 100%; display: block; }
+.center-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  min-height: 200px;
+}
 
 .staff-opts {
   position: absolute;

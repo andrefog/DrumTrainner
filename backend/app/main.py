@@ -36,7 +36,14 @@ def _startup() -> None:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "phase": 2}
+    caps = detect()
+    return {
+        "ok": True,
+        "phase": 2,
+        "ffmpeg": caps.get("ffmpeg", False),
+        "demucs": caps.get("demucs", False),
+        "yt_dlp": caps.get("yt_dlp", False),
+    }
 
 
 @app.get("/api/capabilities", response_model=Capabilities)
