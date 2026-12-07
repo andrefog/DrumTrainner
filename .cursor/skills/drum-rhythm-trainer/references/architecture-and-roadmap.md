@@ -23,13 +23,16 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 
 | Concern | Technology |
 |---------|------------|
-| Frontend | Vite, React, TypeScript |
-| Backend | Python FastAPI |
-| Download | yt-dlp |
-| Separation | Demucs `htdemucs` → `drums.wav` + drumless mix exported as `drumless.mp3` |
-| Analysis | BPM / bar grid estimation + drum transcription → **same JSON score contract** |
+| Frontend | Vite, React, TypeScript (`frontend/`) — modular port of Phase 1 engine |
+| Backend | Python FastAPI (`backend/app/`) |
+| Download | yt-dlp (URL) or multipart upload |
+| Separation | Demucs `htdemucs` → `drums.wav` + drumless mix exported as `drumless.mp3` (optional install via `requirements-demucs.txt`) |
+| Analysis | BPM / bar grid estimation (librosa) + onset transcription → **same JSON score contract** |
+| Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
 
 Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
+
+When Demucs/torch are missing, URL/upload jobs use a **passthrough fallback** (normalize source → `drums.wav`, silent `drumless.mp3`, still produce a valid score). Fixture mode is the supported CI/cloud demo path.
 
 ### Phase 3 — Smart training
 
@@ -120,9 +123,16 @@ Phase 2 should promote these to real packages/modules without changing the score
 
 ```
 .
-├── mvp-phase1/index.html     # Phase 1 only
-├── frontend/                 # Phase 2+ (placeholder until then)
-├── backend/                  # Phase 2+ (placeholder; storage/ gitignored)
+├── mvp-phase1/index.html          # Phase 1 (GitHub Pages)
+├── index.html                     # Pages landing → mvp-phase1/
+├── frontend/                      # Phase 2 Vite React+TS trainer
+│   └── src/{audio,score,judge,input,render,engine,api,components}/
+├── backend/
+│   ├── app/                       # FastAPI + jobs + pipeline
+│   ├── fixtures/                  # sample_score.json + silent stems
+│   ├── storage/                   # runtime artifacts (gitignored)
+│   ├── requirements.txt
+│   └── requirements-demucs.txt    # optional heavy Demucs/torch
 ├── .cursor/skills/drum-rhythm-trainer/
 └── README.md
 ```

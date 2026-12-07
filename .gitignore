@@ -4,6 +4,7 @@ node_modules/
 # Python
 __pycache__/
 .venv/
+backend/.venv/
 *.py[cod]
 *.egg-info/
 .pytest_cache/

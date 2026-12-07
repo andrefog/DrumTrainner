@@ -1,0 +1,14 @@
+# Core Phase 2 API + analysis (install in a virtualenv)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+aiofiles>=24.1
+pydantic>=2.7
+numpy>=1.26
+soundfile>=0.12
+librosa>=0.10
+yt-dlp>=2024.1
+
+# Optional heavy stack for real stem separation — also see requirements-demucs.txt
+# demucs>=4.0
+# torch  # install CPU or CUDA wheel matching your machine
