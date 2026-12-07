@@ -228,7 +228,7 @@ export async function listCapabilities(): Promise<Capabilities> {
 export function formatJobDoneMessage(job: JobStatus, scoreTitle: string): string {
   const mode = job.mode || "";
   if (mode === "demucs" || mode === "demucs_service") {
-    return `Sucesso · stems reais (htdemucs): ${scoreTitle}`;
+    return `Sucesso · stems reais (htdemucs): ${scoreTitle} · transcrição provisória`;
   }
   if (mode === "fixture") {
     return `Fixture carregado: ${scoreTitle}`;
@@ -238,6 +238,9 @@ export function formatJobDoneMessage(job: JobStatus, scoreTitle: string): string
   }
   return `Score carregado (${mode || "ok"}): ${scoreTitle}`;
 }
+
+export const TRANSCRIPTION_PROVISIONAL_NOTE_PT =
+  "Transcrição automática provisória — peças podem errar (ex.: surdo/chimbal pé). O mixer de stems é a referência confiável.";
 
 /**
  * Failure line that keeps last step/percent and explains the next action.

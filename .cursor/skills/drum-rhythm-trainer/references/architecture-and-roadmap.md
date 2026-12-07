@@ -27,7 +27,7 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 | Backend | Python FastAPI (`backend/app/`) |
 | Download | yt-dlp (URL) or multipart upload |
 | Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install **or** Docker service on `:8091`) |
-| Analysis | BPM + **band-feature** onset transcription from the **drums stem only** → **same JSON score contract** (approximate; see transcription limits below) |
+| Analysis | BPM + **multi-band / multi-label** onset transcription from the **drums stem only** → **same JSON score contract** (provisional; see transcription limits below) |
 | Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
 
 Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
@@ -109,14 +109,15 @@ type Note = {
 
 ### Automatic transcription limits (Phase 2)
 
-Drum piece IDs are inferred from **spectral band energies** on ~80 ms windows around librosa onsets on the Demucs **drums** stem only. They map to the existing canonical IDs (`kick`, `snare`, `tom_*`, `hihat_*`, `ride`, `crash`).
+Drum piece IDs come from **multi-band onset detection** (low/mid/high) plus **soft template scores** (band ratios, peak Hz, low-band tonality, rolloff, ZCR) on ~110 ms windows of the Demucs **drums** stem. **Multi-label** emission covers common overlaps (kick/tom + hat). Canonical IDs: `kick`, `snare`, `tom_*`, `hihat_*`, `ride`, `crash`.
 
-This is **not** a trained drum transcription model:
+This is **not** a trained drum transcription model (no ADTOF / torch kit net in-tree yet):
 
-- Simultaneous pieces usually become a single note
-- Pedal hat vs stick hat, ghosts, and cymbal choice are unreliable
+- Two-way overlaps can emit two notes; denser stacks are still under-detected
+- Pedal hat vs stick hat, ghosts, and cymbal choice remain unreliable
 - Events quantize to 16th notes
-- Treat the result as a practice sketch; hand-edit when the groove is wrong (e.g. kick+floor+hat pedal misread as snare/ride)
+- Scores may include `meta.transcription: "provisional"`; the UI warns in PT-BR and points to the **stem mixer** as the reliable reference
+- Regression fixture: SNA-like floor tom + hat pedal (`backend/tests/test_sna_intro_transcription.py`)
 
 ## Modular boundaries (SOLID / DRY)
 

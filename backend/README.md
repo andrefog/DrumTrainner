@@ -1,6 +1,6 @@
 # DrumTrainner backend (Phase 2)
 
-FastAPI pipeline: ingest → **Demucs `htdemucs` (4 stems)** → BPM from drums → JSON score from drums stem (band-feature onset classification → canonical piece IDs; approximate — see root README transcription limits).
+FastAPI pipeline: ingest → **Demucs `htdemucs` (4 stems)** → BPM from drums → JSON score from drums stem (multi-band onsets + template multi-label classification → canonical piece IDs; provisional — see root README).
 
 ```bash
 python3 -m virtualenv .venv && source .venv/bin/activate

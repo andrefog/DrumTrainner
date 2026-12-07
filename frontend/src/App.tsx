@@ -12,6 +12,7 @@ import {
   getJobScore,
   listCapabilities,
   mapApiError,
+  TRANSCRIPTION_PROVISIONAL_NOTE_PT,
   urlProcessingBlocked,
   type Capabilities,
   type JobStatus,
@@ -72,6 +73,7 @@ export default function App() {
   const [stemMute, setStemMute] = useState<StemMuteState>({ ...DEFAULT_STEM_MUTE });
   const [stemSolo, setStemSolo] = useState<StemId | null>(null);
   const [stemsReady, setStemsReady] = useState(false);
+  const [transcriptionProvisional, setTranscriptionProvisional] = useState(false);
   const urlBlock = urlProcessingBlocked(caps);
 
   useEffect(() => {
@@ -118,6 +120,11 @@ export default function App() {
           // Enable Ouvir/Solo as soon as the score exposes stem URLs (do not wait on decode).
           const hasUrls = scoreHasMixerAudio(score.audio);
           setStemsReady(hasUrls);
+          setTranscriptionProvisional(
+            score.meta?.transcription === "provisional" ||
+              st.mode === "demucs" ||
+              st.mode === "demucs_service",
+          );
           const decoded = await engine.loadScore(score);
           // Keep enabled if URLs exist even when a stem fails to decode; otherwise use buffers.
           setStemsReady(hasUrls || decoded || engine.hasStems());
@@ -265,6 +272,7 @@ export default function App() {
               setPresetId(id);
               if (id) {
                 setStemsReady(false);
+                setTranscriptionProvisional(false);
                 setStemMute({ ...DEFAULT_STEM_MUTE });
                 setStemSolo(null);
                 void engine.loadPreset(id);
@@ -451,6 +459,11 @@ export default function App() {
             ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
             : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
         </span>
+        {transcriptionProvisional && (
+          <span className="transcription-note" role="status">
+            {TRANSCRIPTION_PROVISIONAL_NOTE_PT}
+          </span>
+        )}
         {STEM_LABELS.map(({ id, label }) => (
           <div key={id} className="stem-row">
             <span className="stem-name">{label}</span>
