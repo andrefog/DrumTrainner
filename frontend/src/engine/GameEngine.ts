@@ -215,7 +215,7 @@ export class GameEngine {
     if (!score) return false;
     const playing = this.clock.playing && !this.clock.paused;
     const ready = await this.loadScore(score);
-    if (playing) this.clock.play();
+    if (playing) await this.clock.play();
     return ready;
   }
 
@@ -229,13 +229,49 @@ export class GameEngine {
     this.emitHud();
   }
 
-  togglePlay() {
-    this.clock.ensure();
-    this.clock.toggle();
+  /** Returns a Portuguese error when the click started transport but no audio will be heard. */
+  async togglePlay(): Promise<string | null> {
+    if (!this.clock.playing || this.clock.paused) {
+      const resumed = await this.clock.play();
+      if (!resumed) {
+        this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Play outra vez.";
+      }
+    } else {
+      this.clock.pause();
+    }
+    this.emitHud();
+    return this.stems.playbackError;
   }
 
   setStemMuted(id: StemId, muted: boolean) {
     this.stems.setMuted(id, muted);
+  }
+
+  setStemVolume(id: StemId, volume: number) {
+    this.stems.setVolume(id, volume);
+  }
+
+  setFullMix(on: boolean) {
+    this.stems.setFullMix(on);
+  }
+
+  /** Shift an imported chart against the audio. File playback stays put. */
+  setChartOffset(offsetSec: number) {
+    this.clock.setSongOffsetSec(offsetSec);
+    if (this.clock.playing && !this.clock.paused) this.stems.syncToTransport();
+    this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
+  }
+
+  attachSeparated(parts: Parameters<StemMixer["loadLocal"]>[0]) {
+    this.clock.stop();
+    this.stems.stop();
+    this.stems.loadLocal(parts);
+    this.stems.setVolume("drums", 0);
+    this.loop.resetQueue();
+    this.judge.reset();
+    if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
+    this.emitHud();
   }
 
   setStemSolo(id: StemId | null) {
@@ -247,7 +283,7 @@ export class GameEngine {
   }
 
   hasStems(): boolean {
-    return this.stems.hasMixerStems();
+    return this.stems.hasStems();
   }
 
   /** Stem buffers currently decoded into AudioContext. */

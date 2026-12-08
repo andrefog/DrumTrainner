@@ -21,9 +21,13 @@ import { DEFAULT_STEM_MUTE, scoreHasMixerAudio, type StemMuteState } from "./aud
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
+import { applyOffset, sameChart, shellSong, withStemRefs } from "./separate/songAudio";
+import type { ReadySeparation } from "./separate/run";
+import { downloadSong } from "./song/download";
 import type { Song } from "./song/types";
 import type { ScoreAudio, StemId, VisualMode } from "./types/score";
 import { ImportPanel } from "./ui/ImportPanel";
+import { SeparatePanel } from "./ui/SeparatePanel";
 import "./styles/app.css";
 
 const STEM_LABELS: { id: StemId; label: string }[] = [
@@ -77,6 +81,13 @@ export default function App() {
   const [stemsReady, setStemsReady] = useState(false);
   const [transcriptionProvisional, setTranscriptionProvisional] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [separateOpen, setSeparateOpen] = useState(false);
+  const [chart, setChart] = useState<Song | null>(null);
+  const [separated, setSeparated] = useState(false);
+  const [drumsVolume, setDrumsVolume] = useState(0);
+  const [fullMixOn, setFullMixOn] = useState(false);
+  const [audioError, setAudioError] = useState("");
+  const [activeStems, setActiveStems] = useState<StemId[] | null>(null);
   const urlBlock = urlProcessingBlocked(caps);
 
   useEffect(() => {
@@ -252,13 +263,104 @@ export default function App() {
     setStemsReady(audible);
     setJobTone("ok");
     setJobStatus(`Chart «${song.title}» · ${song.notes.length} notas`);
+    setChart(song);
+    setSeparated(false);
+    setFullMixOn(false);
+    setActiveStems(null);
+    setAudioError("");
+    setStemsReady(false);
     try {
-      const decoded = await engine.loadImportedSong(song, playback);
-      setStemsReady(audible || decoded);
+      await engine.loadImportedSong(song, playback);
+      const err = engine.stems.playbackError;
+      const has = engine.hasStems();
+      setStemsReady(has);
+      setActiveStems(has ? engine.loadedStemIds() : null);
+      if (err) {
+        setAudioError(err);
+        setJobTone("err");
+        setJobStatus(err);
+      } else if (has) {
+        quietClick();
+      } else if (audible) {
+        const missed = "O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.";
+        setAudioError(missed);
+        setJobTone("err");
+        setJobStatus(missed);
+      }
     } catch (caught) {
       setJobTone("err");
       setJobStatus(caught instanceof Error ? caught.message : "Falha ao abrir o chart");
     }
+  }
+
+  function quietClick() {
+    engine.clock.metronome = false;
+    setMetronome(false);
+  }
+
+  async function onPlay() {
+    const err = await engine.togglePlay();
+    setAudioError(err ?? "");
+    if (err) {
+      setJobTone("err");
+      setJobStatus(err);
+    }
+  }
+
+  function nudgeOffset(nextMs: number) {
+    if (!chart) return;
+    const next = applyOffset(chart, nextMs);
+    setChart(next);
+    engine.setChartOffset(next.offsetMs / 1000);
+  }
+
+  async function onSeparated(result: ReadySeparation, keepFour: boolean) {
+    const next = chart ? withStemRefs(chart, result.fileName) : shellSong(result.fileName);
+    const openedNew = !chart;
+    setChart(next);
+    if (openedNew) {
+      setPresetId("");
+      setTranscriptionProvisional(false);
+      setBpm(Math.round(next.tempo[0]?.bpm ?? 120));
+      await engine.loadImportedSong(next, null);
+    }
+    try {
+      engine.attachSeparated({
+        sampleRate: result.sampleRate,
+        noDrums: result.noDrums,
+        drums: result.drums,
+        bass: keepFour ? result.bass : undefined,
+        other: keepFour ? result.other : undefined,
+        vocals: keepFour ? result.vocals : undefined,
+        fullMix: result.fullMix,
+      });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Falha ao colocar as faixas no player.";
+      setAudioError(message);
+      setJobTone("err");
+      setJobStatus(message);
+      return;
+    }
+    if (!engine.hasStems()) {
+      const message = engine.stems.playbackError ?? "A separação terminou, mas nenhuma faixa entrou no player.";
+      setAudioError(message);
+      setJobTone("err");
+      setJobStatus(message);
+      return;
+    }
+    quietClick();
+    setSeparated(true);
+    setDrumsVolume(0);
+    setFullMixOn(false);
+    setStemMute({ ...DEFAULT_STEM_MUTE, drums: true });
+    setStemsReady(true);
+    setActiveStems(engine.loadedStemIds());
+    setJobTone("ok");
+    setJobStatus(
+      result.fromCache
+        ? `Faixas em cache · ${result.fileName}`
+        : `Separação pronta (${result.backend === "webgpu" ? "WebGPU" : "WASM"}) · ${result.fileName}`,
+    );
   }
 
   function toggleStemMute(id: StemId) {
@@ -278,7 +380,7 @@ export default function App() {
     <div id="app">
       <header className="topbar">
         <div className="brand">DrumTrainner</div>
-        <button type="button" className="btn primary" onClick={() => engine.togglePlay()}>
+        <button type="button" className="btn primary" onClick={() => void onPlay()}>
           {hud.playing ? "Pausar" : "Play"}
         </button>
         <button type="button" className="btn" onClick={() => engine.stopReset()}>
@@ -293,6 +395,10 @@ export default function App() {
               const id = e.target.value;
               setPresetId(id);
               if (id) {
+                setChart(null);
+                setSeparated(false);
+                setFullMixOn(false);
+                setActiveStems(null);
                 setStemsReady(false);
                 setTranscriptionProvisional(false);
                 setStemMute({ ...DEFAULT_STEM_MUTE });
@@ -341,6 +447,24 @@ export default function App() {
           />
           <span className="val">{latency}</span>ms
         </label>
+        {chart && (
+          <label>
+            Offset{" "}
+            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs - 10)}>-10</button>
+            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs - 1)}>-1</button>
+            <input
+              type="number"
+              value={chart.offsetMs}
+              onChange={(event) => {
+                const ms = Math.round(Number(event.target.value));
+                if (Number.isFinite(ms)) nudgeOffset(ms);
+              }}
+            />
+            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs + 1)}>+1</button>
+            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs + 10)}>+10</button>
+            ms
+          </label>
+        )}
         <label>
           Zoom Temporal{" "}
           <input
@@ -473,35 +597,103 @@ export default function App() {
         >
           Importar
         </button>
+        <button
+          type="button"
+          className={`btn${separateOpen ? " active-mode" : ""}`}
+          onClick={() => setSeparateOpen((open) => !open)}
+        >
+          Separar
+        </button>
         <span className={`status tone-${jobTone}`}>{jobStatus}</span>
         {urlBlock && (
           <span className="caps-hint" title={urlBlock}>
             · Separação indisponível (can_separate=não) — confira Demucs ou SEPARATION_SERVICE_URL; fixture é botão separado
           </span>
         )}
-        {importOpen && <ImportPanel onOpen={(song, audio) => void openImported(song, audio)} />}
+        {importOpen && (
+          <ImportPanel
+            onOpen={(song, audio) => void openImported(song, audio)}
+            onExport={(song) => downloadSong(chart && sameChart(chart, song) ? chart : song)}
+          />
+        )}
+        {separateOpen && (
+          <SeparatePanel
+            context={() => engine.clock.ensure()}
+            onReady={(result, keepFour) => void onSeparated(result, keepFour)}
+          />
+        )}
       </div>
 
       <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
         <strong>Mixer</strong>
         <span className="mixer-hint">
-          {stemsReady
-            ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
-            : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
+          {audioError && (
+          <span className="transcription-note" role="alert">
+            {audioError}
+          </span>
+        )}
+        {separated
+            ? "Separação local — sem bateria no volume cheio; a bateria original começa muda. O metrônomo foi desligado."
+            : stemsReady && activeStems?.length === 1
+              ? "Áudio do chart no relógio. O metrônomo foi desligado."
+              : stemsReady
+                ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
+                : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
         </span>
         {transcriptionProvisional && (
           <span className="transcription-note" role="status">
             {TRANSCRIPTION_PROVISIONAL_NOTE_PT}
           </span>
         )}
-        {STEM_LABELS.map(({ id, label }) => (
+        {separated && (
+          <label className="stem-toggle">
+            Volume da bateria{" "}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(drumsVolume * 100)}
+              onChange={(event) => {
+                const volume = Number(event.target.value) / 100;
+                setDrumsVolume(volume);
+                engine.setStemVolume("drums", volume);
+                engine.setStemMuted("drums", volume <= 0);
+                setStemMute((state) => ({ ...state, drums: volume <= 0 }));
+              }}
+            />
+            <span className="val">{Math.round(drumsVolume * 100)}</span>
+          </label>
+        )}
+        {separated && (
+          <label className="stem-toggle">
+            <input
+              type="checkbox"
+              checked={fullMixOn}
+              onChange={(event) => {
+                const on = event.target.checked;
+                setFullMixOn(on);
+                engine.setFullMix(on);
+              }}
+            />{" "}
+            Mix completo
+          </label>
+        )}
+        {(activeStems ? STEM_LABELS.filter((stem) => activeStems.includes(stem.id)) : STEM_LABELS).map(({ id, label }) => (
           <div key={id} className="stem-row">
-            <span className="stem-name">{label}</span>
+            <span className="stem-name">
+              {separated && id === "other" && !activeStems?.includes("bass")
+                ? "Sem bateria"
+                : separated && id === "drums"
+                  ? "Bateria original"
+                  : !separated && id === "other" && activeStems?.length === 1
+                    ? "Áudio do chart"
+                    : label}
+            </span>
             <label className="stem-toggle">
               <input
                 type="checkbox"
                 checked={!stemMute[id]}
-                disabled={!stemsReady}
+                disabled={!stemsReady || fullMixOn}
                 onChange={() => toggleStemMute(id)}
               />{" "}
               Ouvir
@@ -509,7 +701,7 @@ export default function App() {
             <button
               type="button"
               className={`btn stem-solo${stemSolo === id ? " active-mode" : ""}`}
-              disabled={!stemsReady}
+              disabled={!stemsReady || fullMixOn}
               onClick={() => toggleStemSolo(id)}
             >
               Solo

@@ -94,6 +94,55 @@ Open http://localhost:5173/ — Vite proxies `/api` and `/storage` to the backen
 
 **Mixer (PT-BR):** when the score `audio` object has stem URLs (Demucs job or multi-stem fixture), **Ouvir** / **Solo** for Voz, Guitarra/other, Baixo, Bateria guia become usable immediately. Stems decode into `AudioContext` and follow the transport clock. Defaults: accompaniment on, drums guide muted.
 
+## Separar bateria no navegador
+
+**Separar** runs Meta **HTDemucs** in the page through [`demucs-web`](https://github.com/timcsy/demucs-web) (MIT) and `onnxruntime-web` (WebGPU, WASM fallback). Inference stays in a Web Worker. The ONNX weights (~172 MB) are **not in this repo**. The first run downloads them from Hugging Face (`timcsy/demucs-web-onnx`) and stores them in the Cache API. Separated stems are stored in IndexedDB, keyed by the SHA-256 of the audio file, and are never uploaded.
+
+The weights are released under **CC BY-NC 4.0** (non-commercial). Credit Meta Demucs / HTDemucs when you ship this.
+
+Drop mp3, wav, m4a or flac. Audio is decoded to 44.1 kHz stereo. The player hears `no_drums` (bass + other + vocals). **Volume da bateria** starts at 0. **Mix completo** plays the original file. **Offset** (−10/−1/+1/+10 ms) is written to `song.json` `offsetMs`. Export stays a chart: `audio.drums` and `audio.no_drums` are names, not audio bytes.
+
+Dev and `vite preview` send:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Those headers turn on `SharedArrayBuffer` so WASM can use more than one core. The model response from the Hugging Face CDN allows any origin (`Access-Control-Allow-Origin: *`), which is what COEP requires for a CORS fetch.
+
+### Windows — try it
+
+```powershell
+git clone https://github.com/andrefog/DrumTrainner.git
+cd DrumTrainner
+git checkout main
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173/ , click **Separar**, drop a short clip. The badge shows **WebGPU** or **CPU (WASM)**. No Python install.
+
+### Production headers
+
+Cloudflare Pages, file `frontend/public/_headers` (or the site root):
+
+```
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+```
+
+nginx or a Synology reverse proxy:
+
+```
+add_header Cross-Origin-Opener-Policy same-origin always;
+add_header Cross-Origin-Embedder-Policy require-corp always;
+```
+
+Do not strip those headers on `index.html` or on `/ort/*.wasm`.
+
 ---
 
 ## Windows 11 — Demucs without compiling Rust (`sphn`)
