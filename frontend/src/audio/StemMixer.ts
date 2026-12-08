@@ -55,6 +55,8 @@ export class StemMixer {
   private loadedUrls = "";
   private playing = false;
   private loadGeneration = 0;
+  /** Shown in the mixer when decode or start fails. Null when playback is fine. */
+  playbackError: string | null = null;
 
   constructor(clock: AudioClock) {
     this.clock = clock;
@@ -129,14 +131,13 @@ export class StemMixer {
     if (!entries.length) return false;
 
     const ctx = this.clock.ensure();
+    const failures: string[] = [];
     await Promise.all(
       entries.map(async ({ id, url }) => {
         try {
           const res = await fetch(url);
           if (!res.ok) {
-            if (import.meta.env.DEV) {
-              console.warn(`[StemMixer] fetch ${url} → ${res.status}`);
-            }
+            failures.push(`${id}: HTTP ${res.status}`);
             return;
           }
           const raw = await res.arrayBuffer();
@@ -145,14 +146,21 @@ export class StemMixer {
           if (generation !== this.loadGeneration) return;
           this.buffers.set(id, buf);
         } catch (err) {
-          if (import.meta.env.DEV) {
-            console.warn(`[StemMixer] failed to load ${id} from ${url}`, err);
-          }
+          const detail = err instanceof Error ? err.message : "falha ao decodificar";
+          failures.push(`${id}: ${detail}`);
         }
       }),
     );
 
     if (generation !== this.loadGeneration) return false;
+
+    if (!this.buffers.size && (failures.length || entries.length)) {
+      this.playbackError = `Não foi possível decodificar o áudio (${failures.join("; ") || "formato não suportado"}). Nada será tocado além do metrônomo.`;
+    } else if (failures.length) {
+      this.playbackError = `Algumas faixas não abriram: ${failures.join("; ")}.`;
+    } else {
+      this.playbackError = null;
+    }
 
     this.ensureGraph();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
@@ -208,6 +216,7 @@ export class StemMixer {
     }
     put("drums", parts.drums);
     this.loadedUrls = "local";
+    this.playbackError = this.buffers.size ? null : "A separação não gerou áudio para tocar.";
     this.ensureGraph();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
   }
@@ -285,36 +294,53 @@ export class StemMixer {
   private startFromBeat(beat: number) {
     this.ensureGraph();
     this.stopSources();
-    const ctx = this.clock.ensure();
+    const ctx = this.clock.ctx;
+    if (!ctx || ctx.state !== "running") {
+      this.playbackError = "O navegador ainda não liberou o áudio. Clique em Play outra vez.";
+      return;
+    }
     const filePos = this.clock.audioTimeForBeat(beat);
     const clamped = filePos > -1e-4 && filePos < 0 ? 0 : filePos;
     const delay = clamped < 0 ? -clamped : 0;
     const offsetSec = clamped < 0 ? 0 : clamped;
     const when = Math.max(ctx.currentTime + 0.02, this.clock.timeForBeat(beat)) + delay;
+    const playable = this.fullMixEnabled && this.fullMixBuffer ? [this.fullMixBuffer.duration] : [...this.buffers.values()].map((buf) => buf.duration);
+    const skip = playbackSkipReason(offsetSec, playable);
 
-    if (this.fullMixEnabled && this.fullMixBuffer) {
-      if (offsetSec < this.fullMixBuffer.duration) {
-        const src = ctx.createBufferSource();
-        src.buffer = this.fullMixBuffer;
-        const gain = this.fullMixGain(ctx);
-        src.connect(gain);
-        src.start(when, offsetSec);
-        this.sources.set("vocals", src);
-      }
-      this.playing = true;
+    if (skip === "past-end") {
+      this.playbackError = "O playhead já passou do fim do áudio. Use Parar e Zerar para ouvir do início.";
       return;
     }
 
-    for (const [id, buf] of this.buffers) {
-      if (offsetSec >= buf.duration) continue;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const gain = this.gains.get(id)!;
-      src.connect(gain);
-      src.start(when, offsetSec);
-      this.sources.set(id, src);
+    let started = 0;
+    const startOne = (id: StemId, buf: AudioBuffer, gain: GainNode) => {
+      if (offsetSec >= buf.duration) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(gain);
+        src.start(when, offsetSec);
+        this.sources.set(id, src);
+        started += 1;
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "erro ao iniciar";
+        this.playbackError = `Falha ao tocar o áudio (${detail}).`;
+      }
+    };
+
+    if (this.fullMixEnabled && this.fullMixBuffer) {
+      startOne("vocals", this.fullMixBuffer, this.fullMixGain(ctx));
+    } else {
+      for (const [id, buf] of this.buffers) {
+        const gain = this.gains.get(id);
+        if (gain) startOne(id, buf, gain);
+      }
     }
-    this.playing = true;
+    if (started > 0) this.playbackError = null;
+    else if (!this.playbackError && (this.buffers.size || this.fullMixBuffer)) {
+      this.playbackError = "Nenhum áudio entrou no relógio.";
+    }
+    this.playing = started > 0;
   }
 
   private fullMixNode: GainNode | null = null;
@@ -334,6 +360,13 @@ export class StemMixer {
   isPlaying() {
     return this.playing;
   }
+}
+
+/** Why a file position cannot start a buffer. */
+export function playbackSkipReason(filePos: number, durations: number[]): "past-end" | null {
+  const longest = durations.reduce((max, dur) => Math.max(max, dur), 0);
+  if (longest > 0 && filePos >= longest - 0.02) return "past-end";
+  return null;
 }
 
 function stereoToBuffer(ctx: AudioContext, stereo: Stereo, sampleRate: number): AudioBuffer {

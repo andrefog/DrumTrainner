@@ -86,6 +86,7 @@ export default function App() {
   const [separated, setSeparated] = useState(false);
   const [drumsVolume, setDrumsVolume] = useState(0);
   const [fullMixOn, setFullMixOn] = useState(false);
+  const [audioError, setAudioError] = useState("");
   const [activeStems, setActiveStems] = useState<StemId[] | null>(null);
   const urlBlock = urlProcessingBlocked(caps);
 
@@ -266,12 +267,43 @@ export default function App() {
     setSeparated(false);
     setFullMixOn(false);
     setActiveStems(null);
+    setAudioError("");
+    setStemsReady(false);
     try {
-      const decoded = await engine.loadImportedSong(song, playback);
-      setStemsReady(audible || decoded);
+      await engine.loadImportedSong(song, playback);
+      const err = engine.stems.playbackError;
+      const has = engine.hasStems();
+      setStemsReady(has);
+      setActiveStems(has ? engine.loadedStemIds() : null);
+      if (err) {
+        setAudioError(err);
+        setJobTone("err");
+        setJobStatus(err);
+      } else if (has) {
+        quietClick();
+      } else if (audible) {
+        const missed = "O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.";
+        setAudioError(missed);
+        setJobTone("err");
+        setJobStatus(missed);
+      }
     } catch (caught) {
       setJobTone("err");
       setJobStatus(caught instanceof Error ? caught.message : "Falha ao abrir o chart");
+    }
+  }
+
+  function quietClick() {
+    engine.clock.metronome = false;
+    setMetronome(false);
+  }
+
+  async function onPlay() {
+    const err = await engine.togglePlay();
+    setAudioError(err ?? "");
+    if (err) {
+      setJobTone("err");
+      setJobStatus(err);
     }
   }
 
@@ -292,15 +324,31 @@ export default function App() {
       setBpm(Math.round(next.tempo[0]?.bpm ?? 120));
       await engine.loadImportedSong(next, null);
     }
-    engine.attachSeparated({
-      sampleRate: result.sampleRate,
-      noDrums: result.noDrums,
-      drums: result.drums,
-      bass: keepFour ? result.bass : undefined,
-      other: keepFour ? result.other : undefined,
-      vocals: keepFour ? result.vocals : undefined,
-      fullMix: result.fullMix,
-    });
+    try {
+      engine.attachSeparated({
+        sampleRate: result.sampleRate,
+        noDrums: result.noDrums,
+        drums: result.drums,
+        bass: keepFour ? result.bass : undefined,
+        other: keepFour ? result.other : undefined,
+        vocals: keepFour ? result.vocals : undefined,
+        fullMix: result.fullMix,
+      });
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Falha ao colocar as faixas no player.";
+      setAudioError(message);
+      setJobTone("err");
+      setJobStatus(message);
+      return;
+    }
+    if (!engine.hasStems()) {
+      const message = engine.stems.playbackError ?? "A separação terminou, mas nenhuma faixa entrou no player.";
+      setAudioError(message);
+      setJobTone("err");
+      setJobStatus(message);
+      return;
+    }
+    quietClick();
     setSeparated(true);
     setDrumsVolume(0);
     setFullMixOn(false);
@@ -332,7 +380,7 @@ export default function App() {
     <div id="app">
       <header className="topbar">
         <div className="brand">DrumTrainner</div>
-        <button type="button" className="btn primary" onClick={() => engine.togglePlay()}>
+        <button type="button" className="btn primary" onClick={() => void onPlay()}>
           {hud.playing ? "Pausar" : "Play"}
         </button>
         <button type="button" className="btn" onClick={() => engine.stopReset()}>
@@ -579,11 +627,18 @@ export default function App() {
       <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
         <strong>Mixer</strong>
         <span className="mixer-hint">
-          {separated
-            ? "Separação local — sem bateria no volume cheio; a bateria original começa muda"
-            : stemsReady
-              ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
-              : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
+          {audioError && (
+          <span className="transcription-note" role="alert">
+            {audioError}
+          </span>
+        )}
+        {separated
+            ? "Separação local — sem bateria no volume cheio; a bateria original começa muda. O metrônomo foi desligado."
+            : stemsReady && activeStems?.length === 1
+              ? "Áudio do chart no relógio. O metrônomo foi desligado."
+              : stemsReady
+                ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
+                : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
         </span>
         {transcriptionProvisional && (
           <span className="transcription-note" role="status">
@@ -630,7 +685,9 @@ export default function App() {
                 ? "Sem bateria"
                 : separated && id === "drums"
                   ? "Bateria original"
-                  : label}
+                  : !separated && id === "other" && activeStems?.length === 1
+                    ? "Áudio do chart"
+                    : label}
             </span>
             <label className="stem-toggle">
               <input

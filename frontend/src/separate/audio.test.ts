@@ -9,6 +9,7 @@ import {
 } from "./audio";
 import { sha256Hex, stemCacheKey } from "./hash";
 import { etaMs, formatBytes, formatEta } from "./progress";
+import { playbackSkipReason } from "../audio/StemMixer";
 import { separationSupport } from "./support";
 
 describe("resample and mix", () => {
@@ -68,6 +69,12 @@ describe("cache key and progress", () => {
     expect(formatEta(90_000)).toBe("~1 min 30 s");
     expect(formatEta(null)).toBe("");
     expect(formatBytes(180_000_000)).toBe("171.7 MB");
+  });
+
+  it("flags a playhead that has already run past the audio", () => {
+    expect(playbackSkipReason(0, [20])).toBeNull();
+    expect(playbackSkipReason(19.5, [20])).toBeNull();
+    expect(playbackSkipReason(21, [20, 8])).toBe("past-end");
   });
 
   it("explains missing WebAssembly and the CPU fallback", () => {

@@ -148,9 +148,22 @@ export class AudioClock {
     return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
   }
 
-  play() {
-    this.ensure();
-    if (this.playing && !this.paused) return;
+  /**
+   * Resume on the user gesture before any buffer is scheduled.
+   * Chrome drops AudioBufferSourceNodes started while the context is still suspended,
+   * which leaves only the metronome click.
+   */
+  async play(): Promise<boolean> {
+    const ctx = this.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    if (ctx.state !== "running") return false;
+    if (this.playing && !this.paused) return true;
     if (this.paused) {
       this.origin = this.now();
       this.paused = false;
@@ -165,6 +178,7 @@ export class AudioClock {
     }
     this._startScheduler();
     this.onPlayState?.();
+    return true;
   }
 
   pause() {
@@ -185,9 +199,10 @@ export class AudioClock {
     this.onPlayState?.();
   }
 
-  toggle() {
-    if (!this.playing || this.paused) this.play();
-    else this.pause();
+  async toggle(): Promise<boolean> {
+    if (!this.playing || this.paused) return this.play();
+    this.pause();
+    return true;
   }
 
   setBpm(bpm: number) {
