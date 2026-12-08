@@ -82,6 +82,24 @@ export class AudioClock {
     this.startBeat = transportStartBeat(transport.tempos, transport.offsetSec);
   }
 
+  /**
+   * Move the chart against the audio without restarting the file.
+   * The file position stays put; the musical beat (and the notes) shift.
+   */
+  setSongOffsetSec(offsetSec: number) {
+    const filePos = this.audioTimeForBeat(this.currentBeat());
+    this.songOffsetSec = offsetSec;
+    this.startBeat = transportStartBeat(this.spans(), offsetSec);
+    const beat = this.beatForAudioTime(filePos);
+    const live = this.playing && !this.paused;
+    this.pausedBeats = beat;
+    if (live) {
+      this.origin = this.now();
+      this._nextBeat = Math.ceil(beat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
+    }
+  }
+
   private spans(): TempoSpan[] {
     if (this.tempoMap?.length) return this.tempoMap;
     return [{ beat: 0, bpm: this.bpm }];

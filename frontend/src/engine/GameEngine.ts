@@ -238,6 +238,28 @@ export class GameEngine {
     this.stems.setMuted(id, muted);
   }
 
+  setStemVolume(id: StemId, volume: number) {
+    this.stems.setVolume(id, volume);
+  }
+
+  setFullMix(on: boolean) {
+    this.stems.setFullMix(on);
+  }
+
+  /** Shift an imported chart against the audio. File playback stays put. */
+  setChartOffset(offsetSec: number) {
+    this.clock.setSongOffsetSec(offsetSec);
+    if (this.clock.playing && !this.clock.paused) this.stems.syncToTransport();
+    this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
+  }
+
+  attachSeparated(parts: Parameters<StemMixer["loadLocal"]>[0]) {
+    this.stems.loadLocal(parts);
+    this.stems.setVolume("drums", 0);
+    this.emitHud();
+  }
+
   setStemSolo(id: StemId | null) {
     this.stems.setSolo(id);
   }

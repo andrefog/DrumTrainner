@@ -13,6 +13,7 @@ import {
   type AudioRole,
 } from "../import/playback";
 import { ImportError, openImport, type BuiltImport, type ImportSession, type PackedAudio } from "../import/session";
+import { downloadSong } from "../song/download";
 import { LANE_LABELS } from "../song/lanes";
 import { LANES, type Song } from "../song/types";
 import type { ScoreAudio } from "../types/score";
@@ -24,9 +25,14 @@ const KIND_LABEL: Record<ImportSession["kind"], string> = {
   "chart-midi": "Rock Band / Clone Hero (PART DRUMS)",
 };
 
+type Props = {
+  onOpen: (song: Song, audio: ScoreAudio) => void;
+  onExport?: (song: Song) => void;
+};
+
 type LiveAudio = PackedAudio & { url: string };
 
-export function ImportPanel({ onOpen }: { onOpen: (song: Song, audio: ScoreAudio) => void }) {
+export function ImportPanel({ onOpen, onExport }: Props) {
   const folderRef = useRef<HTMLInputElement>(null);
   const urls = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -231,7 +237,9 @@ export function ImportPanel({ onOpen }: { onOpen: (song: Song, audio: ScoreAudio
             </button>
             <button type="button" className="btn" onClick={() => {
               const song = songForDisk();
-              if (song) downloadSong(song);
+              if (!song) return;
+              if (onExport) onExport(song);
+              else downloadSong(song);
             }}>
               Exportar song.json
             </button>
@@ -279,17 +287,6 @@ export function ImportPanel({ onOpen }: { onOpen: (song: Song, audio: ScoreAudio
       )}
     </div>
   );
-}
-
-function downloadSong(song: Song) {
-  const blob = new Blob([JSON.stringify(song, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const safe = song.title.replace(/[^\w\u00C0-\u024f\- ]+/g, "").trim() || "song";
-  link.href = url;
-  link.download = `${safe}.song.json`;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function toBlob(data: Uint8Array, name: string): Blob {
