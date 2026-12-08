@@ -20,7 +20,7 @@ from .pipeline.capabilities import (
 from .pipeline.fixture import materialize_fixture_job
 from .pipeline.ingest import download_url, save_upload
 from .pipeline.separate import separate_stems
-from .pipeline.transcribe import transcribe_drums
+from .pipeline.adt_transcribe import transcribe_drums_adt as transcribe_drums  # ADTOF model; falls back to heuristic
 
 # Machine keys → short PT-BR reasons shown in job.error
 _REASON_PT = {

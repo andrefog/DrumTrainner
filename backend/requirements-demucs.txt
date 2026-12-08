@@ -33,3 +33,6 @@
 demucs>=4.0.0,<5
 torch>=2.1.0
 torchaudio>=2.1.0
+
+# Drum transcription model (ADTOF, PyTorch port; weights bundled). Used by app/pipeline/adt_transcribe.py
+adtof-pytorch @ https://github.com/xavriley/ADTOF-pytorch/archive/refs/heads/main.zip

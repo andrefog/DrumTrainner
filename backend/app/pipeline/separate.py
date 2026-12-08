@@ -82,7 +82,7 @@ def separate_demucs_local(source: Path, job_dir: Path, progress: Progress) -> di
         str(out_root),
         str(source),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise RuntimeError(f"Demucs failed: {proc.stderr[-2000:] or proc.stdout[-2000:]}")
 
