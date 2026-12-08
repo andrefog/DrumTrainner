@@ -230,8 +230,11 @@ export class StemMixer {
     this.ensureGraph();
     this.stopSources();
     const ctx = this.clock.ensure();
-    const offsetSec = Math.max(0, beat * this.clock.beatDuration());
-    const when = Math.max(ctx.currentTime + 0.02, this.clock.origin);
+    const filePos = this.clock.audioTimeForBeat(beat);
+    const clamped = filePos > -1e-4 && filePos < 0 ? 0 : filePos;
+    const delay = clamped < 0 ? -clamped : 0;
+    const offsetSec = clamped < 0 ? 0 : clamped;
+    const when = Math.max(ctx.currentTime + 0.02, this.clock.timeForBeat(beat)) + delay;
 
     for (const [id, buf] of this.buffers) {
       if (offsetSec >= buf.duration) continue;

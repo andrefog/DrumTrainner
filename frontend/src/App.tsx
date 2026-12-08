@@ -21,7 +21,9 @@ import { DEFAULT_STEM_MUTE, scoreHasMixerAudio, type StemMuteState } from "./aud
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
-import type { StemId, VisualMode } from "./types/score";
+import type { Song } from "./song/types";
+import type { ScoreAudio, StemId, VisualMode } from "./types/score";
+import { ImportPanel } from "./ui/ImportPanel";
 import "./styles/app.css";
 
 const STEM_LABELS: { id: StemId; label: string }[] = [
@@ -74,6 +76,7 @@ export default function App() {
   const [stemSolo, setStemSolo] = useState<StemId | null>(null);
   const [stemsReady, setStemsReady] = useState(false);
   const [transcriptionProvisional, setTranscriptionProvisional] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const urlBlock = urlProcessingBlocked(caps);
 
   useEffect(() => {
@@ -239,6 +242,25 @@ export default function App() {
     }
   }
 
+  async function openImported(song: Song, playback: ScoreAudio) {
+    setPresetId("");
+    setTranscriptionProvisional(false);
+    setStemMute({ ...DEFAULT_STEM_MUTE });
+    setStemSolo(null);
+    setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
+    const audible = scoreHasMixerAudio(playback);
+    setStemsReady(audible);
+    setJobTone("ok");
+    setJobStatus(`Chart «${song.title}» · ${song.notes.length} notas`);
+    try {
+      const decoded = await engine.loadImportedSong(song, playback);
+      setStemsReady(audible || decoded);
+    } catch (caught) {
+      setJobTone("err");
+      setJobStatus(caught instanceof Error ? caught.message : "Falha ao abrir o chart");
+    }
+  }
+
   function toggleStemMute(id: StemId) {
     const next = !stemMute[id];
     const state = { ...stemMute, [id]: next };
@@ -280,7 +302,7 @@ export default function App() {
               }
             }}
           >
-            <option value="">— score do backend —</option>
+            <option value="">— personalizado —</option>
             {Object.entries(PRESETS).map(([id, s]) => (
               <option key={id} value={id}>
                 {s.title}
@@ -293,8 +315,8 @@ export default function App() {
           BPM{" "}
           <input
             type="range"
-            min={45}
-            max={180}
+            min={40}
+            max={320}
             value={bpm}
             onChange={(e) => {
               const v = +e.target.value;
@@ -444,12 +466,20 @@ export default function App() {
         <button type="button" className="btn primary" disabled={busy} onClick={() => void runFixture()}>
           Carregar fixture
         </button>
+        <button
+          type="button"
+          className={`btn${importOpen ? " active-mode" : ""}`}
+          onClick={() => setImportOpen((open) => !open)}
+        >
+          Importar
+        </button>
         <span className={`status tone-${jobTone}`}>{jobStatus}</span>
         {urlBlock && (
           <span className="caps-hint" title={urlBlock}>
             · Separação indisponível (can_separate=não) — confira Demucs ou SEPARATION_SERVICE_URL; fixture é botão separado
           </span>
         )}
+        {importOpen && <ImportPanel onOpen={(song, audio) => void openImported(song, audio)} />}
       </div>
 
       <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">

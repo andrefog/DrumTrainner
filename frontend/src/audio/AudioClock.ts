@@ -1,4 +1,10 @@
 import { LOOKAHEAD_S, SCHEDULE_HZ } from "../pieces/mapping";
+import {
+  beatAtMusicalSeconds,
+  musicalSecondsAtBeat,
+  transportStartBeat,
+  type TempoSpan,
+} from "../song/time";
 import type { Synth } from "./Synth";
 
 type ScheduleHook = () => void;
@@ -18,6 +24,15 @@ export class AudioClock {
   bpm = 100;
   latencyMs = 0;
   beatsPerBar = 4;
+  /**
+   * Quarter-note tempo map for an imported chart. Null keeps the original
+   * constant-BPM clock used by presets.
+   */
+  tempoMap: TempoSpan[] | null = null;
+  /** Positive values delay the chart against the audio file. */
+  songOffsetSec = 0;
+  /** Beat at audio position 0. Negative when the chart is offset later. */
+  startBeat = 0;
   metronome = true;
   guide = false;
   hitSound = true;
@@ -48,22 +63,60 @@ export class AudioClock {
     return this.ensure().currentTime;
   }
 
-  /** Musical beats from transport start (AudioContext-based). */
-  currentBeat(): number {
-    if (!this.playing) return this.pausedBeats;
-    if (this.paused) return this.pausedBeats;
-    const elapsed = this.now() - this.origin;
-    return this.pausedBeats + elapsed * (this.bpm / 60);
+  /**
+   * Constant tempo, or the imported map when it actually changes speed
+   * or shifts the chart against the audio.
+   */
+  setTransport(transport: { tempos: TempoSpan[]; offsetSec: number } | null) {
+    const simple = !transport || (transport.tempos.length <= 1 && transport.offsetSec === 0);
+    if (simple) {
+      this.tempoMap = null;
+      this.songOffsetSec = 0;
+      this.startBeat = 0;
+      if (transport?.tempos[0]) this.bpm = transport.tempos[0].bpm;
+      return;
+    }
+    this.tempoMap = transport.tempos;
+    this.songOffsetSec = transport.offsetSec;
+    this.bpm = transport.tempos[0]?.bpm ?? this.bpm;
+    this.startBeat = transportStartBeat(transport.tempos, transport.offsetSec);
   }
 
-  beatDuration(): number {
-    return 60 / this.bpm;
+  private spans(): TempoSpan[] {
+    if (this.tempoMap?.length) return this.tempoMap;
+    return [{ beat: 0, bpm: this.bpm }];
+  }
+
+  /** Position in the audio file when the transport is at `beat`. */
+  audioTimeForBeat(beat: number): number {
+    return musicalSecondsAtBeat(beat, this.spans()) + this.songOffsetSec;
+  }
+
+  private beatForAudioTime(audioSec: number): number {
+    return beatAtMusicalSeconds(audioSec - this.songOffsetSec, this.spans());
+  }
+
+  /** Musical beats from transport start (AudioContext-based). */
+  currentBeat(): number {
+    if (!this.playing || this.paused) return this.pausedBeats;
+    const elapsed = this.now() - this.origin;
+    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
+  }
+
+  beatDuration(beat = this.pausedBeats): number {
+    const spans = this.spans();
+    let bpm = spans[0].bpm;
+    for (const span of spans) {
+      if (span.beat <= beat + 1e-9) bpm = span.bpm;
+      else break;
+    }
+    return 60 / bpm;
   }
 
   /** Absolute AC time for a musical beat index. */
   timeForBeat(beat: number): number {
-    const beatsFromOrigin = beat - this.pausedBeats;
-    return this.origin + beatsFromOrigin * this.beatDuration();
+    const delta = this.audioTimeForBeat(beat) - this.audioTimeForBeat(this.pausedBeats);
+    return this.origin + delta;
   }
 
   /** Apply user latency: effective hit time = AC now - latency. */
@@ -72,9 +125,9 @@ export class AudioClock {
   }
 
   effectiveBeat(): number {
-    const eff = this.effectiveNow();
     if (!this.playing || this.paused) return this.pausedBeats;
-    return this.pausedBeats + (eff - this.origin) * (this.bpm / 60);
+    const elapsed = this.effectiveNow() - this.origin;
+    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
   }
 
   play() {
@@ -85,12 +138,12 @@ export class AudioClock {
       this.paused = false;
       this.playing = true;
     } else {
-      this.pausedBeats = 0;
+      this.pausedBeats = this.startBeat;
       this.origin = this.now() + 0.05;
       this.playing = true;
       this.paused = false;
-      this._nextBeat = 0;
-      this._nextClickTime = this.origin;
+      this._nextBeat = Math.ceil(this.startBeat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
     }
     this._startScheduler();
     this.onPlayState?.();
@@ -107,9 +160,9 @@ export class AudioClock {
   stop() {
     this.playing = false;
     this.paused = false;
-    this.pausedBeats = 0;
+    this.pausedBeats = this.startBeat;
     this.origin = 0;
-    this._nextBeat = 0;
+    this._nextBeat = this.startBeat;
     this._stopScheduler();
     this.onPlayState?.();
   }
@@ -120,15 +173,18 @@ export class AudioClock {
   }
 
   setBpm(bpm: number) {
-    if (this.playing && !this.paused) {
-      const beat = this.currentBeat();
-      this.bpm = bpm;
-      this.pausedBeats = beat;
+    const live = this.playing && !this.paused;
+    const beat = live ? this.currentBeat() : this.pausedBeats;
+    this.tempoMap = null;
+    this.songOffsetSec = 0;
+    this.startBeat = 0;
+    this.bpm = bpm;
+    const kept = Math.max(0, beat);
+    this.pausedBeats = kept;
+    if (live) {
       this.origin = this.now();
-      this._nextBeat = Math.ceil(beat);
+      this._nextBeat = Math.ceil(kept - 1e-6);
       this._nextClickTime = this.timeForBeat(this._nextBeat);
-    } else {
-      this.bpm = bpm;
     }
   }
 
@@ -151,7 +207,9 @@ export class AudioClock {
   private _scheduleAhead() {
     if (!this.playing || this.paused) return;
     const horizon = this.now() + LOOKAHEAD_S;
-    while (this._nextClickTime < horizon) {
+    let guard = 0;
+    while (this._nextClickTime < horizon && guard < 64) {
+      guard += 1;
       const beatInBar = this._nextBeat % this.beatsPerBar;
       if (this.metronome && this.synth) this.synth.click(this._nextClickTime, beatInBar === 0);
       this._nextBeat += 1;
