@@ -6,7 +6,10 @@ import { InputHub, type MidiDevice } from "../input/InputHub";
 import { Render } from "../render/Render";
 import { PRESETS } from "../score/presets";
 import { ScoreLoop } from "../score/ScoreLoop";
-import type { PieceId, Score, StemId, VisualMode } from "../types/score";
+import { transportFromSong } from "../song/time";
+import type { Song } from "../song/types";
+import { songToScore } from "../song/toScore";
+import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
 
 export type HudSnapshot = {
   combo: number;
@@ -174,19 +177,37 @@ export class GameEngine {
     this.render.detach();
   }
 
-  async loadScore(score: Score): Promise<boolean> {
-    this.loop.load(score);
+  async loadScore(score: Score, once = false): Promise<boolean> {
+    this.loop.load(score, once);
+    this.clock.bpm = score.bpm;
+    this.clock.beatsPerBar = score.timeSignature[0] || 4;
+    if (!once) this.clock.setTransport(null);
     this.clock.stop();
     this.stems.stop();
     this.stems.resetMixControls();
-    this.clock.bpm = score.bpm;
-    this.clock.beatsPerBar = score.timeSignature[0] || 4;
     this.judge.reset();
-    this.loop.ensureFuture(0);
+    this.loop.ensureFuture(this.clock.startBeat);
     this.emitHud();
     const ready = await this.stems.loadFromScoreAudio(score.audio);
     this.emitHud();
     return ready;
+  }
+
+  /** Imported song.json: tempo map, offset, and a single pass instead of the preset loop. */
+  async loadImportedSong(song: Song, playback?: ScoreAudio | null): Promise<boolean> {
+    const score = songToScore(song);
+    if (playback) {
+      score.audio = {
+        drums: playback.drums ?? null,
+        backing: playback.backing ?? null,
+        bass: playback.bass ?? null,
+        other: playback.other ?? null,
+        vocals: playback.vocals ?? null,
+      };
+    }
+    this.clock.setTransport(transportFromSong(song));
+    this.clock.bpm = score.bpm;
+    return this.loadScore(score, true);
   }
 
   async loadPreset(id: string): Promise<boolean> {

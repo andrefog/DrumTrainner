@@ -6,6 +6,8 @@ import type { Note, RuntimeNote, Score, Section } from "../types/score";
 /** Infinite pattern instantiation — always keep ≥6 future bars queued. */
 export class ScoreLoop {
   score: Score | null = null;
+  /** Presets repeat. An imported chart plays through once. */
+  once = false;
   patternBars = 1;
   active: RuntimeNote[] = [];
   private _uid = 1;
@@ -16,8 +18,9 @@ export class ScoreLoop {
     private synth: Synth,
   ) {}
 
-  load(score: Score) {
+  load(score: Score, once = false) {
     this.score = score;
+    this.once = once;
     this.patternBars = Math.max(
       1,
       score.sections.reduce((m, s) => Math.max(m, s.startBar + s.barCount), 1),
@@ -32,7 +35,9 @@ export class ScoreLoop {
   }
 
   sectionAtBar(absBar: number): { section: Section; localBar: number } {
-    const local = ((absBar % this.patternBars) + this.patternBars) % this.patternBars;
+    const local = this.once
+      ? Math.max(0, Math.min(this.patternBars - 1, absBar))
+      : ((absBar % this.patternBars) + this.patternBars) % this.patternBars;
     const secs = this.score!.sections;
     for (let i = secs.length - 1; i >= 0; i--) {
       const s = secs[i];
@@ -81,7 +86,11 @@ export class ScoreLoop {
   }
 
   private _spawnBar(absBar: number) {
-    const local = ((absBar % this.patternBars) + this.patternBars) % this.patternBars;
+    if (absBar < 0) return;
+    if (this.once && absBar >= this.patternBars) return;
+    const local = this.once
+      ? absBar
+      : ((absBar % this.patternBars) + this.patternBars) % this.patternBars;
     const patternNotes = this.notesForLocalBar(local);
     for (const pn of patternNotes) {
       const beat = absBar * this.clock.beatsPerBar + pn.t;
