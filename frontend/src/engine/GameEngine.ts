@@ -1,5 +1,5 @@
 import { AudioClock } from "../audio/AudioClock";
-import { skipIntroStartSec } from "../audio/leadIn";
+import { startPositionSec, type StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
@@ -45,8 +45,8 @@ export class GameEngine {
   input = new InputHub(this.clock, this.judge);
   render = new Render(this.clock, this.loop, this.judge);
 
-  /** When on, Play from the start begins shortly before the first drum note. */
-  skipIdleIntro = true;
+  /** Where Play and Parar e Zerar put the transport. Default trims only dead silence. */
+  startMode: StartMode = "silence";
   private firstNoteSec: number | null = null;
   /** True only while the transport is parked on the intro lead-in, not a user pause. */
   private parkedIntro = false;
@@ -242,8 +242,8 @@ export class GameEngine {
     this.emitHud();
   }
 
-  setSkipIdleIntro(on: boolean) {
-    this.skipIdleIntro = on;
+  setStartMode(mode: StartMode) {
+    this.startMode = mode;
     if (this.clock.playing && !this.clock.paused) return;
     if (!this.parkedIntro && this.clock.paused) return;
     this.clock.stop();
@@ -302,8 +302,13 @@ export class GameEngine {
    * playing. Returns whether the playhead moved off the start.
    */
   armLeadIn(): boolean {
-    if (!this.skipIdleIntro || this.firstNoteSec == null) return false;
-    const start = skipIntroStartSec(this.firstNoteSec, this.clock.songOffsetSec);
+    const mix = this.startMode === "silence" ? this.stems.audibleMix() : null;
+    const start = startPositionSec(this.startMode, {
+      samples: mix?.samples ?? null,
+      sampleRate: mix?.sampleRate ?? 0,
+      firstNoteSec: this.firstNoteSec,
+      offsetSec: this.clock.songOffsetSec,
+    });
     if (start <= 0.02) return false;
     const beat = this.clock.cueFilePosition(start);
     this.parkedIntro = true;

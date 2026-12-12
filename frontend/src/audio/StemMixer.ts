@@ -104,6 +104,19 @@ export class StemMixer {
    * Mono prefix for alignment. The drum stem wins when Demucs has produced one;
    * otherwise the full mix or the single chart file is the raw fallback.
    */
+  /**
+   * Full song mix for leading-silence detection: the original file when we
+   * have it, otherwise every loaded stem summed together. Never the drum
+   * stem alone, so a bass or guitar intro is not treated as silence.
+   */
+  audibleMix(): { samples: Float32Array; sampleRate: number } | null {
+    if (this.fullMixBuffer && this.fullMixBuffer.length > 1) return monoPrefix(this.fullMixBuffer);
+    const parts = [...this.buffers.values()].filter((buffer) => buffer.length > 1);
+    if (!parts.length) return null;
+    if (parts.length === 1) return monoPrefix(parts[0]);
+    return sumMono(parts);
+  }
+
   analysisSource(): { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null {
     const drums = this.buffers.get("drums");
     if (drums && drums.length > 1) return { ...monoPrefix(drums), kind: "drums" };
@@ -383,6 +396,24 @@ export function playbackSkipReason(filePos: number, durations: number[]): "past-
 
 /** First two minutes are enough to align a chart, including a long intro. */
 const ANALYSIS_SECONDS = 120;
+
+function sumMono(buffers: AudioBuffer[]): { samples: Float32Array; sampleRate: number } {
+  const sampleRate = buffers[0].sampleRate;
+  const length = Math.min(
+    ...buffers.map((buffer) => Math.min(buffer.length, Math.max(1, Math.floor(ANALYSIS_SECONDS * buffer.sampleRate)))),
+  );
+  const out = new Float32Array(length);
+  const scale = 1 / buffers.length;
+  for (const buffer of buffers) {
+    const channels = buffer.numberOfChannels;
+    const channelScale = scale / channels;
+    for (let channel = 0; channel < channels; channel++) {
+      const data = buffer.getChannelData(channel);
+      for (let i = 0; i < length; i++) out[i] += data[i] * channelScale;
+    }
+  }
+  return { samples: out, sampleRate };
+}
 
 function monoPrefix(buffer: AudioBuffer): { samples: Float32Array; sampleRate: number } {
   const length = Math.min(buffer.length, Math.max(1, Math.floor(ANALYSIS_SECONDS * buffer.sampleRate)));

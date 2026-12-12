@@ -12,6 +12,7 @@ import {
   type MixRoute,
 } from "./audio/mixRouting";
 import { scoreHasMixerAudio } from "./audio/StemMixer";
+import { START_MODES, type StartMode } from "./audio/leadIn";
 import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "./audio/sync";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { browserChartImport } from "./import/ChartImport";
@@ -69,7 +70,7 @@ export default function App() {
   const routeRef = useRef<MixRoute>(initialMixRoute());
   const [route, setRoute] = useState<MixRoute>(routeRef.current);
   const [bandOpen, setBandOpen] = useState(false);
-  const [skipIdle, setSkipIdle] = useState(true);
+  const [startMode, setStartMode] = useState<StartMode>("silence");
   const [stemsReady, setStemsReady] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [separateOpen, setSeparateOpen] = useState(false);
@@ -394,17 +395,24 @@ export default function App() {
             />{" "}
             Ouvir Guia
           </label>
-          <label title="Começa cerca de 2 segundos antes da primeira batida, em vez do silêncio ou do solo de guitarra.">
-            <input
-              type="checkbox"
-              checked={skipIdle}
+          <label title="Sem silêncio inicial corta só o silêncio morto. Entrada da bateria começa 2 segundos antes da primeira batida. Desde o início toca do zero.">
+            Início
+            <select
+              className="start-mode"
+              aria-label="Início"
+              value={startMode}
               onChange={(event) => {
-                const on = event.target.checked;
-                setSkipIdle(on);
-                engine.setSkipIdleIntro(on);
+                const mode = event.target.value as StartMode;
+                setStartMode(mode);
+                engine.setStartMode(mode);
               }}
-            />{" "}
-            Pular início ocioso
+            >
+              {START_MODES.map((mode) => (
+                <option key={mode.id} value={mode.id}>
+                  {mode.label}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
 
