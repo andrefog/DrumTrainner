@@ -100,6 +100,18 @@ export class StemMixer {
     return MIXER_STEM_IDS.filter((id) => this.buffers.has(id));
   }
 
+  /**
+   * Mono prefix for alignment. The drum stem wins when Demucs has produced one;
+   * otherwise the full mix or the single chart file is the raw fallback.
+   */
+  analysisSource(): { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null {
+    const drums = this.buffers.get("drums");
+    if (drums && drums.length > 1) return { ...monoPrefix(drums), kind: "drums" };
+    const raw = this.fullMixBuffer ?? this.buffers.get("other") ?? this.buffers.get("bass") ?? this.buffers.get("vocals") ?? null;
+    if (!raw || raw.length <= 1) return null;
+    return { ...monoPrefix(raw), kind: "raw" };
+  }
+
   async loadFromScoreAudio(audio: ScoreAudio | undefined | null): Promise<boolean> {
     const generation = ++this.loadGeneration;
     this.stopSources();
@@ -367,6 +379,21 @@ export function playbackSkipReason(filePos: number, durations: number[]): "past-
   const longest = durations.reduce((max, dur) => Math.max(max, dur), 0);
   if (longest > 0 && filePos >= longest - 0.02) return "past-end";
   return null;
+}
+
+/** First two minutes are enough to align a chart, including a long intro. */
+const ANALYSIS_SECONDS = 120;
+
+function monoPrefix(buffer: AudioBuffer): { samples: Float32Array; sampleRate: number } {
+  const length = Math.min(buffer.length, Math.max(1, Math.floor(ANALYSIS_SECONDS * buffer.sampleRate)));
+  const out = new Float32Array(length);
+  const channels = buffer.numberOfChannels;
+  const scale = 1 / channels;
+  for (let channel = 0; channel < channels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < length; i++) out[i] += data[i] * scale;
+  }
+  return { samples: out, sampleRate: buffer.sampleRate };
 }
 
 function stereoToBuffer(ctx: AudioContext, stereo: Stereo, sampleRate: number): AudioBuffer {

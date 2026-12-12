@@ -9,10 +9,11 @@ type Props = {
   offsetMs: number;
   onOffset: (ms: number) => void;
   onFullMix: (on: boolean) => void;
+  onAutoSync?: () => void;
   onReady: (result: ReadySeparation, keepFour: boolean) => void;
 };
 
-export function SeparatePanel({ desk, onChange, context, offsetMs, onOffset, onFullMix, onReady }: Props) {
+export function SeparatePanel({ desk, onChange, context, offsetMs, onOffset, onFullMix, onAutoSync, onReady }: Props) {
   useEffect(() => {
     desk.bind(() => onChange());
     void desk.refreshUsage();
@@ -76,6 +77,11 @@ export function SeparatePanel({ desk, onChange, context, offsetMs, onOffset, onF
         <button type="button" className="btn primary" disabled={!desk.file || !desk.support.ok || busy} onClick={() => void start()}>
           Separar bateria
         </button>
+        {onAutoSync && (
+          <button type="button" className="btn" onClick={onAutoSync}>
+            Auto-sincronizar
+          </button>
+        )}
         {busy && (
           <button type="button" className="btn" onClick={() => desk.cancel()}>
             Cancelar

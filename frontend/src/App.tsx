@@ -4,6 +4,7 @@ import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { browserChartImport } from "./import/ChartImport";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
+import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "./audio/sync";
 import { AudioDesk } from "./separate/AudioDesk";
 import { applyOffset, sameChart, shellSong, withStemRefs } from "./separate/songAudio";
 import type { ReadySeparation } from "./separate/run";
@@ -71,6 +72,7 @@ export default function App() {
   const importer = chartImport.current;
   void rev;
   const [audioError, setAudioError] = useState("");
+  const [syncNote, setSyncNote] = useState("");
   const [activeStems, setActiveStems] = useState<StemId[] | null>(null);
 
   useEffect(() => {
@@ -127,13 +129,59 @@ export default function App() {
     setAudioError(err ?? "");
   }
 
-  function commitOffset(ms: number) {
+  function commitOffset(ms: number, song: Song | null = chart): number {
     const nextMs = audioDesk.current.adoptOffset(ms);
     bump();
+    if (song) {
+      const next = applyOffset(song, nextMs);
+      setChart(next);
+      engine.setChartOffset(next.offsetMs / 1000);
+    }
+    return nextMs;
+  }
+
+  async function runAutoSync(song: Song | null = chart) {
+    if (!song || song.notes.length === 0) {
+      setSyncNote("Abra um chart com notas de bateria antes de sincronizar.");
+      return;
+    }
+    const source = engine.stems.analysisSource();
+    if (!source) {
+      setSyncNote("Carregue um áudio para sincronizar.");
+      return;
+    }
+    setSyncNote("Sincronizando…");
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    const result = estimateOffset({
+      samples: source.samples,
+      sampleRate: source.sampleRate,
+      noteTimesSec: chartNoteTimesSec(song),
+      kind: source.kind,
+    });
+    if (result.applied) commitOffset(result.offsetMs, song);
+    setSyncNote(result.message);
+  }
+
+  function tapFirstHit() {
+    if (!chart || chart.notes.length === 0) {
+      setSyncNote("Abra um chart com notas de bateria antes de marcar a primeira batida.");
+      return;
+    }
+    if (!engine.clock.playing && !engine.clock.paused) {
+      setSyncNote("Dê Play e clique em 1ª batida aqui no instante da primeira batida.");
+      return;
+    }
+    const times = chartNoteTimesSec(chart);
+    const position = engine.clock.audioTimeForBeat(engine.clock.currentBeat());
+    const ms = tapSyncOffsetMs(times[0], position);
+    commitOffset(ms);
+    setSyncNote(`1ª batida alinhada em ${formatOffsetMs(ms)}.`);
+  }
+
+  function shiftOffset(delta: number) {
     if (!chart) return;
-    const next = applyOffset(chart, nextMs);
-    setChart(next);
-    engine.setChartOffset(next.offsetMs / 1000);
+    const nextMs = commitOffset(chart.offsetMs + delta);
+    setSyncNote(`Offset ${formatOffsetMs(nextMs)}.`);
   }
 
   async function onSeparated(result: ReadySeparation, keepFour: boolean) {
@@ -170,6 +218,7 @@ export default function App() {
     setStemsReady(true);
     setActiveStems(engine.loadedStemIds());
     bump();
+    if (next.notes.length > 0) await runAutoSync(next);
   }
 
   function applyFullMix(on: boolean) {
@@ -262,24 +311,6 @@ setSeparated(false);
           />
           <span className="val">{latency}</span>ms
         </label>
-        {chart && (
-          <label>
-            Offset{" "}
-            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs - 10)}>-10</button>
-            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs - 1)}>-1</button>
-            <input
-              type="number"
-              value={chart.offsetMs}
-              onChange={(event) => {
-                const ms = Math.round(Number(event.target.value));
-                if (Number.isFinite(ms)) commitOffset(ms);
-              }}
-            />
-            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs + 1)}>+1</button>
-            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs + 10)}>+10</button>
-            ms
-          </label>
-        )}
         <label>
           Zoom Temporal{" "}
           <input
@@ -405,6 +436,23 @@ setSeparated(false);
           Áudio: {desk.audioPill()}
         </span>
       </div>
+
+      <SyncStrip
+        offsetMs={chart?.offsetMs ?? desk.offsetMs}
+        enabled={!!chart}
+        note={syncNote}
+        onShift={shiftOffset}
+        onCommit={(ms) => {
+          const nextMs = commitOffset(ms);
+          setSyncNote(`Offset ${formatOffsetMs(nextMs)}.`);
+        }}
+        onReset={() => {
+          commitOffset(0);
+          setSyncNote("Offset zerado (0 ms).");
+        }}
+        onTap={tapFirstHit}
+        onAuto={() => void runAutoSync()}
+      />
 
       <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
         <strong>Mixer</strong>
@@ -602,12 +650,98 @@ setSeparated(false);
             onChange={bump}
             context={() => engine.clock.ensure()}
             offsetMs={chart?.offsetMs ?? desk.offsetMs}
-            onOffset={commitOffset}
+            onOffset={(ms) => {
+              const nextMs = commitOffset(ms);
+              setSyncNote(`Offset ${formatOffsetMs(nextMs)}.`);
+            }}
             onFullMix={applyFullMix}
+            onAutoSync={() => void runAutoSync()}
             onReady={(result, keepFour) => void onSeparated(result, keepFour)}
           />
         </Modal>
       )}
+    </div>
+  );
+}
+
+function SyncStrip({
+  offsetMs,
+  enabled,
+  note,
+  onShift,
+  onCommit,
+  onReset,
+  onTap,
+  onAuto,
+}: {
+  offsetMs: number;
+  enabled: boolean;
+  note: string;
+  onShift: (delta: number) => void;
+  onCommit: (ms: number) => void;
+  onReset: () => void;
+  onTap: () => void;
+  onAuto: () => void;
+}) {
+  const span = Math.max(15000, Math.abs(offsetMs));
+  const nudges = [
+    [-1000, "−1 s"],
+    [-100, "−100 ms"],
+    [-10, "−10 ms"],
+    [10, "+10 ms"],
+    [100, "+100 ms"],
+    [1000, "+1 s"],
+  ] as const;
+  return (
+    <div className="syncbar" aria-label="Sincronização">
+      <strong>Sincronização</strong>
+      {nudges.slice(0, 3).map(([delta, label]) => (
+        <button key={delta} type="button" className="btn tiny" disabled={!enabled} onClick={() => onShift(delta)}>
+          {label}
+        </button>
+      ))}
+      <input
+        type="number"
+        aria-label="Offset em milissegundos"
+        value={offsetMs}
+        disabled={!enabled}
+        onChange={(event) => {
+          const ms = Math.round(Number(event.target.value));
+          if (Number.isFinite(ms)) onCommit(ms);
+        }}
+      />
+      <span>ms</span>
+      {nudges.slice(3).map(([delta, label]) => (
+        <button key={delta} type="button" className="btn tiny" disabled={!enabled} onClick={() => onShift(delta)}>
+          {label}
+        </button>
+      ))}
+      <input
+        type="range"
+        min={-span}
+        max={span}
+        step={1}
+        value={Math.max(-span, Math.min(span, offsetMs))}
+        disabled={!enabled}
+        aria-label="Ajuste do offset"
+        onChange={(event) => onCommit(Number(event.target.value))}
+      />
+      <button type="button" className="btn tiny" disabled={!enabled} onClick={onReset}>
+        Zerar (0 ms)
+      </button>
+      <button
+        type="button"
+        className="btn tiny"
+        disabled={!enabled}
+        title="Com o áudio tocando, clique no instante exato em que você ouve a primeira batida da bateria. O chart encosta nesse ponto."
+        onClick={onTap}
+      >
+        1ª batida aqui
+      </button>
+      <button type="button" className="btn tiny" disabled={!enabled} onClick={onAuto}>
+        Auto-sincronizar
+      </button>
+      {note ? <span className="sync-note">{note}</span> : null}
     </div>
   );
 }
