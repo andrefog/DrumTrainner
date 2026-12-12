@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_STEM_MUTE, scoreHasMixerAudio, type StemMuteState } from "./audio/StemMixer";
+import {
+  bandChoices,
+  bandMenuLabel,
+  initialMixRoute,
+  stemGains,
+  withBand,
+  withDrums,
+  withDrumsPercent,
+  withFullMix,
+  type BandId,
+  type MixRoute,
+} from "./audio/mixRouting";
+import { scoreHasMixerAudio } from "./audio/StemMixer";
+import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "./audio/sync";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { browserChartImport } from "./import/ChartImport";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
-import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "./audio/sync";
 import { AudioDesk } from "./separate/AudioDesk";
 import { applyOffset, sameChart, shellSong, withStemRefs } from "./separate/songAudio";
 import type { ReadySeparation } from "./separate/run";
@@ -15,13 +27,6 @@ import { ImportPanel } from "./ui/ImportPanel";
 import { Modal } from "./ui/Modal";
 import { SeparatePanel } from "./ui/SeparatePanel";
 import "./styles/app.css";
-
-const STEM_LABELS: { id: StemId; label: string }[] = [
-  { id: "vocals", label: "Voz" },
-  { id: "other", label: "Guitarra / other" },
-  { id: "bass", label: "Baixo" },
-  { id: "drums", label: "Bateria guia" },
-];
 
 const emptyHud: HudSnapshot = {
   combo: 0,
@@ -61,8 +66,10 @@ export default function App() {
   const audioDesk = useRef(new AudioDesk());
   const [rev, setRev] = useState(0);
   const bump = useCallback(() => setRev((n) => n + 1), []);
-  const [stemMute, setStemMute] = useState<StemMuteState>({ ...DEFAULT_STEM_MUTE });
-  const [stemSolo, setStemSolo] = useState<StemId | null>(null);
+  const routeRef = useRef<MixRoute>(initialMixRoute());
+  const [route, setRoute] = useState<MixRoute>(routeRef.current);
+  const [bandOpen, setBandOpen] = useState(false);
+  const [skipIdle, setSkipIdle] = useState(true);
   const [stemsReady, setStemsReady] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [separateOpen, setSeparateOpen] = useState(false);
@@ -91,8 +98,7 @@ export default function App() {
     audioDesk.current.noteChartAudio(song.audio?.mix ?? "");
     audioDesk.current.adoptOffset(song.offsetMs);
     setPresetId("");
-    setStemMute({ ...DEFAULT_STEM_MUTE });
-    setStemSolo(null);
+    resetRoute();
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
     const audible = scoreHasMixerAudio(playback);
     setChart(song);
@@ -214,31 +220,44 @@ export default function App() {
     }
     quietClick();
     setSeparated(true);
-    setStemMute({ ...DEFAULT_STEM_MUTE, drums: true });
+    resetRoute();
     setStemsReady(true);
     setActiveStems(engine.loadedStemIds());
     bump();
     if (next.notes.length > 0) await runAutoSync(next);
-  }
-
-  function applyFullMix(on: boolean) {
-    desk.setFullMix(on);
-    engine.setFullMix(on);
+    engine.armLeadIn();
     bump();
   }
 
-  function toggleStemMute(id: StemId) {
-    const next = !stemMute[id];
-    const state = { ...stemMute, [id]: next };
-    setStemMute(state);
-    engine.setStemMuted(id, next);
+  function resetRoute() {
+    const next = initialMixRoute();
+    routeRef.current = next;
+    setRoute(next);
+    pushRoute(next, null);
   }
 
-  function toggleStemSolo(id: StemId) {
-    const next = stemSolo === id ? null : id;
-    setStemSolo(next);
-    engine.setStemSolo(next);
+  function updateRoute(change: (route: MixRoute) => MixRoute) {
+    const prev = routeRef.current;
+    const next = change(prev);
+    routeRef.current = next;
+    setRoute(next);
+    pushRoute(next, prev);
+    bump();
   }
+
+  function pushRoute(next: MixRoute, prev: MixRoute | null) {
+    const gains = stemGains(next);
+    desk.fullMix = next.fullMix;
+    desk.drumsVolume = next.drumsVolume;
+    if (!prev || next.fullMix !== prev.fullMix) engine.setFullMix(next.fullMix);
+    (["vocals", "other", "bass", "drums"] as const).forEach((id) => {
+      engine.setStemMuted(id, gains[id] <= 0);
+      engine.setStemVolume(id, id === "drums" ? gains.drums : 1);
+    });
+  }
+
+  const choices = bandChoices(separated, activeStems ?? []);
+  const hasDrums = separated && (activeStems?.includes("drums") ?? false);
 
   return (
     <div id="app">
@@ -260,13 +279,11 @@ export default function App() {
               setPresetId(id);
               if (id) {
                 setChart(null);
-setSeparated(false);
-    setActiveStems(null);
+                setSeparated(false);
+                setActiveStems(null);
                 setStemsReady(false);
                 audioDesk.current.clearLoadedAudio();
-                bump();
-                setStemMute({ ...DEFAULT_STEM_MUTE });
-                setStemSolo(null);
+                resetRoute();
                 void engine.loadPreset(id);
                 setBpm(PRESETS[id].bpm);
               }
@@ -377,6 +394,18 @@ setSeparated(false);
             />{" "}
             Ouvir Guia
           </label>
+          <label title="Começa cerca de 2 segundos antes da primeira batida, em vez do silêncio ou do solo de guitarra.">
+            <input
+              type="checkbox"
+              checked={skipIdle}
+              onChange={(event) => {
+                const on = event.target.checked;
+                setSkipIdle(on);
+                engine.setSkipIdleIntro(on);
+              }}
+            />{" "}
+            Pular início ocioso
+          </label>
         </div>
 
         <div className="mode-group" role="group" aria-label="Modo visual">
@@ -454,7 +483,7 @@ setSeparated(false);
         onAuto={() => void runAutoSync()}
       />
 
-      <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
+      <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de faixas">
         <strong>Mixer</strong>
         {audioError && (
           <span className="transcription-note" role="alert">
@@ -462,73 +491,60 @@ setSeparated(false);
           </span>
         )}
         <span className="mixer-hint">
-          {separated
-            ? "Separação local — sem bateria no volume cheio; a bateria original começa muda. O metrônomo foi desligado."
-            : stemsReady && activeStems?.length === 1
-              ? "Áudio do chart no relógio. O metrônomo foi desligado."
+          {route.fullMix
+            ? "Mix completo — as faixas individuais estão desligadas."
+            : separated
+              ? "Faixas separadas. A bateria começa desligada."
               : stemsReady
-                ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
+                ? "Áudio do chart no relógio. O metrônomo foi desligado."
                 : "Abra Áudio para carregar um arquivo ou separar a bateria"}
         </span>
         {separated && (
+          <label className="stem-toggle">
+            <input
+              type="checkbox"
+              checked={route.fullMix}
+              onChange={(event) => updateRoute((current) => withFullMix(current, event.target.checked))}
+            />{" "}
+            Mix completo
+          </label>
+        )}
+        {choices.length > 0 && (
+        <BandMenu
+          label={bandMenuLabel(route, choices)}
+          choices={choices}
+          route={route}
+          open={bandOpen}
+          disabled={!stemsReady || route.fullMix || choices.length === 0}
+          onToggleOpen={() => setBandOpen((open) => !open)}
+          onClose={() => setBandOpen(false)}
+          onCheck={(id, on) => updateRoute((current) => withBand(current, id, on))}
+        />
+        )}
+        {hasDrums && (
+          <label className="stem-toggle">
+            <input
+              type="checkbox"
+              checked={route.drumsOn}
+              disabled={route.fullMix}
+              onChange={(event) => updateRoute((current) => withDrums(current, event.target.checked))}
+            />{" "}
+            Bateria
+          </label>
+        )}
+        {hasDrums && route.drumsOn && !route.fullMix && (
           <label className="stem-toggle">
             Volume da bateria{" "}
             <input
               type="range"
               min={0}
               max={100}
-              value={Math.round(desk.drumsVolume * 100)}
-              onChange={(event) => {
-                const volume = desk.setDrumsVolumePercent(Number(event.target.value));
-                engine.setStemVolume("drums", volume);
-                engine.setStemMuted("drums", volume <= 0);
-                setStemMute((state) => ({ ...state, drums: volume <= 0 }));
-                bump();
-              }}
+              value={Math.round(route.drumsVolume * 100)}
+              onChange={(event) => updateRoute((current) => withDrumsPercent(current, Number(event.target.value)))}
             />
-            <span className="val">{Math.round(desk.drumsVolume * 100)}</span>
+            <span className="val">{Math.round(route.drumsVolume * 100)}</span>
           </label>
         )}
-        {separated && (
-          <label className="stem-toggle">
-            <input
-              type="checkbox"
-              checked={desk.fullMix}
-              onChange={(event) => applyFullMix(event.target.checked)}
-            />{" "}
-            Mix completo
-          </label>
-        )}
-        {(activeStems ? STEM_LABELS.filter((stem) => activeStems.includes(stem.id)) : STEM_LABELS).map(({ id, label }) => (
-          <div key={id} className="stem-row">
-            <span className="stem-name">
-              {separated && id === "other" && !activeStems?.includes("bass")
-                ? "Sem bateria"
-                : separated && id === "drums"
-                  ? "Bateria original"
-                  : !separated && id === "other" && activeStems?.length === 1
-                    ? "Áudio do chart"
-                    : label}
-            </span>
-            <label className="stem-toggle">
-              <input
-                type="checkbox"
-                checked={!stemMute[id]}
-                disabled={!stemsReady || desk.fullMix}
-                onChange={() => toggleStemMute(id)}
-              />{" "}
-              Ouvir
-            </label>
-            <button
-              type="button"
-              className={`btn stem-solo${stemSolo === id ? " active-mode" : ""}`}
-              disabled={!stemsReady || desk.fullMix}
-              onClick={() => toggleStemSolo(id)}
-            >
-              Solo
-            </button>
-          </div>
-        ))}
       </div>
 
       <div className="upper-staff-wrap">
@@ -654,11 +670,70 @@ setSeparated(false);
               const nextMs = commitOffset(ms);
               setSyncNote(`Offset ${formatOffsetMs(nextMs)}.`);
             }}
-            onFullMix={applyFullMix}
+            onFullMix={(on) => updateRoute((current) => withFullMix(current, on))}
             onAutoSync={() => void runAutoSync()}
             onReady={(result, keepFour) => void onSeparated(result, keepFour)}
           />
         </Modal>
+      )}
+    </div>
+  );
+}
+
+function BandMenu({
+  label,
+  choices,
+  route,
+  open,
+  disabled,
+  onToggleOpen,
+  onClose,
+  onCheck,
+}: {
+  label: string;
+  choices: { id: BandId; label: string }[];
+  route: MixRoute;
+  open: boolean;
+  disabled: boolean;
+  onToggleOpen: () => void;
+  onClose: () => void;
+  onCheck: (id: BandId, on: boolean) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (!ref.current?.contains(event.target as Node)) onClose();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, onClose]);
+
+  return (
+    <div className="band-menu" ref={ref}>
+      <button type="button" className="btn tiny" disabled={disabled} aria-expanded={open} onClick={onToggleOpen}>
+        {label}
+      </button>
+      {open && !disabled && (
+        <div className="band-pop" role="group" aria-label="Faixas da banda">
+          {choices.map((choice) => (
+            <label key={choice.id}>
+              <input
+                type="checkbox"
+                checked={route.band[choice.id]}
+                onChange={(event) => onCheck(choice.id, event.target.checked)}
+              />{" "}
+              {choice.label}
+            </label>
+          ))}
+        </div>
       )}
     </div>
   );

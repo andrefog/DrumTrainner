@@ -12,7 +12,7 @@ export type AudioPhase = "idle" | "download" | "separate" | "done" | "error";
 export class AudioDesk {
   file: File | null = null;
   fileName = "";
-  keepFour = false;
+  keepFour = true;
   phase: AudioPhase = "idle";
   detail = "";
   backend = "";

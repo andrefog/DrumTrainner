@@ -168,6 +168,8 @@ export class AudioClock {
       this.origin = this.now();
       this.paused = false;
       this.playing = true;
+      this._nextBeat = Math.ceil(this.pausedBeats - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
     } else {
       this.pausedBeats = this.startBeat;
       this.origin = this.now() + 0.05;
@@ -187,6 +189,20 @@ export class AudioClock {
     this.paused = true;
     this._stopScheduler();
     this.onPlayState?.();
+  }
+
+  /**
+   * Park a stopped transport at a file position. The next play() resumes here
+   * instead of at the beginning. Used to skip a long intro.
+   */
+  cueFilePosition(filePos: number): number {
+    const beat = this.beatForAudioTime(Math.max(0, filePos));
+    this.playing = false;
+    this.paused = true;
+    this.pausedBeats = beat;
+    this._nextBeat = Math.ceil(beat - 1e-6);
+    this._stopScheduler();
+    return beat;
   }
 
   stop() {

@@ -4,6 +4,7 @@ import { AudioDesk } from "./AudioDesk";
 describe("AudioDesk", () => {
   it("nudges the chart offset in milliseconds and clamps the drum volume", () => {
     const desk = new AudioDesk({ wasm: true, isolated: true, gpu: false });
+    expect(desk.keepFour).toBe(true);
     expect(desk.adoptOffset(250)).toBe(250);
     expect(desk.nudgeOffset(-10)).toBe(240);
     expect(desk.nudgeOffset(1.4)).toBe(241);

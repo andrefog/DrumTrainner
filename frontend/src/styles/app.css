@@ -257,6 +257,23 @@ html, body, #root {
   text-transform: uppercase;
 }
 .mixer-hint { color: var(--muted); max-width: 28rem; line-height: 1.3; }
+.band-menu { position: relative; }
+.band-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 13rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+.band-pop label { color: var(--text); cursor: pointer; }
 .transcription-note {
   flex: 1 1 100%;
   color: var(--earlylate);
