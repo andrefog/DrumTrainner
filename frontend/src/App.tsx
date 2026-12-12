@@ -1,32 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ApiError,
-  capabilitiesSummary,
-  createFixtureJob,
-  createUploadJob,
-  createUrlJob,
-  formatJobDoneMessage,
-  formatJobFailureMessage,
-  formatJobProgress,
-  getJob,
-  getJobScore,
-  listCapabilities,
-  mapApiError,
-  TRANSCRIPTION_PROVISIONAL_NOTE_PT,
-  urlProcessingBlocked,
-  type Capabilities,
-  type JobStatus,
-} from "./api/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_STEM_MUTE, scoreHasMixerAudio, type StemMuteState } from "./audio/StemMixer";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
+import { browserChartImport } from "./import/ChartImport";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
+import { AudioDesk } from "./separate/AudioDesk";
 import { applyOffset, sameChart, shellSong, withStemRefs } from "./separate/songAudio";
 import type { ReadySeparation } from "./separate/run";
 import { downloadSong } from "./song/download";
 import type { Song } from "./song/types";
 import type { ScoreAudio, StemId, VisualMode } from "./types/score";
 import { ImportPanel } from "./ui/ImportPanel";
+import { Modal } from "./ui/Modal";
 import { SeparatePanel } from "./ui/SeparatePanel";
 import "./styles/app.css";
 
@@ -71,42 +56,28 @@ export default function App() {
   const [hitSound, setHitSound] = useState(true);
   const [guide, setGuide] = useState(false);
   const [coloredNotes, setColoredNotes] = useState(true);
-  const [url, setUrl] = useState("");
-  const [jobStatus, setJobStatus] = useState("Backend: aguardando…");
-  const [jobTone, setJobTone] = useState<"ok" | "warn" | "err" | "info">("info");
-  const [caps, setCaps] = useState<Capabilities | null>(null);
-  const [busy, setBusy] = useState(false);
+  const chartImport = useRef(browserChartImport());
+  const audioDesk = useRef(new AudioDesk());
+  const [rev, setRev] = useState(0);
+  const bump = useCallback(() => setRev((n) => n + 1), []);
   const [stemMute, setStemMute] = useState<StemMuteState>({ ...DEFAULT_STEM_MUTE });
   const [stemSolo, setStemSolo] = useState<StemId | null>(null);
   const [stemsReady, setStemsReady] = useState(false);
-  const [transcriptionProvisional, setTranscriptionProvisional] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [separateOpen, setSeparateOpen] = useState(false);
   const [chart, setChart] = useState<Song | null>(null);
   const [separated, setSeparated] = useState(false);
-  const [drumsVolume, setDrumsVolume] = useState(0);
-  const [fullMixOn, setFullMixOn] = useState(false);
+  const desk = audioDesk.current;
+  const importer = chartImport.current;
+  void rev;
   const [audioError, setAudioError] = useState("");
   const [activeStems, setActiveStems] = useState<StemId[] | null>(null);
-  const urlBlock = urlProcessingBlocked(caps);
 
   useEffect(() => {
     if (!gameRef.current || !upperRef.current) return;
     engine.start(gameRef.current, upperRef.current);
     const unsub = engine.subscribe((snap) => setHud(snap));
-    // Soft HUD refresh for section label / next-section while playing
     const soft = window.setInterval(() => setHud(engine.snapshot()), 250);
-    void listCapabilities()
-      .then((c) => {
-        setCaps(c);
-        const block = urlProcessingBlocked(c);
-        setJobTone(block ? "warn" : "ok");
-        setJobStatus(capabilitiesSummary(c) + (block ? ` · ${block}` : ""));
-      })
-      .catch((e) => {
-        setJobTone("warn");
-        setJobStatus(`${mapApiError(e, "generic")} — presets locais ainda funcionam`);
-      });
     return () => {
       unsub();
       clearInterval(soft);
@@ -114,161 +85,20 @@ export default function App() {
     };
   }, [engine]);
 
-  async function pollJob(id: string) {
-    let last: JobStatus | null = null;
-    let networkBlips = 0;
-
-    for (let i = 0; i < 180; i++) {
-      try {
-        const st = await getJob(id);
-        last = st;
-        networkBlips = 0;
-        setJobTone("info");
-        setJobStatus(formatJobProgress(st));
-        if (st.status === "done") {
-          const score = await getJobScore(id);
-          setBpm(score.bpm);
-          setPresetId("");
-          setStemMute({ ...DEFAULT_STEM_MUTE });
-          setStemSolo(null);
-          // Enable Ouvir/Solo as soon as the score exposes stem URLs (do not wait on decode).
-          const hasUrls = scoreHasMixerAudio(score.audio);
-          setStemsReady(hasUrls);
-          setTranscriptionProvisional(
-            score.meta?.transcription === "provisional" ||
-              st.mode === "demucs" ||
-              st.mode === "demucs_service",
-          );
-          const decoded = await engine.loadScore(score);
-          // Keep enabled if URLs exist even when a stem fails to decode; otherwise use buffers.
-          setStemsReady(hasUrls || decoded || engine.hasStems());
-          const msg = formatJobDoneMessage(st, score.title);
-          if (st.mode === "demucs" || st.mode === "demucs_service" || st.mode === "fixture") {
-            setJobTone("ok");
-          } else {
-            setJobTone("warn");
-          }
-          setJobStatus(msg);
-          return;
-        }
-        if (st.status === "error") {
-          setJobTone("err");
-          setJobStatus(formatJobFailureMessage(st, caps));
-          return;
-        }
-      } catch (e) {
-        const mapped = mapApiError(e, "job");
-        const code = e instanceof ApiError ? e.code : null;
-        if (code === "job_not_found") {
-          setJobTone("err");
-          const kept = last
-            ? `Último passo: ${formatJobProgress(last)}. ${mapped}`
-            : mapped;
-          setJobStatus(kept);
-          return;
-        }
-        // uvicorn --reload blip: keep last step/percent and retry briefly
-        networkBlips += 1;
-        if (networkBlips <= 8) {
-          setJobTone("warn");
-          setJobStatus(
-            last
-              ? `${formatJobProgress(last)} · reconectando ao servidor…`
-              : "Reconectando ao backend (possível reload)…",
-          );
-        } else {
-          setJobTone("err");
-          setJobStatus(
-            last
-              ? `${formatJobProgress(last)}. ${mapped}`
-              : mapped,
-          );
-          return;
-        }
-      }
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    setJobTone("err");
-    setJobStatus(
-      last
-        ? `Timeout em «${formatJobProgress(last)}» — tente Processar URL de novo.`
-        : "Timeout aguardando job — tente Processar URL de novo.",
-    );
-  }
-
-  async function runFixture() {
-    setBusy(true);
-    setJobTone("info");
-    setJobStatus("Job — · Na fila · 0%");
-    try {
-      const job = await createFixtureJob();
-      await pollJob(job.id);
-    } catch (e) {
-      setJobTone("err");
-      setJobStatus(mapApiError(e, "fixture"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function runUrl() {
-    if (!url.trim()) return;
-    if (urlBlock) {
-      setJobTone("err");
-      setJobStatus(urlBlock);
-      return;
-    }
-    setBusy(true);
-    setJobTone("info");
-    setJobStatus("Job — · Na fila · 0%");
-    try {
-      const job = await createUrlJob(url.trim());
-      await pollJob(job.id);
-    } catch (e) {
-      setJobTone("err");
-      setJobStatus(mapApiError(e, "url"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function runUpload(file: File | null) {
-    if (!file) return;
-    if (urlBlock) {
-      setJobTone("err");
-      setJobStatus(urlBlock);
-      return;
-    }
-    setBusy(true);
-    setJobTone("info");
-    setJobStatus("Job — · Na fila · 0%");
-    try {
-      const job = await createUploadJob(file);
-      await pollJob(job.id);
-    } catch (e) {
-      setJobTone("err");
-      setJobStatus(mapApiError(e, "upload"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function openImported(song: Song, playback: ScoreAudio) {
+    audioDesk.current.noteChartAudio(song.audio?.mix ?? "");
+    audioDesk.current.adoptOffset(song.offsetMs);
     setPresetId("");
-    setTranscriptionProvisional(false);
     setStemMute({ ...DEFAULT_STEM_MUTE });
     setStemSolo(null);
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
     const audible = scoreHasMixerAudio(playback);
-    setStemsReady(audible);
-    setJobTone("ok");
-    setJobStatus(`Chart «${song.title}» · ${song.notes.length} notas`);
     setChart(song);
     setSeparated(false);
-    setFullMixOn(false);
     setActiveStems(null);
     setAudioError("");
     setStemsReady(false);
+    bump();
     try {
       await engine.loadImportedSong(song, playback);
       const err = engine.stems.playbackError;
@@ -277,19 +107,13 @@ export default function App() {
       setActiveStems(has ? engine.loadedStemIds() : null);
       if (err) {
         setAudioError(err);
-        setJobTone("err");
-        setJobStatus(err);
       } else if (has) {
         quietClick();
       } else if (audible) {
-        const missed = "O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.";
-        setAudioError(missed);
-        setJobTone("err");
-        setJobStatus(missed);
+        setAudioError("O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.");
       }
     } catch (caught) {
-      setJobTone("err");
-      setJobStatus(caught instanceof Error ? caught.message : "Falha ao abrir o chart");
+      setAudioError(caught instanceof Error ? caught.message : "Falha ao abrir o chart.");
     }
   }
 
@@ -301,13 +125,11 @@ export default function App() {
   async function onPlay() {
     const err = await engine.togglePlay();
     setAudioError(err ?? "");
-    if (err) {
-      setJobTone("err");
-      setJobStatus(err);
-    }
   }
 
-  function nudgeOffset(nextMs: number) {
+  function commitOffset(ms: number) {
+    const nextMs = audioDesk.current.adoptOffset(ms);
+    bump();
     if (!chart) return;
     const next = applyOffset(chart, nextMs);
     setChart(next);
@@ -320,7 +142,6 @@ export default function App() {
     setChart(next);
     if (openedNew) {
       setPresetId("");
-      setTranscriptionProvisional(false);
       setBpm(Math.round(next.tempo[0]?.bpm ?? 120));
       await engine.loadImportedSong(next, null);
     }
@@ -337,30 +158,24 @@ export default function App() {
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Falha ao colocar as faixas no player.";
       setAudioError(message);
-      setJobTone("err");
-      setJobStatus(message);
       return;
     }
     if (!engine.hasStems()) {
-      const message = engine.stems.playbackError ?? "A separação terminou, mas nenhuma faixa entrou no player.";
-      setAudioError(message);
-      setJobTone("err");
-      setJobStatus(message);
+      setAudioError(engine.stems.playbackError ?? "A separação terminou, mas nenhuma faixa entrou no player.");
       return;
     }
     quietClick();
     setSeparated(true);
-    setDrumsVolume(0);
-    setFullMixOn(false);
     setStemMute({ ...DEFAULT_STEM_MUTE, drums: true });
     setStemsReady(true);
     setActiveStems(engine.loadedStemIds());
-    setJobTone("ok");
-    setJobStatus(
-      result.fromCache
-        ? `Faixas em cache · ${result.fileName}`
-        : `Separação pronta (${result.backend === "webgpu" ? "WebGPU" : "WASM"}) · ${result.fileName}`,
-    );
+    bump();
+  }
+
+  function applyFullMix(on: boolean) {
+    desk.setFullMix(on);
+    engine.setFullMix(on);
+    bump();
   }
 
   function toggleStemMute(id: StemId) {
@@ -396,11 +211,11 @@ export default function App() {
               setPresetId(id);
               if (id) {
                 setChart(null);
-                setSeparated(false);
-                setFullMixOn(false);
-                setActiveStems(null);
+setSeparated(false);
+    setActiveStems(null);
                 setStemsReady(false);
-                setTranscriptionProvisional(false);
+                audioDesk.current.clearLoadedAudio();
+                bump();
                 setStemMute({ ...DEFAULT_STEM_MUTE });
                 setStemSolo(null);
                 void engine.loadPreset(id);
@@ -450,18 +265,18 @@ export default function App() {
         {chart && (
           <label>
             Offset{" "}
-            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs - 10)}>-10</button>
-            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs - 1)}>-1</button>
+            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs - 10)}>-10</button>
+            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs - 1)}>-1</button>
             <input
               type="number"
               value={chart.offsetMs}
               onChange={(event) => {
                 const ms = Math.round(Number(event.target.value));
-                if (Number.isFinite(ms)) nudgeOffset(ms);
+                if (Number.isFinite(ms)) commitOffset(ms);
               }}
             />
-            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs + 1)}>+1</button>
-            <button type="button" className="btn tiny" onClick={() => nudgeOffset(chart.offsetMs + 10)}>+10</button>
+            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs + 1)}>+1</button>
+            <button type="button" className="btn tiny" onClick={() => commitOffset(chart.offsetMs + 10)}>+10</button>
             ms
           </label>
         )}
@@ -556,95 +371,57 @@ export default function App() {
         </div>
       </header>
 
-      <div className="jobbar">
-        <strong>Fase 2 · IA</strong>
-        <input
-          type="text"
-          placeholder="URL YouTube / áudio…"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
+      <div className="dock">
         <button
           type="button"
-          className="btn"
-          disabled={busy || !!urlBlock}
-          title={urlBlock || "Baixa a URL, separa stems (htdemucs) e transcreve a bateria"}
-          onClick={() => void runUrl()}
+          className={`icon-btn${importOpen ? " active-mode" : ""}`}
+          title="Importar chart MIDI, .chart ou pasta da música"
+          aria-label="Importar chart"
+          onClick={() => {
+            setSeparateOpen(false);
+            setImportOpen(true);
+          }}
         >
-          Processar URL
-        </button>
-        <label
-          className="btn"
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: urlBlock ? 0.5 : 1 }}
-          title={urlBlock || "Upload de áudio/vídeo → stems reais"}
-        >
-          Upload
-          <input
-            type="file"
-            accept="audio/*,video/*"
-            hidden
-            disabled={!!urlBlock}
-            onChange={(e) => void runUpload(e.target.files?.[0] ?? null)}
-          />
-        </label>
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void runFixture()}>
-          Carregar fixture
+          <ChartIcon />
+          Importar chart
         </button>
         <button
           type="button"
-          className={`btn${importOpen ? " active-mode" : ""}`}
-          onClick={() => setImportOpen((open) => !open)}
+          className={`icon-btn${separateOpen ? " active-mode" : ""}`}
+          title="Carregar áudio local e separar a bateria no navegador"
+          aria-label="Áudio e separação"
+          onClick={() => {
+            setImportOpen(false);
+            setSeparateOpen(true);
+          }}
         >
-          Importar
+          <AudioIcon />
+          Áudio
         </button>
-        <button
-          type="button"
-          className={`btn${separateOpen ? " active-mode" : ""}`}
-          onClick={() => setSeparateOpen((open) => !open)}
-        >
-          Separar
-        </button>
-        <span className={`status tone-${jobTone}`}>{jobStatus}</span>
-        {urlBlock && (
-          <span className="caps-hint" title={urlBlock}>
-            · Separação indisponível (can_separate=não) — confira Demucs ou SEPARATION_SERVICE_URL; fixture é botão separado
-          </span>
-        )}
-        {importOpen && (
-          <ImportPanel
-            onOpen={(song, audio) => void openImported(song, audio)}
-            onExport={(song) => downloadSong(chart && sameChart(chart, song) ? chart : song)}
-          />
-        )}
-        {separateOpen && (
-          <SeparatePanel
-            context={() => engine.clock.ensure()}
-            onReady={(result, keepFour) => void onSeparated(result, keepFour)}
-          />
-        )}
+        <span className="pill" title={chart ? chart.title : "Nenhum chart carregado"}>
+          Chart: {chart ? (chart.artist ? `${chart.artist} — ${chart.title}` : chart.title) : "nenhum"}
+        </span>
+        <span className="pill" title={desk.audioPill()}>
+          Áudio: {desk.audioPill()}
+        </span>
       </div>
 
       <div className={`mixerbar${stemsReady ? "" : " muted-bar"}`} aria-label="Mixer de stems">
         <strong>Mixer</strong>
-        <span className="mixer-hint">
-          {audioError && (
+        {audioError && (
           <span className="transcription-note" role="alert">
             {audioError}
           </span>
         )}
-        {separated
+        <span className="mixer-hint">
+          {separated
             ? "Separação local — sem bateria no volume cheio; a bateria original começa muda. O metrônomo foi desligado."
             : stemsReady && activeStems?.length === 1
               ? "Áudio do chart no relógio. O metrônomo foi desligado."
               : stemsReady
                 ? "Stems no AudioContext — Ouvir/Solo ativos (acompanhamento ligado; bateria guia opcional)"
-                : "Carregue um score com stems (URL/upload + Demucs ou fixture) para misturar"}
+                : "Abra Áudio para carregar um arquivo ou separar a bateria"}
         </span>
-        {transcriptionProvisional && (
-          <span className="transcription-note" role="status">
-            {TRANSCRIPTION_PROVISIONAL_NOTE_PT}
-          </span>
-        )}
         {separated && (
           <label className="stem-toggle">
             Volume da bateria{" "}
@@ -652,28 +429,24 @@ export default function App() {
               type="range"
               min={0}
               max={100}
-              value={Math.round(drumsVolume * 100)}
+              value={Math.round(desk.drumsVolume * 100)}
               onChange={(event) => {
-                const volume = Number(event.target.value) / 100;
-                setDrumsVolume(volume);
+                const volume = desk.setDrumsVolumePercent(Number(event.target.value));
                 engine.setStemVolume("drums", volume);
                 engine.setStemMuted("drums", volume <= 0);
                 setStemMute((state) => ({ ...state, drums: volume <= 0 }));
+                bump();
               }}
             />
-            <span className="val">{Math.round(drumsVolume * 100)}</span>
+            <span className="val">{Math.round(desk.drumsVolume * 100)}</span>
           </label>
         )}
         {separated && (
           <label className="stem-toggle">
             <input
               type="checkbox"
-              checked={fullMixOn}
-              onChange={(event) => {
-                const on = event.target.checked;
-                setFullMixOn(on);
-                engine.setFullMix(on);
-              }}
+              checked={desk.fullMix}
+              onChange={(event) => applyFullMix(event.target.checked)}
             />{" "}
             Mix completo
           </label>
@@ -693,7 +466,7 @@ export default function App() {
               <input
                 type="checkbox"
                 checked={!stemMute[id]}
-                disabled={!stemsReady || fullMixOn}
+                disabled={!stemsReady || desk.fullMix}
                 onChange={() => toggleStemMute(id)}
               />{" "}
               Ouvir
@@ -701,7 +474,7 @@ export default function App() {
             <button
               type="button"
               className={`btn stem-solo${stemSolo === id ? " active-mode" : ""}`}
-              disabled={!stemsReady || fullMixOn}
+              disabled={!stemsReady || desk.fullMix}
               onClick={() => toggleStemSolo(id)}
             >
               Solo
@@ -809,6 +582,49 @@ export default function App() {
           );
         })}
       </footer>
+      {importOpen && (
+        <Modal title="Importar chart" onClose={() => setImportOpen(false)}>
+          <ImportPanel
+            importer={importer}
+            onChange={bump}
+            onOpen={(song, audio) => {
+              setImportOpen(false);
+              void openImported(song, audio);
+            }}
+            onExport={(song) => downloadSong(chart && sameChart(chart, song) ? chart : song)}
+          />
+        </Modal>
+      )}
+      {separateOpen && (
+        <Modal title="Áudio e separação" onClose={() => setSeparateOpen(false)}>
+          <SeparatePanel
+            desk={desk}
+            onChange={bump}
+            context={() => engine.clock.ensure()}
+            offsetMs={chart?.offsetMs ?? desk.offsetMs}
+            onOffset={commitOffset}
+            onFullMix={applyFullMix}
+            onReady={(result, keepFour) => void onSeparated(result, keepFour)}
+          />
+        </Modal>
+      )}
     </div>
+  );
+}
+
+function ChartIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <rect x="3" y="2" width="12" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M6 6h6M6 9h6M6 12h4" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function AudioIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M3 10v2M6 7v8M9 4v12M12 7v8M15 10v2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
   );
 }

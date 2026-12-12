@@ -33,7 +33,7 @@ html, body, #root {
 #app {
   height: 100vh;
   display: grid;
-  grid-template-rows: auto auto auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto;
   gap: 6px;
   padding: 8px 10px 6px;
   max-width: 1600px;
@@ -113,6 +113,75 @@ html, body, #root {
 .mode-group { display: inline-flex; gap: 4px; }
 .check-group { display: inline-flex; gap: 10px; flex-wrap: wrap; }
 .val { color: var(--text); font-variant-numeric: tabular-nums; min-width: 2.4em; }
+
+.dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, #243044, #1a2330);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.icon-btn:hover, .icon-btn.active-mode { border-color: var(--accent); }
+.pill {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  color: var(--text);
+  background: var(--bg2);
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(5, 8, 12, 0.72);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 7vh 16px 16px;
+}
+.modal {
+  width: min(760px, 100%);
+  max-height: min(78vh, 760px);
+  overflow: auto;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.modal-head h2 {
+  font-size: 1rem;
+  font-weight: 750;
+}
 
 .jobbar {
   display: flex;
