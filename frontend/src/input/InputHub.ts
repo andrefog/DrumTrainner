@@ -1,20 +1,30 @@
-import type { HitJudge } from "../judge/HitJudge";
 import type { AudioClock } from "../audio/AudioClock";
-import { DEBOUNCE_MS, KEY_TO_PIECE, MIDI_TO_PIECE, PIECES } from "../pieces/mapping";
+import type { HitJudge } from "../judge/HitJudge";
+import { DEBOUNCE_MS, KEY_TO_PIECE, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
+import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
 export type MidiDevice = { id: string; name: string };
 
 export type InputListeners = {
   onMidiMonitor?: (text: string) => void;
   onDevices?: (devices: MidiDevice[], selectedId: string) => void;
+  onStatus?: (status: MidiStatus) => void;
+  onHit?: (text: string) => void;
+  onMap?: () => void;
+  onLearn?: (piece: PieceId | null) => void;
 };
 
 export class InputHub {
   midiAccess: MIDIAccess | null = null;
   activeInput: MIDIInput | null = null;
   selectedId = "";
+  status: MidiStatus = "disconnected";
+  learnPiece: PieceId | null = null;
+  readonly pads = new PadMap(browserMidiStorage);
   listeners: InputListeners = {};
+  private denied = false;
+  private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
   private _keyBound = false;
   private clock: AudioClock;
@@ -23,13 +33,17 @@ export class InputHub {
   constructor(clock: AudioClock, judge: HitJudge) {
     this.clock = clock;
     this.judge = judge;
+    this.pads.load();
   }
 
   async init() {
     this._bindKeyboard();
     if (!navigator.requestMIDIAccess) {
-      this.listeners.onMidiMonitor?.("Web MIDI indisponível neste navegador");
+      this.unsupported = true;
+      this.status = "unsupported";
+      this.listeners.onMidiMonitor?.("Web MIDI indisponível neste navegador. O teclado segue ativo.");
       this.listeners.onDevices?.([], "");
+      this.listeners.onStatus?.(this.status);
       return;
     }
     try {
@@ -37,10 +51,39 @@ export class InputHub {
       this._populateDevices();
       this.midiAccess.onstatechange = () => this._populateDevices();
     } catch (err) {
-      this.listeners.onMidiMonitor?.("MIDI indisponível (permissão negada ou sem suporte). Teclado segue ativo.");
+      this.denied = true;
+      this.status = "denied";
+      this.listeners.onMidiMonitor?.("MIDI indisponível (permissão negada ou sem suporte). O teclado segue ativo.");
       this.listeners.onDevices?.([], "");
+      this.listeners.onStatus?.(this.status);
       console.warn(err);
     }
+  }
+
+  armLearn(piece: PieceId | null) {
+    this.learnPiece = piece;
+    this.listeners.onLearn?.(piece);
+    this.listeners.onMidiMonitor?.(
+      piece ? `Bate no pad pra mapear: ${PIECES[piece].label}` : "Mapeamento em espera.",
+    );
+  }
+
+  resetPadMap() {
+    this.pads.reset();
+    this.learnPiece = null;
+    this.listeners.onLearn?.(null);
+    this.listeners.onMap?.();
+    this.listeners.onMidiMonitor?.("Preset Alesis Nitro Pro XL restaurado.");
+  }
+
+  private refreshStatus() {
+    if (this.unsupported) this.status = "unsupported";
+    else if (this.denied) this.status = "denied";
+    else if (this.activeInput && this.activeInput.state === "connected") this.status = "connected";
+    else if (this.midiAccess && [...this.midiAccess.inputs.values()].some((input) => input.state === "connected")) {
+      this.status = "available";
+    } else this.status = "disconnected";
+    this.listeners.onStatus?.(this.status);
   }
 
   private _populateDevices() {
@@ -52,26 +95,56 @@ export class InputHub {
       }
     }
     let selected = this.selectedId;
-    if (selected && !devices.some((d) => d.id === selected)) selected = "";
-    if (!selected && devices.length) {
-      selected = devices[0].id;
-      this.selectDevice(selected);
+    const selectedInput = selected && access ? access.inputs.get(selected) : undefined;
+    if (selected && (!selectedInput || selectedInput.state !== "connected")) {
+      this.detach();
+      selected = "";
     }
+    if (!selected && devices.length) {
+      const live = devices.find((device) => access?.inputs.get(device.id)?.state === "connected");
+      selected = (live ?? devices[0]).id;
+      this.selectDevice(selected);
+      return;
+    }
+    this.selectedId = selected;
+    this.refreshStatus();
     this.listeners.onDevices?.(devices, selected);
   }
 
   selectDevice(id: string) {
-    if (this.activeInput) {
-      this.activeInput.onmidimessage = null;
-      this.activeInput = null;
-    }
+    this.detach();
     this.selectedId = id;
-    if (!id || !this.midiAccess) return;
+    if (!id || !this.midiAccess) {
+      this.refreshStatus();
+      this.listeners.onDevices?.(this.deviceList(), "");
+      return;
+    }
     const input = this.midiAccess.inputs.get(id);
-    if (!input) return;
+    if (!input) {
+      this.refreshStatus();
+      return;
+    }
     this.activeInput = input;
-    input.onmidimessage = (e) => this._onMidi(e);
-    this.listeners.onMidiMonitor?.(`Conectado: ${input.name}`);
+    input.onmidimessage = (event) => this._onMidi(event);
+    this.refreshStatus();
+    this.listeners.onMidiMonitor?.(
+      input.state === "connected" ? `Conectado: ${input.name || "MIDI"}` : "Desconectado",
+    );
+    this.listeners.onDevices?.(this.deviceList(), id);
+  }
+
+  private deviceList(): MidiDevice[] {
+    const devices: MidiDevice[] = [];
+    if (!this.midiAccess) return devices;
+    for (const input of this.midiAccess.inputs.values()) {
+      devices.push({ id: input.id, name: input.name || input.id });
+    }
+    return devices;
+  }
+
+  private detach() {
+    if (this.activeInput) this.activeInput.onmidimessage = null;
+    this.activeInput = null;
   }
 
   private _onMidi(event: MIDIMessageEvent) {
@@ -83,11 +156,20 @@ export class InputHub {
     const cmd = status & 0xf0;
     if (cmd === 0x80 || (cmd === 0x90 && velocity === 0)) return;
     if (cmd !== 0x90) return;
-    const piece = MIDI_TO_PIECE[note];
-    const label = piece ? PIECES[piece].label : "";
-    this.listeners.onMidiMonitor?.(
-      `Nota ${note} · vel ${velocity}${piece ? " · " + label : ""}`,
-    );
+
+    if (this.learnPiece) {
+      const piece = this.learnPiece;
+      this.pads.learn(piece, note);
+      this.learnPiece = null;
+      this.listeners.onLearn?.(null);
+      this.listeners.onMap?.();
+    }
+
+    const piece = this.pads.pieceFor(note);
+    const label = piece ? PIECES[piece].label : "sem peça";
+    const text = `Nota ${note} · vel ${velocity} · ${label}`;
+    this.listeners.onMidiMonitor?.(text);
+    this.listeners.onHit?.(text);
     if (!piece) return;
     this.emit(piece, velocity);
   }
@@ -95,18 +177,18 @@ export class InputHub {
   private _bindKeyboard() {
     if (this._keyBound) return;
     this._keyBound = true;
-    window.addEventListener("keydown", (e) => {
-      if (e.repeat) return;
-      const tag = (e.target as HTMLElement | null)?.tagName || "";
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      const tag = (event.target as HTMLElement | null)?.tagName || "";
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      if (e.code === "Space") {
-        e.preventDefault();
+      if (event.code === "Space") {
+        event.preventDefault();
         this.emit("kick", 110);
         return;
       }
-      const piece = KEY_TO_PIECE[e.key.toLowerCase()];
+      const piece = KEY_TO_PIECE[event.key.toLowerCase()];
       if (piece) {
-        e.preventDefault();
+        event.preventDefault();
         this.emit(piece, 110);
       }
     });

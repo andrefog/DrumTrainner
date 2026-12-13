@@ -1,6 +1,9 @@
 import type { Stereo } from "../separate/audio";
-import type { AudioClock } from "./AudioClock";
+import { clampSpeed } from "../train/speed";
 import type { ScoreAudio, StemId } from "../types/score";
+import type { AudioClock } from "./AudioClock";
+import { prerollDelay } from "./transport";
+import { stretchBuffer } from "./timeStretch";
 
 export type StemMuteState = Record<StemId, boolean>;
 
@@ -55,6 +58,8 @@ export class StemMixer {
   private loadedUrls = "";
   private playing = false;
   private loadGeneration = 0;
+  private stretched = new Map<string, AudioBuffer>();
+  private stretchToken = 0;
   /** Shown in the mixer when decode or start fails. Null when playback is fine. */
   playbackError: string | null = null;
 
@@ -128,6 +133,7 @@ export class StemMixer {
   async loadFromScoreAudio(audio: ScoreAudio | undefined | null): Promise<boolean> {
     const generation = ++this.loadGeneration;
     this.stopSources();
+    this.stretched.clear();
     this.buffers.clear();
     this.fullMixBuffer = null;
     this.fullMixEnabled = false;
@@ -224,6 +230,7 @@ export class StemMixer {
   }) {
     this.loadGeneration += 1;
     this.stopSources();
+    this.stretched.clear();
     this.buffers.clear();
     this.fullMixEnabled = false;
     this.fullMixBuffer = parts.fullMix;
@@ -249,6 +256,38 @@ export class StemMixer {
   setSolo(id: StemId | null) {
     this.solo = id;
     this.applyGains();
+  }
+
+  /**
+   * Build pitch-preserving copies before the clock changes rate.
+   * Rate 1 uses the original buffers.
+   */
+  async preparePlaybackRate(rate: number): Promise<void> {
+    const next = clampSpeed(rate);
+    const token = ++this.stretchToken;
+    if (next >= 0.999) return;
+    const ctx = this.clock.ensure();
+    const jobs: { key: string; buffer: AudioBuffer }[] = [];
+    for (const [id, buffer] of this.buffers) {
+      const key = this.stretchKey(id, buffer, next);
+      if (!this.stretched.has(key)) jobs.push({ key, buffer });
+    }
+    if (this.fullMixBuffer) {
+      const key = this.stretchKey("__full", this.fullMixBuffer, next);
+      if (!this.stretched.has(key)) jobs.push({ key, buffer: this.fullMixBuffer });
+    }
+    for (const job of jobs) {
+      if (token !== this.stretchToken) return;
+      const stretched = await stretchBuffer(ctx, job.buffer, next);
+      if (token !== this.stretchToken) return;
+      this.stretched.set(job.key, stretched);
+    }
+  }
+
+  longestDuration(): number {
+    let longest = this.fullMixBuffer?.duration ?? 0;
+    for (const buffer of this.buffers.values()) longest = Math.max(longest, buffer.duration);
+    return longest;
   }
 
   /** Call when transport starts or resumes so stems align to AudioContext origin. */
@@ -326,7 +365,8 @@ export class StemMixer {
     }
     const filePos = this.clock.audioTimeForBeat(beat);
     const clamped = filePos > -1e-4 && filePos < 0 ? 0 : filePos;
-    const delay = clamped < 0 ? -clamped : 0;
+    const rate = clampSpeed(this.clock.playbackRate);
+    const delay = prerollDelay(clamped, rate);
     const offsetSec = clamped < 0 ? 0 : clamped;
     const when = Math.max(ctx.currentTime + 0.02, this.clock.timeForBeat(beat)) + delay;
     const playable = this.fullMixEnabled && this.fullMixBuffer ? [this.fullMixBuffer.duration] : [...this.buffers.values()].map((buf) => buf.duration);
@@ -336,16 +376,24 @@ export class StemMixer {
       this.playbackError = "O playhead já passou do fim do áudio. Use Parar e Zerar para ouvir do início.";
       return;
     }
+    if (rate < 0.999 && !this.hasStretchFor(rate)) {
+      this.playbackError = "A velocidade ainda está sendo preparada. Clique em Play outra vez.";
+      return;
+    }
 
     let started = 0;
-    const startOne = (id: StemId, buf: AudioBuffer, gain: GainNode) => {
+    const startOne = (sourceId: StemId, stretchId: string, buf: AudioBuffer, gain: GainNode) => {
+      const play = this.bufferForPlayback(stretchId, buf, rate);
       if (offsetSec >= buf.duration) return;
+      const bufferOffset = offsetSec / play.stretch;
+      if (bufferOffset >= play.buffer.duration) return;
       try {
         const src = ctx.createBufferSource();
-        src.buffer = buf;
+        src.buffer = play.buffer;
+        src.playbackRate.value = 1;
         src.connect(gain);
-        src.start(when, offsetSec);
-        this.sources.set(id, src);
+        src.start(when, bufferOffset);
+        this.sources.set(sourceId, src);
         started += 1;
       } catch (err) {
         const detail = err instanceof Error ? err.message : "erro ao iniciar";
@@ -354,11 +402,11 @@ export class StemMixer {
     };
 
     if (this.fullMixEnabled && this.fullMixBuffer) {
-      startOne("vocals", this.fullMixBuffer, this.fullMixGain(ctx));
+      startOne("vocals", "__full", this.fullMixBuffer, this.fullMixGain(ctx));
     } else {
       for (const [id, buf] of this.buffers) {
         const gain = this.gains.get(id);
-        if (gain) startOne(id, buf, gain);
+        if (gain) startOne(id, id, buf, gain);
       }
     }
     if (started > 0) this.playbackError = null;
@@ -384,6 +432,27 @@ export class StemMixer {
 
   isPlaying() {
     return this.playing;
+  }
+
+  private stretchKey(id: string, buffer: AudioBuffer, rate: number): string {
+    return `${id}:${buffer.length}:${buffer.sampleRate}:${rate.toFixed(3)}`;
+  }
+
+  private hasStretchFor(rate: number): boolean {
+    if (this.fullMixEnabled && this.fullMixBuffer) {
+      return this.stretched.has(this.stretchKey("__full", this.fullMixBuffer, rate));
+    }
+    for (const [id, buffer] of this.buffers) {
+      if (!this.stretched.has(this.stretchKey(id, buffer, rate))) return false;
+    }
+    return true;
+  }
+
+  private bufferForPlayback(id: string, original: AudioBuffer, rate: number): { buffer: AudioBuffer; stretch: number } {
+    if (rate >= 0.999) return { buffer: original, stretch: 1 };
+    const cached = this.stretched.get(this.stretchKey(id, original, rate));
+    if (!cached) return { buffer: original, stretch: 1 };
+    return { buffer: cached, stretch: rate };
   }
 }
 
