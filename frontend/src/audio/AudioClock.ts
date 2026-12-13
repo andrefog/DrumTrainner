@@ -267,6 +267,19 @@ export class AudioClock {
     this.onPlayState?.();
   }
 
+  /**
+   * Keep `beat` as the current position after a tempo-map edit and
+   * refresh the metronome cursor. Does not start or stop playback.
+   */
+  reanchor(beat: number) {
+    const live = this.playing && !this.paused;
+    this.pausedBeats = beat;
+    if (!live) return;
+    this.origin = this.now();
+    this._nextBeat = Math.ceil(beat - 1e-6);
+    this._nextClickTime = this.timeForBeat(this._nextBeat);
+  }
+
   async toggle(): Promise<boolean> {
     if (!this.playing || this.paused) return this.play();
     this.pause();

@@ -11,13 +11,14 @@ Apply these rules for **every** DrumTrainner change: MVP HTML, React frontend, F
 
 ## Permanent project rules
 
-### 1. Three-phase development
+### 1. Phased development
 
 | Phase | Scope | Stack / location |
 |-------|--------|------------------|
 | **1 — MVP** | Single-file rhythm trainer: clock, MIDI/keyboard, hit judge, 3 visual modes, infinite loop presets | `mvp-phase1/index.html` only; no heavy deps |
 | **2 — AI engine + Web App** | YouTube → stems → JSON score; full web app | Vite React+TS in `frontend/`; Python FastAPI + yt-dlp + Demucs `htdemucs` → `drums`/`bass`/`other`/`vocals` + `drumless.mp3`; transcription from **drums** stem; optional Docker separation service |
 | **3 — Smart training** | Bar similarity → auto sections; section loops + count-in; 50%–100% speed without pitch change | Clustering on 16th-note matrices (cosine/Jaccard) → Groove Verso / Refrão / Viradas; time-stretch loops |
+| **4 — Chart editor** | Grid editor, groove templates, undo, preview, export | `frontend/src/editor/`; JSON, `.chart`, and channel-10 MIDI round-trip through the existing importer |
 
 **Do not** ship Phase 2/3 application code while Phase 1 is the active deliverable unless explicitly requested. Document the roadmap in `references/architecture-and-roadmap.md`.
 
