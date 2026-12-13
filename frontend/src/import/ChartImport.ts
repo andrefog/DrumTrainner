@@ -107,7 +107,9 @@ export class ChartImport {
     this.liveAudio = next.audio.map((file) => {
       const url = this.createUrl(file.data, file.name);
       if (url) this.urls.push(url);
-      return { ...file, url };
+      // The Blob already owns the bytes. Drop the package copy so a long song can be collected.
+      file.data = new Uint8Array(0);
+      return { role: file.role, name: file.name, data: file.data, url };
     });
     this.session = next;
     this.track = next.defaultTrack;
@@ -119,12 +121,16 @@ export class ChartImport {
 
 export function browserChartImport(): ChartImport {
   return new ChartImport(
-    (data, name) => URL.createObjectURL(new Blob([copyBytes(data)], { type: mimeFor(name) })),
+    (data, name) => URL.createObjectURL(new Blob([blobPart(data)], { type: mimeFor(name) })),
     (url) => URL.revokeObjectURL(url),
   );
 }
 
-function copyBytes(data: Uint8Array): ArrayBuffer {
+/** A standalone buffer can go straight into the Blob. A view of a larger buffer is copied once. */
+function blobPart(data: Uint8Array): ArrayBuffer {
+  if (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength && data.buffer instanceof ArrayBuffer) {
+    return data.buffer;
+  }
   const copy = new ArrayBuffer(data.byteLength);
   new Uint8Array(copy).set(data);
   return copy;

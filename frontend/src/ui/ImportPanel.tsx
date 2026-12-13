@@ -1,11 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isDrumStemSet } from "../import/audioFiles";
 import { DIFFICULTIES, DIFFICULTY_LABELS, STYLE_LABELS, type Difficulty } from "../import/drumMap";
 import { AUDIO_ROLE_LABELS, type AudioChoice } from "../import/playback";
 import { ChartImport, filesToNamed } from "../import/ChartImport";
+import type { NamedBytes } from "../import/bytes";
 import { downloadSong } from "../song/download";
 import { LANE_LABELS } from "../song/lanes";
 import { LANES, type Song } from "../song/types";
 import type { ScoreAudio } from "../types/score";
+import { EnchorSearch } from "./EnchorSearch";
 
 const KIND_LABEL = {
   song: "song.json",
@@ -23,6 +26,7 @@ type Props = {
 
 export function ImportPanel({ importer, onChange, onOpen, onExport }: Props) {
   const folderRef = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<"files" | "enchor">("files");
   const result = importer.built();
   const built = result && "built" in result ? result.built : null;
   const buildError = result && "error" in result ? result.error : "";
@@ -39,24 +43,61 @@ export function ImportPanel({ importer, onChange, onOpen, onExport }: Props) {
     onChange();
   }
 
+  function takePackage(file: NamedBytes) {
+    importer.load([file]);
+    onChange();
+    const song = importer.songForDisk();
+    if (!song) {
+      setTab("files");
+      return;
+    }
+    onOpen(song, importer.playback());
+  }
+
+  const stemSet = isDrumStemSet(importer.liveAudio.map((file) => file.role));
+
   return (
     <div
       className="import-panel"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
+        setTab("files");
         void ingest(event.dataTransfer.files);
       }}
     >
+      <div className="import-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "files"}
+          className={tab === "files" ? "btn primary" : "btn"}
+          onClick={() => setTab("files")}
+        >
+          Arquivos
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "enchor"}
+          className={tab === "enchor" ? "btn primary" : "btn"}
+          onClick={() => setTab("enchor")}
+        >
+          Buscar no Enchor
+        </button>
+      </div>
+      {tab === "enchor" && <EnchorSearch disabled={importer.busy} onPackage={takePackage} />}
+      {tab === "files" && (
+        <>
       <p className="import-hint">
-        MIDI, .chart, song.json, zip ou uma pasta com song.ini e notes.chart / notes.mid. Arraste os arquivos para cá.
+        MIDI, .chart, .sng, song.json, zip ou uma pasta com song.ini e notes.chart / notes.mid. Arraste os arquivos para cá.
       </p>
       <div className="import-actions">
         <label className="btn">
           Arquivos
           <input
             type="file"
-            accept=".mid,.midi,.chart,.json,.zip,.ini,audio/*"
+            accept=".mid,.midi,.chart,.json,.zip,.ini,.sng,audio/*"
             multiple
             hidden
             disabled={importer.busy}
@@ -104,6 +145,7 @@ export function ImportPanel({ importer, onChange, onOpen, onExport }: Props) {
           <div className="import-head">
             <strong>{built.song.title}</strong>
             {built.song.artist ? <span> · {built.song.artist}</span> : null}
+            {built.song.source?.charter ? <span>Charter: {built.song.source.charter}</span> : null}
             <span className="import-kind">{KIND_LABEL[importer.session.kind]}</span>
             {built.drumStyle ? <span className="import-kind">{STYLE_LABELS[built.drumStyle]}</span> : null}
             <span>{built.song.notes.length} notas</span>
@@ -160,6 +202,7 @@ export function ImportPanel({ importer, onChange, onOpen, onExport }: Props) {
                   }}
                 >
                   <option value="none">Sem áudio</option>
+                  {stemSet && <option value="stems">Faixas separadas</option>}
                   {importer.liveAudio.map((file) => (
                     <option key={file.role} value={file.role}>
                       {AUDIO_ROLE_LABELS[file.role]} · {file.name}
@@ -224,6 +267,8 @@ export function ImportPanel({ importer, onChange, onOpen, onExport }: Props) {
               </ul>
             </div>
           )}
+        </>
+      )}
         </>
       )}
     </div>

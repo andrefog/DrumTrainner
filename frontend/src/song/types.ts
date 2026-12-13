@@ -86,6 +86,8 @@ export type SongSource = {
   trackName?: string;
   difficulty?: string;
   drumStyle?: "4-lane" | "pro" | "5-lane";
+  /** Chart author from song.ini / `.sng` metadata. */
+  charter?: string;
   warnings?: string[];
   unmapped?: UnmappedNote[];
 };

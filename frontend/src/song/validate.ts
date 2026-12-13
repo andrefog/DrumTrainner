@@ -278,6 +278,7 @@ function parseSource(value: unknown, errors: string[]): SongSource | undefined {
   if (value.drumStyle === "4-lane" || value.drumStyle === "pro" || value.drumStyle === "5-lane") {
     source.drumStyle = value.drumStyle;
   }
+  if (typeof value.charter === "string" && value.charter.trim()) source.charter = value.charter.trim();
   if (Array.isArray(value.warnings)) {
     source.warnings = value.warnings.filter((item): item is string => typeof item === "string");
   }
