@@ -1,4 +1,6 @@
 import { AudioClock } from "../audio/AudioClock";
+import { startPositionSec, type StartMode } from "../audio/leadIn";
+import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
@@ -43,6 +45,11 @@ export class GameEngine {
   input = new InputHub(this.clock, this.judge);
   render = new Render(this.clock, this.loop, this.judge);
 
+  /** Where Play and Parar e Zerar put the transport. Default trims only dead silence. */
+  startMode: StartMode = "silence";
+  private firstNoteSec: number | null = null;
+  /** True only while the transport is parked on the intro lead-in, not a user pause. */
+  private parkedIntro = false;
   private raf = 0;
   private lastFrameAC: number | null = null;
   private hudListeners = new Set<HudListener>();
@@ -178,6 +185,8 @@ export class GameEngine {
   }
 
   async loadScore(score: Score, once = false): Promise<boolean> {
+    this.firstNoteSec = null;
+    this.parkedIntro = false;
     this.loop.load(score, once);
     this.clock.bpm = score.bpm;
     this.clock.beatsPerBar = score.timeSignature[0] || 4;
@@ -207,7 +216,10 @@ export class GameEngine {
     }
     this.clock.setTransport(transportFromSong(song));
     this.clock.bpm = score.bpm;
-    return this.loadScore(score, true);
+    const ready = await this.loadScore(score, true);
+    this.firstNoteSec = chartNoteTimesSec(song)[0] ?? null;
+    this.armLeadIn();
+    return ready;
   }
 
   async loadPreset(id: string): Promise<boolean> {
@@ -215,27 +227,108 @@ export class GameEngine {
     if (!score) return false;
     const playing = this.clock.playing && !this.clock.paused;
     const ready = await this.loadScore(score);
-    if (playing) this.clock.play();
+    if (playing) await this.clock.play();
     return ready;
   }
 
   stopReset() {
     this.clock.stop();
     this.stems.stop();
+    this.parkedIntro = false;
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
-    if (this.loop.score) this.loop.ensureFuture(0);
+    if (!this.armLeadIn() && this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
     this.emitHud();
   }
 
-  togglePlay() {
-    this.clock.ensure();
-    this.clock.toggle();
+  setStartMode(mode: StartMode) {
+    this.startMode = mode;
+    if (this.clock.playing && !this.clock.paused) return;
+    if (!this.parkedIntro && this.clock.paused) return;
+    this.clock.stop();
+    this.stems.stop();
+    this.parkedIntro = false;
+    this.loop.resetQueue();
+    this.judge.reset();
+    if (!this.armLeadIn() && this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
+  }
+
+  /** Returns a Portuguese error when the click started transport but no audio will be heard. */
+  async togglePlay(): Promise<string | null> {
+    if (!this.clock.playing || this.clock.paused) {
+      const fromStart = !this.clock.playing && !this.clock.paused;
+      if (fromStart) this.armLeadIn();
+      this.parkedIntro = false;
+      const resumed = await this.clock.play();
+      if (!resumed) {
+        this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Play outra vez.";
+      }
+    } else {
+      this.clock.pause();
+      this.parkedIntro = false;
+    }
+    this.emitHud();
+    return this.stems.playbackError;
   }
 
   setStemMuted(id: StemId, muted: boolean) {
     this.stems.setMuted(id, muted);
+  }
+
+  setStemVolume(id: StemId, volume: number) {
+    this.stems.setVolume(id, volume);
+  }
+
+  setFullMix(on: boolean) {
+    this.stems.setFullMix(on);
+  }
+
+  /** Shift an imported chart against the audio. File playback stays put. */
+  setChartOffset(offsetSec: number) {
+    this.clock.setSongOffsetSec(offsetSec);
+    if (this.clock.playing && !this.clock.paused) {
+      this.stems.syncToTransport();
+    } else if (this.parkedIntro) {
+      this.armLeadIn();
+    }
+    this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
+  }
+
+  /**
+   * Park at the lead-in when skipping is on and the transport is not already
+   * playing. Returns whether the playhead moved off the start.
+   */
+  armLeadIn(): boolean {
+    const mix = this.startMode === "silence" ? this.stems.audibleMix() : null;
+    const start = startPositionSec(this.startMode, {
+      samples: mix?.samples ?? null,
+      sampleRate: mix?.sampleRate ?? 0,
+      firstNoteSec: this.firstNoteSec,
+      offsetSec: this.clock.songOffsetSec,
+    });
+    if (start <= 0.02) return false;
+    const beat = this.clock.cueFilePosition(start);
+    this.parkedIntro = true;
+    this.loop.resetQueue();
+    this.judge.reset();
+    this.judge.floaters = [];
+    this.loop.ensureFuture(beat);
+    return true;
+  }
+
+  attachSeparated(parts: Parameters<StemMixer["loadLocal"]>[0]) {
+    this.parkedIntro = false;
+    this.clock.stop();
+    this.stems.stop();
+    this.stems.loadLocal(parts);
+    this.stems.setVolume("drums", 0);
+    this.loop.resetQueue();
+    this.judge.reset();
+    if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
+    this.emitHud();
   }
 
   setStemSolo(id: StemId | null) {
@@ -247,7 +340,7 @@ export class GameEngine {
   }
 
   hasStems(): boolean {
-    return this.stems.hasMixerStems();
+    return this.stems.hasStems();
   }
 
   /** Stem buffers currently decoded into AudioContext. */

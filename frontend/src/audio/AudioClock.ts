@@ -82,6 +82,24 @@ export class AudioClock {
     this.startBeat = transportStartBeat(transport.tempos, transport.offsetSec);
   }
 
+  /**
+   * Move the chart against the audio without restarting the file.
+   * The file position stays put; the musical beat (and the notes) shift.
+   */
+  setSongOffsetSec(offsetSec: number) {
+    const filePos = this.audioTimeForBeat(this.currentBeat());
+    this.songOffsetSec = offsetSec;
+    this.startBeat = transportStartBeat(this.spans(), offsetSec);
+    const beat = this.beatForAudioTime(filePos);
+    const live = this.playing && !this.paused;
+    this.pausedBeats = beat;
+    if (live) {
+      this.origin = this.now();
+      this._nextBeat = Math.ceil(beat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
+    }
+  }
+
   private spans(): TempoSpan[] {
     if (this.tempoMap?.length) return this.tempoMap;
     return [{ beat: 0, bpm: this.bpm }];
@@ -130,13 +148,28 @@ export class AudioClock {
     return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
   }
 
-  play() {
-    this.ensure();
-    if (this.playing && !this.paused) return;
+  /**
+   * Resume on the user gesture before any buffer is scheduled.
+   * Chrome drops AudioBufferSourceNodes started while the context is still suspended,
+   * which leaves only the metronome click.
+   */
+  async play(): Promise<boolean> {
+    const ctx = this.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    if (ctx.state !== "running") return false;
+    if (this.playing && !this.paused) return true;
     if (this.paused) {
       this.origin = this.now();
       this.paused = false;
       this.playing = true;
+      this._nextBeat = Math.ceil(this.pausedBeats - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
     } else {
       this.pausedBeats = this.startBeat;
       this.origin = this.now() + 0.05;
@@ -147,6 +180,7 @@ export class AudioClock {
     }
     this._startScheduler();
     this.onPlayState?.();
+    return true;
   }
 
   pause() {
@@ -155,6 +189,20 @@ export class AudioClock {
     this.paused = true;
     this._stopScheduler();
     this.onPlayState?.();
+  }
+
+  /**
+   * Park a stopped transport at a file position. The next play() resumes here
+   * instead of at the beginning. Used to skip a long intro.
+   */
+  cueFilePosition(filePos: number): number {
+    const beat = this.beatForAudioTime(Math.max(0, filePos));
+    this.playing = false;
+    this.paused = true;
+    this.pausedBeats = beat;
+    this._nextBeat = Math.ceil(beat - 1e-6);
+    this._stopScheduler();
+    return beat;
   }
 
   stop() {
@@ -167,9 +215,10 @@ export class AudioClock {
     this.onPlayState?.();
   }
 
-  toggle() {
-    if (!this.playing || this.paused) this.play();
-    else this.pause();
+  async toggle(): Promise<boolean> {
+    if (!this.playing || this.paused) return this.play();
+    this.pause();
+    return true;
   }
 
   setBpm(bpm: number) {
