@@ -18,6 +18,7 @@ import {
 import { EditorPreview } from "../editor/preview";
 import { useEditorSession, type CellRef } from "../editor/session";
 import { SUBDIVISIONS, type EditorDoc, type SubdivisionId } from "../editor/types";
+import type { PieceColors } from "../pieces/colors";
 import type { Song } from "../song/types";
 import { CommitField } from "./editor/CommitField";
 import { ExportRow } from "./editor/ExportRow";
@@ -30,10 +31,11 @@ type Props = {
   backingUrl: string | null;
   preserveAudio: boolean;
   active: boolean;
+  colors: PieceColors;
   onTest: (song: Song, keepAudio: boolean) => void;
 };
 
-export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, onTest }: Props) {
+export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, colors, onTest }: Props) {
   const session = useEditorSession(initial);
   const previewRef = useRef<EditorPreview | null>(null);
   const headRef = useRef<HTMLDivElement>(null);
@@ -335,6 +337,7 @@ export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, on
           stroke.current = false;
         }}
         onSelect={(cell) => session.setSelection(resolveSelection(doc, cell, step))}
+        colors={colors}
         onSelectBar={session.setBar}
       />
       <p className="editor-hint">Clique para ligar ou apagar. No computador, arraste para pintar uma sequência.</p>

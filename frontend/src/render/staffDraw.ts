@@ -1,3 +1,4 @@
+import type { PieceColors } from "../pieces/colors";
 import { PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { isDimmed, type Paint } from "./paint";
@@ -48,7 +49,7 @@ export function drawStaffScroll(paint: Paint) {
     const ahead = note.beat - beat;
     const x = hitX + ahead * pxPerBeat;
     if (x < 60 || x > w + 20) continue;
-    drawStaffNote(ctx, note, x, staffTop, gap, paint.colored, paint.enabled);
+    drawStaffNote(ctx, note, x, staffTop, gap, paint.colored, paint.enabled, paint.colors);
   }
 
   let flash = 0;
@@ -77,7 +78,7 @@ export function drawUpperStaff(
   w: number,
   h: number,
   beat: number,
-  paint: Pick<Paint, "clock" | "loop" | "enabled">,
+  paint: Pick<Paint, "clock" | "loop" | "enabled" | "colors">,
   soft: RenderSoftHud,
 ) {
   const { clock, loop } = paint;
@@ -109,7 +110,7 @@ export function drawUpperStaff(
 
   for (const pn of notes) {
     const x = left + (pn.t / 4) * width;
-    drawStaffNote(ctx, { piece: pn.piece, missed: false }, x, staffTop, gap, true, paint.enabled);
+    drawStaffNote(ctx, { piece: pn.piece, missed: false }, x, staffTop, gap, true, paint.enabled, paint.colors);
   }
 
   soft.onSectionLabel?.(
@@ -154,11 +155,12 @@ function drawStaffNote(
   gap: number,
   colored: boolean,
   enabled: ReadonlySet<PieceId> | null,
+  colors: PieceColors,
 ) {
   const piece = PIECES[note.piece as keyof typeof PIECES];
   if (!piece) return;
   const y = staffY(note.piece, staffTop, gap);
-  const col = colored ? piece.color : "#111";
+  const col = colored ? (colors?.[note.piece as PieceId] ?? piece.color) : "#111";
   ctx.save();
   if (note.missed) ctx.globalAlpha = 0.35;
   if (isDimmed(enabled, note.piece)) ctx.globalAlpha *= 0.2;

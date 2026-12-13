@@ -2,6 +2,7 @@ import "../styles/editor.css";
 import { useState } from "react";
 import { documentFromSong } from "../editor/document";
 import type { EditorDoc } from "../editor/types";
+import type { PieceColors } from "../pieces/colors";
 import type { Song } from "../song/types";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { ExerciseForm } from "./ExerciseForm";
@@ -10,11 +11,12 @@ type Props = {
   source: Song | null;
   backingUrl: string | null;
   canKeepAudio: boolean;
+  colors: PieceColors;
   onClose: () => void;
   onTest: (song: Song, keepAudio: boolean) => void;
 };
 
-export function ChartEditor({ source, backingUrl, canKeepAudio, onClose, onTest }: Props) {
+export function ChartEditor({ source, backingUrl, canKeepAudio, colors, onClose, onTest }: Props) {
   const [formOpen, setFormOpen] = useState(!source);
   const [origin, setOrigin] = useState<"current" | "fresh">(source ? "current" : "fresh");
   const [doc, setDoc] = useState<EditorDoc | null>(() => (source ? documentFromSong(source) : null));
@@ -63,6 +65,7 @@ export function ChartEditor({ source, backingUrl, canKeepAudio, onClose, onTest 
             backingUrl={backingUrl}
             preserveAudio={origin === "current" && canKeepAudio}
             active={!formOpen}
+            colors={colors}
             onTest={onTest}
           />
         </div>

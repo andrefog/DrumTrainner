@@ -93,10 +93,10 @@ export function useTrainer() {
     engine.setLoop(next);
   }
 
-  function applyPieces(next: PieceId[]) {
+  const applyPieces = useCallback((next: PieceId[]) => {
     setActivePieces(next);
     engine.setActivePieces(next);
-  }
+  }, [engine]);
 
   function resetRoute() {
     const next = initialMixRoute();

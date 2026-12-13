@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { EDITOR_LANES } from "../editor/lanes";
+import { colorForLane, type PieceColors } from "../pieces/colors";
 import { barTicks, stepsPerBeat } from "../editor/meter";
 import { occupancy, type PaintMode } from "../editor/notes";
 import type { CellRef } from "../editor/session";
@@ -15,11 +16,12 @@ type Props = {
   barsRef: RefObject<HTMLDivElement | null>;
   onPaint: (lane: LaneId, tick: number, mode: PaintMode) => void;
   onStrokeEnd: () => void;
+  colors: PieceColors;
   onSelect: (cell: CellRef) => void;
   onSelectBar: (bar: number) => void;
 };
 
-export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint, onStrokeEnd, onSelect, onSelectBar }: Props) {
+export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, colors, onPaint, onStrokeEnd, onSelect, onSelectBar }: Props) {
   const painting = useRef(false);
   const mode = useRef<PaintMode>("add");
   const lastKey = useRef("");
@@ -71,8 +73,8 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
         <div className="lane-gutter">
           <div className="gutter-spacer" />
           {EDITOR_LANES.map((lane) => (
-            <div key={lane.id} className="lane-label" style={{ color: lane.color }}>
-              <span className="swatch" style={{ background: lane.color }} />
+            <div key={lane.id} className="lane-label" style={{ color: colorForLane(colors, lane.id) }}>
+              <span className="swatch" style={{ background: colorForLane(colors, lane.id) }} />
               {lane.label}
             </div>
           ))}
@@ -95,7 +97,7 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
                       key={tick}
                       laneId={lane.id}
                       label={lane.label}
-                      color={lane.color}
+                      color={colorForLane(colors, lane.id, Boolean(taken.get(cellKey(lane.id, tick))?.flags?.open))}
                       tick={tick}
                       note={taken.get(cellKey(lane.id, tick))}
                       beat={perBeat > 0 && index % perBeat === 0}

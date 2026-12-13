@@ -1,11 +1,13 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { HitJudge } from "../judge/HitJudge";
+import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
+import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { PieceId, VisualMode } from "../types/score";
 import { drawMelodics } from "./melodics";
 import type { Paint } from "./paint";
 import { drawRockBand } from "./rockBand";
-import { drawStaffScroll, drawUpperStaff } from "./staffDraw";
+import { drawUpperStaff } from "./staffDraw";
 import type { RenderSoftHud } from "./soft";
 
 export type { RenderSoftHud } from "./soft";
@@ -15,6 +17,10 @@ export class Render {
   mode: VisualMode = "rockband";
   zoom = 1.2;
   coloredNotes = true;
+  noteStyle: NoteStyle = "instruments";
+  /** Replaced by the shell when the chart or the lane setting changes. Not read every allocation. */
+  lanes: readonly PieceId[] = [];
+  colors: PieceColors = DEFAULT_COLORS;
   /** Disabled pieces stay on the highway, dimmed, and are not judged. */
   enabledPieces: ReadonlySet<PieceId> | null = null;
   canvas: HTMLCanvasElement | null = null;
@@ -53,9 +59,9 @@ export class Render {
   }
 
   private _resize() {
-    if (!this.canvas || !this.ctx || !this.upper || !this.uctx) return;
+    if (!this.canvas || !this.ctx) return;
     const stage = this.canvas.parentElement;
-    if (!stage) return;
+    if (!stage || !this.canvas.offsetParent) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = stage.clientWidth;
     const h = stage.clientHeight;
@@ -65,6 +71,7 @@ export class Render {
     this._cssW = w;
     this._cssH = h;
 
+    if (!this.upper || !this.uctx || !this.upper.offsetParent) return;
     const wrap = this.upper.parentElement;
     if (!wrap) return;
     const uw = wrap.clientWidth;
@@ -81,24 +88,24 @@ export class Render {
   }
 
   draw(dt: number) {
-    if (!this.ctx || !this.uctx) return;
-    // Re-measure if layout wasn't ready on attach (0×0 stage → blank highway).
-    if (this._cssW < 2 || this._cssH < 2 || this._uW < 2 || this._uH < 2) {
-      this._resize();
-    }
+    if (!this.ctx) return;
+    // Re-measure only while the stage is actually on screen. A hidden canvas
+    // must not force a layout read on every frame.
+    if ((this._cssW < 2 || this._cssH < 2) && this.canvas?.offsetParent) this._resize();
     const beat = this.clock.currentBeat();
     this.loop.ensureFuture(beat);
     if (this.clock.playing && !this.clock.paused) this.judge.scanMisses();
     this.judge.updateVisuals(dt);
+    this.refreshSoft(beat);
+    if (this.mode === "staff" || this._cssW < 2 || this._cssH < 2) return;
 
     const paint = this.paint(beat);
     if (this.mode === "rockband") drawRockBand(paint);
-    else if (this.mode === "melodics") drawMelodics(paint);
-    else drawStaffScroll(paint);
+    else drawMelodics(paint);
 
-    this.drawFloaters();
-    drawUpperStaff(this.uctx, this._uW, this._uH, beat, paint, this.soft);
-    this.refreshSoft(beat);
+    if (this.uctx && this._uW >= 2 && this.upper?.offsetParent) {
+      drawUpperStaff(this.uctx, this._uW, this._uH, beat, paint, this.soft);
+    }
   }
 
   private paint(beat: number): Paint {
@@ -113,27 +120,19 @@ export class Render {
       colored: this.coloredNotes,
       enabled: this.enabledPieces,
       visibleBeats: this.visibleBeats(),
+      noteStyle: this.noteStyle,
+      lanes: this.lanes,
+      colors: this.colors,
     };
-  }
-
-  private drawFloaters() {
-    const ctx = this.ctx!;
-    const w = this._cssW;
-    const h = this._cssH;
-    for (const floater of this.judge.floaters) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, floater.life);
-      ctx.fillStyle = floater.color;
-      ctx.font = "800 28px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(floater.text, w * floater.x, h * floater.y);
-      ctx.restore();
-    }
   }
 
   private refreshSoft(beat: number) {
     if (!this.loop.score) return;
     const absBar = Math.floor(beat / this.clock.beatsPerBar);
+    const { section, localBar } = this.loop.sectionAtBar(absBar);
+    this.soft.onSectionLabel?.(
+      `Seção: ${section.name} · compasso ${localBar - section.startBar + 1}/${section.barCount}`,
+    );
     const preview = this.loop.nextSectionPreview(absBar);
     this.soft.onNextSection?.({
       next: preview.next.name,

@@ -4,13 +4,14 @@ import { DEBOUNCE_MS, KEY_TO_PIECE, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
-export type MidiDevice = { id: string; name: string };
+export type MidiDevice = { id: string; name: string; manufacturer: string };
 
 export type InputListeners = {
   onMidiMonitor?: (text: string) => void;
   onDevices?: (devices: MidiDevice[], selectedId: string) => void;
   onStatus?: (status: MidiStatus) => void;
   onHit?: (text: string) => void;
+  onPiece?: (piece: PieceId) => void;
   onMap?: () => void;
   onLearn?: (piece: PieceId | null) => void;
 };
@@ -91,7 +92,7 @@ export class InputHub {
     const access = this.midiAccess;
     if (access) {
       for (const input of access.inputs.values()) {
-        devices.push({ id: input.id, name: input.name || input.id });
+        devices.push({ id: input.id, name: input.name || input.id, manufacturer: input.manufacturer || "" });
       }
     }
     let selected = this.selectedId;
@@ -137,7 +138,7 @@ export class InputHub {
     const devices: MidiDevice[] = [];
     if (!this.midiAccess) return devices;
     for (const input of this.midiAccess.inputs.values()) {
-      devices.push({ id: input.id, name: input.name || input.id });
+      devices.push({ id: input.id, name: input.name || input.id, manufacturer: input.manufacturer || "" });
     }
     return devices;
   }
@@ -199,6 +200,7 @@ export class InputHub {
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
     if ((nowSec - last) * 1000 < DEBOUNCE_MS) return;
     this._lastPieceAt[pieceId] = nowSec;
+    this.listeners.onPiece?.(pieceId);
     this.judge.registerInput(pieceId, velocity);
   }
 }
