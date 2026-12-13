@@ -25,6 +25,10 @@ export class AudioClock {
   pausedBeats = 0;
   bpm = 100;
   latencyMs = 0;
+
+  setLatency(ms: number) {
+    this.latencyMs = ms;
+  }
   beatsPerBar = 4;
   /**
    * Quarter-note tempo map for an imported chart. Null keeps the original
@@ -38,6 +42,18 @@ export class AudioClock {
   metronome = true;
   guide = false;
   hitSound = true;
+
+  setMetronome(on: boolean) {
+    this.metronome = on;
+  }
+
+  setGuide(on: boolean) {
+    this.guide = on;
+  }
+
+  setHitSound(on: boolean) {
+    this.hitSound = on;
+  }
   /** 1 keeps the original tempo. Slower rates stretch file time without changing pitch. */
   playbackRate = 1;
 

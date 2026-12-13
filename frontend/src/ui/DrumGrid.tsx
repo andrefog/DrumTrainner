@@ -1,10 +1,10 @@
-import { useMemo, useRef, type RefObject } from "react";
+import { memo, useMemo, useRef, type RefObject } from "react";
 import { EDITOR_LANES } from "../editor/lanes";
 import { barTicks, stepsPerBeat } from "../editor/meter";
-import { noteInCell, occupancy, type PaintMode } from "../editor/notes";
+import { occupancy, type PaintMode } from "../editor/notes";
 import type { CellRef } from "../editor/session";
 import { cellKey, quantizeTick, type EditorDoc } from "../editor/types";
-import type { LaneId } from "../song/types";
+import type { LaneId, Song, SongNote } from "../song/types";
 
 type Props = {
   doc: EditorDoc;
@@ -23,7 +23,7 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
   const painting = useRef(false);
   const mode = useRef<PaintMode>("add");
   const lastKey = useRef("");
-  const columns = useMemo(() => columnsFor(doc, step), [doc, step]);
+  const columns = columnsFor(doc.song, doc.barCount, step);
   const taken = useMemo(() => occupancy(doc.song.notes, step), [doc.song.notes, step]);
   const perBeat = stepsPerBeat(doc.song, step);
   const selectedTick = selection ? quantizeTick(selection.tick, step) : null;
@@ -34,7 +34,7 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
     const key = cellKey(cell.lane, cell.tick);
     if (!chooseMode && key === lastKey.current) return;
     lastKey.current = key;
-    if (chooseMode) mode.current = noteInCell(doc.song.notes, cell.lane, cell.tick, step) ? "remove" : "add";
+    if (chooseMode) mode.current = taken.get(cellKey(cell.lane, cell.tick)) ? "remove" : "add";
     onPaint(cell.lane, cell.tick, mode.current);
     onSelect(cell);
   }
@@ -90,23 +90,19 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
               </button>
               {EDITOR_LANES.map((lane) => (
                 <div key={lane.id} className="lane-cells">
-                  {column.ticks.map((tick, index) => {
-                    const note = taken.get(cellKey(lane.id, tick));
-                    const beat = perBeat > 0 && index % perBeat === 0;
-                    const selected = selection?.lane === lane.id && selectedTick === tick;
-                    return (
-                      <button
-                        key={tick}
-                        type="button"
-                        className={`cell${note ? " on" : ""}${note?.flags?.accent ? " accent" : ""}${note?.flags?.ghost ? " ghost" : ""}${beat ? " beat" : ""}${selected ? " selected" : ""}`}
-                        style={note ? { background: lane.color } : undefined}
-                        data-lane={lane.id}
-                        data-tick={tick}
-                        aria-label={`${lane.label}, compasso ${column.bar + 1}`}
-                        aria-pressed={Boolean(note)}
-                      />
-                    );
-                  })}
+                  {column.ticks.map((tick, index) => (
+                    <GridCell
+                      key={tick}
+                      laneId={lane.id}
+                      label={lane.label}
+                      color={lane.color}
+                      tick={tick}
+                      note={taken.get(cellKey(lane.id, tick))}
+                      beat={perBeat > 0 && index % perBeat === 0}
+                      selected={selection?.lane === lane.id && selectedTick === tick}
+                      barNumber={column.bar + 1}
+                    />
+                  ))}
                 </div>
               ))}
             </section>
@@ -117,11 +113,43 @@ export function DrumGrid({ doc, step, bar, selection, headRef, barsRef, onPaint,
   );
 }
 
-function columnsFor(doc: EditorDoc, step: number): { bar: number; ticks: number[] }[] {
+function columnsFor(song: Song, barCount: number, step: number): { bar: number; ticks: number[] }[] {
   const columns = [];
-  for (let bar = 0; bar < doc.barCount; bar++) columns.push({ bar, ticks: barTicks(doc.song, bar, step) });
+  for (let bar = 0; bar < barCount; bar++) columns.push({ bar, ticks: barTicks(song, bar, step) });
   return columns;
 }
+
+const GridCell = memo(function GridCell({
+  laneId,
+  label,
+  color,
+  tick,
+  note,
+  beat,
+  selected,
+  barNumber,
+}: {
+  laneId: LaneId;
+  label: string;
+  color: string;
+  tick: number;
+  note: SongNote | undefined;
+  beat: boolean;
+  selected: boolean;
+  barNumber: number;
+}) {
+  return (
+    <button
+      type="button"
+      className={`cell${note ? " on" : ""}${note?.flags?.accent ? " accent" : ""}${note?.flags?.ghost ? " ghost" : ""}${beat ? " beat" : ""}${selected ? " selected" : ""}`}
+      style={note ? { background: color } : undefined}
+      data-lane={laneId}
+      data-tick={tick}
+      aria-label={`${label}, compasso ${barNumber}`}
+      aria-pressed={Boolean(note)}
+    />
+  );
+});
 
 function readCell(target: EventTarget | null): CellRef | null {
   if (!(target instanceof Element)) return null;

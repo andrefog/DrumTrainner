@@ -1,0 +1,78 @@
+import type { Note, RuntimeNote } from "../types/score";
+
+/** Notes grouped by score bar, in the order they appear in the chart. */
+export function indexNotesByBar(notes: readonly Note[]): Map<number, Note[]> {
+  const bars = new Map<number, Note[]>();
+  for (const note of notes) {
+    const list = bars.get(note.bar);
+    if (list) list.push(note);
+    else bars.set(note.bar, [note]);
+  }
+  return bars;
+}
+
+/** First index whose `beat` is greater than or equal to `beat`. The list must be sorted by beat. */
+export function lowerBoundBeat(notes: readonly { beat: number }[], beat: number): number {
+  let lo = 0;
+  let hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (notes[mid].beat < beat) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Closest unhit note of `pieceId` inside the window.
+ * Equal distances keep the note that was spawned first (smaller id), matching a forward scan.
+ * `sorted` must be ordered by beat, then id.
+ */
+export function closestUnhit(
+  sorted: readonly RuntimeNote[],
+  pieceId: string,
+  aroundBeat: number,
+  windowBeats: number,
+): RuntimeNote | null {
+  if (!sorted.length || !(windowBeats >= 0)) return null;
+  const start = lowerBoundBeat(sorted, aroundBeat - windowBeats);
+  let best: RuntimeNote | null = null;
+  let bestAbs = Infinity;
+  for (let i = start; i < sorted.length; i++) {
+    const note = sorted[i];
+    if (note.beat - aroundBeat > windowBeats) break;
+    if (note.hit || note.missed || note.piece !== pieceId) continue;
+    const abs = Math.abs(note.beat - aroundBeat);
+    if (abs <= windowBeats && (best == null || abs < bestAbs || (abs === bestAbs && note.id < best.id))) {
+      best = note;
+      bestAbs = abs;
+    }
+  }
+  return best;
+}
+
+/**
+ * Unhit notes whose AudioContext time is strictly before `deadlineAc`, in spawn order.
+ * `timeAt` must be monotonic with beat. Notes at or after the deadline are left for a later frame.
+ */
+export function collectOverdue(
+  sorted: readonly RuntimeNote[],
+  deadlineAc: number,
+  timeAt: (beat: number) => number,
+): RuntimeNote[] {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (timeAt(sorted[mid].beat) < deadlineAc) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo === 0) return [];
+  const due: RuntimeNote[] = [];
+  for (let i = 0; i < lo; i++) {
+    const note = sorted[i];
+    if (!note.hit && !note.missed) due.push(note);
+  }
+  if (due.length > 1) due.sort((a, b) => a.id - b.id);
+  return due;
+}

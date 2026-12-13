@@ -3,6 +3,7 @@ import {
   beatAtMusicalSeconds,
   musicalSecondsAtBeat,
   normalizeTempoMap,
+  roundSec,
   secondsAtTick,
   transportStartBeat,
 } from "./time";
@@ -23,6 +24,11 @@ describe("tempo map", () => {
   it("spaces a triplet evenly inside one beat", () => {
     expect(secondsAtTick(160, 480, tempos)).toBeCloseTo(1 / 6, 6);
     expect(secondsAtTick(320, 480, tempos)).toBeCloseTo(1 / 3, 6);
+  });
+
+  it("rounds musical time to the nearest microsecond", () => {
+    expect(roundSec(1 / 3)).toBe(0.333333);
+    expect(roundSec(0.1 + 0.2)).toBe(0.3);
   });
 
   it("inverts musical seconds, including a positive chart offset", () => {

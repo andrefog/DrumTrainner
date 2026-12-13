@@ -2,6 +2,7 @@ import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
 import type { Note, RuntimeNote, Score, Section } from "../types/score";
+import { closestUnhit, collectOverdue, indexNotesByBar } from "./noteLookup";
 
 /** Infinite pattern instantiation — always keep ≥6 future bars queued. */
 export class ScoreLoop {
@@ -12,6 +13,11 @@ export class ScoreLoop {
   active: RuntimeNote[] = [];
   private _uid = 1;
   private _genThroughBar = -1;
+  private byBar = new Map<number, Note[]>();
+  /** Beat-sorted view of `active`. Null until the next lookup after a spawn or drop. */
+  private sorted: RuntimeNote[] | null = null;
+  /** Earliest beat still in `active`. Lets the frame loop skip the drop scan. */
+  private minBeat = Infinity;
 
   constructor(
     private clock: AudioClock,
@@ -25,11 +31,14 @@ export class ScoreLoop {
       1,
       score.sections.reduce((m, s) => Math.max(m, s.startBar + s.barCount), 1),
     );
+    this.byBar = indexNotesByBar(score.notes);
     this.resetQueue();
   }
 
   resetQueue() {
     this.active = [];
+    this.sorted = null;
+    this.minBeat = Infinity;
     this._genThroughBar = -1;
     this._uid = 1;
   }
@@ -55,8 +64,8 @@ export class ScoreLoop {
     return { current: section, next, barsLeft, localBar };
   }
 
-  notesForLocalBar(localBar: number): Note[] {
-    return this.score!.notes.filter((n) => n.bar === localBar);
+  notesForLocalBar(localBar: number): readonly Note[] {
+    return this.byBar.get(localBar) ?? [];
   }
 
   ensureFuture(currentBeat: number) {
@@ -68,7 +77,7 @@ export class ScoreLoop {
       this._spawnBar(this._genThroughBar);
     }
     const dropBefore = currentBeat - 3;
-    this.active = this.active.filter((n) => n.beat >= dropBefore);
+    if (this.minBeat < dropBefore) this.dropOlderThan(dropBefore);
   }
 
   scheduleGuideWindow() {
@@ -94,7 +103,7 @@ export class ScoreLoop {
     const patternNotes = this.notesForLocalBar(local);
     for (const pn of patternNotes) {
       const beat = absBar * this.clock.beatsPerBar + pn.t;
-      this.active.push({
+      const runtime: RuntimeNote = {
         id: this._uid++,
         piece: pn.piece,
         absBar,
@@ -104,23 +113,39 @@ export class ScoreLoop {
         hit: false,
         missed: false,
         judgment: null,
-      });
+      };
+      this.active.push(runtime);
+      if (beat < this.minBeat) this.minBeat = beat;
+      this.sorted = null;
     }
   }
 
   upcomingUnhit(pieceId: string, aroundBeat: number, windowBeats: number): RuntimeNote | null {
-    let best: RuntimeNote | null = null;
-    let bestAbs = Infinity;
-    for (const note of this.active) {
-      if (note.hit || note.missed) continue;
-      if (note.piece !== pieceId) continue;
-      const d = note.beat - aroundBeat;
-      const abs = Math.abs(d);
-      if (abs <= windowBeats && abs < bestAbs) {
-        best = note;
-        bestAbs = abs;
-      }
+    return closestUnhit(this.ordered(), pieceId, aroundBeat, windowBeats);
+  }
+
+  /** Unhit notes that have already left the hit window, in the order they were spawned. */
+  overdue(deadlineAc: number, timeAt: (beat: number) => number): RuntimeNote[] {
+    return collectOverdue(this.ordered(), deadlineAc, timeAt);
+  }
+
+  private ordered(): RuntimeNote[] {
+    if (!this.sorted) {
+      this.sorted = this.active.length ? [...this.active].sort((a, b) => a.beat - b.beat || a.id - b.id) : [];
     }
-    return best;
+    return this.sorted;
+  }
+
+  private dropOlderThan(dropBefore: number) {
+    const kept: RuntimeNote[] = [];
+    let min = Infinity;
+    for (const note of this.active) {
+      if (note.beat < dropBefore) continue;
+      kept.push(note);
+      if (note.beat < min) min = note.beat;
+    }
+    this.active = kept;
+    this.minBeat = min;
+    this.sorted = null;
   }
 }

@@ -159,6 +159,7 @@ function hitKey(hit: Hit): string {
 class BackingVoice {
   private buffer: AudioBuffer | null = null;
   private source: AudioBufferSourceNode | null = null;
+  private gain: GainNode | null = null;
   private loadedUrl: string | null = null;
 
   async load(clock: AudioClock, url: string | null) {
@@ -193,16 +194,22 @@ class BackingVoice {
     gain.connect(ctx.destination);
     source.start(clock.timeForBeat(beat), offset);
     this.source = source;
+    this.gain = gain;
   }
 
   stop() {
     const source = this.source;
+    const gain = this.gain;
     this.source = null;
-    if (!source) return;
-    try {
-      source.stop();
-    } catch {
-      /* already finished */
+    this.gain = null;
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        /* already finished */
+      }
+      source.disconnect();
     }
+    gain?.disconnect();
   }
 }

@@ -84,6 +84,11 @@ export function beatAtMusicalSeconds(musicalSec: number, spans: TempoSpan[]): nu
   return last.beat;
 }
 
+/** Musical time rounded to the nearest microsecond, matching chart `note.time`. */
+export function roundSec(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
 export function secondsAtTick(
   tick: number,
   resolution: number,

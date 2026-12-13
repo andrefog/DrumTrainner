@@ -1,16 +1,6 @@
 import { encodeMidi } from "../../import/encodeMidi";
-import type { LaneId, Song, SongNote } from "../../song/types";
-
-const GM: Record<LaneId, number> = {
-  kick: 36,
-  snare: 38,
-  hihat: 42,
-  tom_a: 48,
-  tom_m: 47,
-  surdo: 43,
-  crash: 49,
-  ride: 51,
-};
+import { laneMidiNote } from "../../song/lanes";
+import type { Song, SongNote } from "../../song/types";
 
 /** SMF with a tempo map and channel-10 General MIDI drums. */
 export function songToMidi(song: Song): Uint8Array {
@@ -38,7 +28,5 @@ export function songToMidi(song: Song): Uint8Array {
 }
 
 function gmNote(note: SongNote): number {
-  if (note.lane === "hihat" && note.flags?.pedal) return 44;
-  if (note.lane === "hihat" && note.flags?.open) return 46;
-  return GM[note.lane];
+  return laneMidiNote(note.lane, note.flags);
 }

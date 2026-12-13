@@ -2,6 +2,28 @@ import type { PieceId } from "../types/score";
 import type { LaneId, NoteFlags } from "./types";
 import { LANES } from "./types";
 
+/**
+ * One General MIDI note per lane for export.
+ * Open and pedal hi-hat use their own notes; every other flag stays on the lane note.
+ * The importer's many-to-one table lives next to this and must accept these numbers.
+ */
+export const LANE_GM_NOTE: Record<LaneId, number> = {
+  kick: 36,
+  snare: 38,
+  hihat: 42,
+  tom_a: 48,
+  tom_m: 47,
+  surdo: 43,
+  crash: 49,
+  ride: 51,
+};
+
+export function laneMidiNote(lane: LaneId, flags?: NoteFlags): number {
+  if (lane === "hihat" && flags?.pedal) return 44;
+  if (lane === "hihat" && flags?.open) return 46;
+  return LANE_GM_NOTE[lane];
+}
+
 /** Names shown in the importer, in highway order. */
 export const LANE_LABELS: Record<LaneId, string> = {
   kick: "Kick (Bumbo)",

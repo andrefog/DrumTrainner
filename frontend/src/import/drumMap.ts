@@ -191,22 +191,12 @@ export function isKnownChartFret(fret: number): boolean {
   return fret === 66 || fret === 67 || fret === 68;
 }
 
+const KNOWN_RB_NOTES = new Set<number>(
+  Object.values(RB_NOTES).flatMap((row) => [row.kick, row.kick2x, row.red, row.yellow, row.blue, row.green, row.green5]),
+);
+
 export function isKnownMidiDrum(note: number): boolean {
-  if (MIDI_MARKERS.has(note)) return true;
-  for (const row of Object.values(RB_NOTES)) {
-    if (
-      note === row.kick ||
-      note === row.kick2x ||
-      note === row.red ||
-      note === row.yellow ||
-      note === row.blue ||
-      note === row.green ||
-      note === row.green5
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return MIDI_MARKERS.has(note) || KNOWN_RB_NOTES.has(note);
 }
 
 export function detectDrumStyle(

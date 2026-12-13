@@ -2,6 +2,7 @@ import type { Stereo } from "../separate/audio";
 import { clampSpeed } from "../train/speed";
 import type { ScoreAudio, StemId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
+import { monoPrefix, stereoToBuffer, sumMono } from "./mixBuffers";
 import { prerollDelay } from "./transport";
 import { stretchBuffer } from "./timeStretch";
 
@@ -55,11 +56,14 @@ export class StemMixer {
   private fullMixBuffer: AudioBuffer | null = null;
   private fullMixEnabled = false;
   private master: GainNode | null = null;
-  private loadedUrls = "";
   private playing = false;
   private loadGeneration = 0;
   private stretched = new Map<string, AudioBuffer>();
   private stretchToken = 0;
+  /** Set only after a decode that kept every requested stem. Failures stay uncached so a retry can run. */
+  private decodedKey = "";
+  private audibleCache: { samples: Float32Array; sampleRate: number } | null | undefined = undefined;
+  private analysisCache: { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null | undefined = undefined;
   /** Shown in the mixer when decode or start fails. Null when playback is fine. */
   playbackError: string | null = null;
 
@@ -115,50 +119,30 @@ export class StemMixer {
    * stem alone, so a bass or guitar intro is not treated as silence.
    */
   audibleMix(): { samples: Float32Array; sampleRate: number } | null {
-    if (this.fullMixBuffer && this.fullMixBuffer.length > 1) return monoPrefix(this.fullMixBuffer);
-    const parts = [...this.buffers.values()].filter((buffer) => buffer.length > 1);
-    if (!parts.length) return null;
-    if (parts.length === 1) return monoPrefix(parts[0]);
-    return sumMono(parts);
+    if (this.audibleCache !== undefined) return this.audibleCache;
+    this.audibleCache = this.mixForSilence();
+    return this.audibleCache;
   }
 
   analysisSource(): { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null {
-    const drums = this.buffers.get("drums");
-    if (drums && drums.length > 1) return { ...monoPrefix(drums), kind: "drums" };
-    const raw = this.fullMixBuffer ?? this.buffers.get("other") ?? this.buffers.get("bass") ?? this.buffers.get("vocals") ?? null;
-    if (!raw || raw.length <= 1) return null;
-    return { ...monoPrefix(raw), kind: "raw" };
+    if (this.analysisCache !== undefined) return this.analysisCache;
+    this.analysisCache = this.mixForAlignment();
+    return this.analysisCache;
   }
 
   async loadFromScoreAudio(audio: ScoreAudio | undefined | null): Promise<boolean> {
     const generation = ++this.loadGeneration;
-    this.stopSources();
-    this.stretched.clear();
-    this.buffers.clear();
-    this.fullMixBuffer = null;
-    this.fullMixEnabled = false;
     if (!audio) {
-      this.loadedUrls = "";
+      this.dropLoadedAudio();
       return false;
     }
 
-    const entries: { id: StemId; url: string }[] = [];
-    for (const id of MIXER_STEM_IDS) {
-      const url = audio[STEM_URL_KEYS[id]];
-      if (url) entries.push({ id, url });
-    }
+    const entries = stemEntries(audio);
+    const key = entries.map((entry) => `${entry.id}:${entry.url}`).join("|");
+    if (key && key === this.decodedKey && this.buffers.size) return this.hasMixerStems();
 
-    // Legacy / fixture two-file scores: drums + drumless backing as "other"
-    if (entries.length <= 1 && audio.backing) {
-      if (!entries.some((e) => e.id === "other")) {
-        entries.push({ id: "other", url: audio.backing });
-      }
-    }
-
-    const key = entries.map((e) => `${e.id}:${e.url}`).join("|");
-    if (key === this.loadedUrls && this.buffers.size) return this.hasMixerStems();
-    this.loadedUrls = key;
-
+    this.dropLoadedAudio();
+    if (generation !== this.loadGeneration) return false;
     if (!entries.length) return false;
 
     const ctx = this.clock.ensure();
@@ -191,6 +175,7 @@ export class StemMixer {
       this.playbackError = `Algumas faixas não abriram: ${failures.join("; ")}.`;
     } else {
       this.playbackError = null;
+      this.decodedKey = key;
     }
 
     this.ensureGraph();
@@ -229,10 +214,7 @@ export class StemMixer {
     fullMix: AudioBuffer | null;
   }) {
     this.loadGeneration += 1;
-    this.stopSources();
-    this.stretched.clear();
-    this.buffers.clear();
-    this.fullMixEnabled = false;
+    this.dropLoadedAudio();
     this.fullMixBuffer = parts.fullMix;
     const ctx = this.clock.ensure();
     const put = (id: StemId, stereo?: Stereo) => {
@@ -247,7 +229,7 @@ export class StemMixer {
       put("other", parts.noDrums);
     }
     put("drums", parts.drums);
-    this.loadedUrls = "local";
+    this.decodedKey = "local";
     this.playbackError = this.buffers.size ? null : "A separação não gerou áudio para tocar.";
     this.ensureGraph();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
@@ -454,6 +436,46 @@ export class StemMixer {
     if (!cached) return { buffer: original, stretch: 1 };
     return { buffer: cached, stretch: rate };
   }
+
+  private dropLoadedAudio() {
+    this.stopSources();
+    this.stretched.clear();
+    this.buffers.clear();
+    this.fullMixBuffer = null;
+    this.fullMixEnabled = false;
+    this.decodedKey = "";
+    this.audibleCache = undefined;
+    this.analysisCache = undefined;
+  }
+
+  private mixForSilence(): { samples: Float32Array; sampleRate: number } | null {
+    if (this.fullMixBuffer && this.fullMixBuffer.length > 1) return monoPrefix(this.fullMixBuffer);
+    const parts = [...this.buffers.values()].filter((buffer) => buffer.length > 1);
+    if (!parts.length) return null;
+    if (parts.length === 1) return monoPrefix(parts[0]);
+    return sumMono(parts);
+  }
+
+  private mixForAlignment(): { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null {
+    const drums = this.buffers.get("drums");
+    if (drums && drums.length > 1) return { ...monoPrefix(drums), kind: "drums" };
+    const raw = this.fullMixBuffer ?? this.buffers.get("other") ?? this.buffers.get("bass") ?? this.buffers.get("vocals") ?? null;
+    if (!raw || raw.length <= 1) return null;
+    return { ...monoPrefix(raw), kind: "raw" };
+  }
+}
+
+function stemEntries(audio: ScoreAudio): { id: StemId; url: string }[] {
+  const entries: { id: StemId; url: string }[] = [];
+  for (const id of MIXER_STEM_IDS) {
+    const url = audio[STEM_URL_KEYS[id]];
+    if (url) entries.push({ id, url });
+  }
+  // Legacy / fixture two-file scores: drums + drumless backing as "other"
+  if (entries.length <= 1 && audio.backing && !entries.some((entry) => entry.id === "other")) {
+    entries.push({ id: "other", url: audio.backing });
+  }
+  return entries;
 }
 
 /** Why a file position cannot start a buffer. */
@@ -461,50 +483,4 @@ export function playbackSkipReason(filePos: number, durations: number[]): "past-
   const longest = durations.reduce((max, dur) => Math.max(max, dur), 0);
   if (longest > 0 && filePos >= longest - 0.02) return "past-end";
   return null;
-}
-
-/** First two minutes are enough to align a chart, including a long intro. */
-const ANALYSIS_SECONDS = 120;
-
-function sumMono(buffers: AudioBuffer[]): { samples: Float32Array; sampleRate: number } {
-  const sampleRate = buffers[0].sampleRate;
-  const length = Math.min(
-    ...buffers.map((buffer) => Math.min(buffer.length, Math.max(1, Math.floor(ANALYSIS_SECONDS * buffer.sampleRate)))),
-  );
-  const out = new Float32Array(length);
-  const scale = 1 / buffers.length;
-  for (const buffer of buffers) {
-    const channels = buffer.numberOfChannels;
-    const channelScale = scale / channels;
-    for (let channel = 0; channel < channels; channel++) {
-      const data = buffer.getChannelData(channel);
-      for (let i = 0; i < length; i++) out[i] += data[i] * channelScale;
-    }
-  }
-  return { samples: out, sampleRate };
-}
-
-function monoPrefix(buffer: AudioBuffer): { samples: Float32Array; sampleRate: number } {
-  const length = Math.min(buffer.length, Math.max(1, Math.floor(ANALYSIS_SECONDS * buffer.sampleRate)));
-  const out = new Float32Array(length);
-  const channels = buffer.numberOfChannels;
-  const scale = 1 / channels;
-  for (let channel = 0; channel < channels; channel++) {
-    const data = buffer.getChannelData(channel);
-    for (let i = 0; i < length; i++) out[i] += data[i] * scale;
-  }
-  return { samples: out, sampleRate: buffer.sampleRate };
-}
-
-function stereoToBuffer(ctx: AudioContext, stereo: Stereo, sampleRate: number): AudioBuffer {
-  const length = Math.min(stereo.left.length, stereo.right.length);
-  const buffer = ctx.createBuffer(2, Math.max(1, length), sampleRate);
-  if (length === 0) return buffer;
-  const left = new Float32Array(length);
-  const right = new Float32Array(length);
-  left.set(stereo.left.subarray(0, length));
-  right.set(stereo.right.subarray(0, length));
-  buffer.copyToChannel(left, 0);
-  buffer.copyToChannel(right, 1);
-  return buffer;
 }
