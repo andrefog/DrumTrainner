@@ -1,0 +1,366 @@
+import type { SessionSummary } from "../judge/scoring";
+import { clampLessonBpm } from "./chart";
+import { COPY } from "./copy";
+import { STARTER_CURRICULUM } from "./content";
+import { isLessonUnlocked, isPassed, lessonById, unitById, unitCards, unlockedUnitIds } from "./curriculum";
+import { planRewards, type RewardBus, type RewardEvent } from "./rewards";
+import { rateAttempt, type AttemptReview } from "./stars";
+import { LEARN_STORAGE_KEY, type KeyValueStorage } from "./storage";
+import type { Curriculum, LessonCard, StarRating, UnitCard } from "./types";
+
+export const MAX_PLAYER_NAME = 24;
+
+export type LessonProgress = {
+  stars: StarRating;
+  bestAccuracy: number;
+  attempts: number;
+  passes: number;
+  /** Passing attempts played at the lesson's target BPM. */
+  targetPasses: number;
+  bestBpm: number;
+  lastBpm: number;
+};
+
+export type PlayerProfile = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lessons: Record<string, LessonProgress>;
+  practiceDays: string[];
+  stickers: string[];
+};
+
+export type PlayerError = "empty-name" | "long-name" | "missing-player";
+
+export type PlayerResult = { ok: true; player: PlayerProfile } | { ok: false; error: PlayerError };
+
+export type RecordResult =
+  | { ok: true; progress: LessonProgress; review: AttemptReview; events: RewardEvent[] }
+  | { ok: false; error: "no-player" | "unknown-lesson" };
+
+type Save = {
+  version: 1;
+  activePlayerId: string | null;
+  players: PlayerProfile[];
+};
+
+export function isoDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function practiceStreak(days: readonly string[], today: string): { streak: number; practicedToday: boolean; totalDays: number } {
+  const unique = [...new Set(days.filter(isDay))].sort();
+  const practicedToday = unique.includes(today);
+  const anchor = practicedToday ? today : previousDay(today);
+  const known = new Set(unique);
+  let streak = 0;
+  let cursor = anchor;
+  while (known.has(cursor)) {
+    streak += 1;
+    cursor = previousDay(cursor);
+  }
+  return { streak, practicedToday, totalDays: unique.length };
+}
+
+export function normalizePlayerName(raw: string): { ok: true; name: string } | { ok: false; error: "empty-name" | "long-name" } {
+  const name = raw.trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "empty-name" };
+  if ([...name].length > MAX_PLAYER_NAME) return { ok: false, error: "long-name" };
+  return { ok: true, name };
+}
+
+export function isMastered(lessonId: string, catalog: Curriculum, progress: LessonProgress | null): boolean {
+  const lesson = lessonById(catalog, lessonId);
+  if (!lesson || !progress) return false;
+  return isPassed(lesson, progress.stars) && progress.targetPasses >= lesson.goal.passesAtTarget;
+}
+
+export class ProgressStore {
+  private state: Save;
+
+  constructor(
+    private readonly options: {
+      storage: KeyValueStorage;
+      catalog?: Curriculum;
+      rewards?: RewardBus;
+      now?: () => Date;
+      id?: () => string;
+    },
+  ) {
+    this.state = readSave(options.storage);
+  }
+
+  get catalog(): Curriculum {
+    return this.options.catalog ?? STARTER_CURRICULUM;
+  }
+
+  players(): PlayerProfile[] {
+    return this.state.players.map(clonePlayer);
+  }
+
+  active(): PlayerProfile | null {
+    const player = this.state.players.find((item) => item.id === this.state.activePlayerId);
+    return player ? clonePlayer(player) : null;
+  }
+
+  create(rawName: string): PlayerResult {
+    const named = normalizePlayerName(rawName);
+    if (!named.ok) return named;
+    const player: PlayerProfile = {
+      id: this.options.id?.() ?? defaultId(),
+      name: named.name,
+      createdAt: this.now().toISOString(),
+      lessons: {},
+      practiceDays: [],
+      stickers: [],
+    };
+    this.state = { ...this.state, activePlayerId: player.id, players: [...this.state.players, player] };
+    this.persist();
+    return { ok: true, player: clonePlayer(player) };
+  }
+
+  rename(id: string, rawName: string): PlayerResult {
+    const named = normalizePlayerName(rawName);
+    if (!named.ok) return named;
+    const player = this.state.players.find((item) => item.id === id);
+    if (!player) return { ok: false, error: "missing-player" };
+    player.name = named.name;
+    this.persist();
+    return { ok: true, player: clonePlayer(player) };
+  }
+
+  delete(id: string): boolean {
+    const next = this.state.players.filter((item) => item.id !== id);
+    if (next.length === this.state.players.length) return false;
+    const activePlayerId = this.state.activePlayerId === id ? next[0]?.id ?? null : this.state.activePlayerId;
+    this.state = { ...this.state, players: next, activePlayerId };
+    this.persist();
+    return true;
+  }
+
+  select(id: string): boolean {
+    if (!this.state.players.some((item) => item.id === id)) return false;
+    this.state = { ...this.state, activePlayerId: id };
+    this.persist();
+    return true;
+  }
+
+  record(lessonId: string, summary: SessionSummary, bpm: number): RecordResult {
+    const player = this.state.players.find((item) => item.id === this.state.activePlayerId);
+    if (!player) return { ok: false, error: "no-player" };
+    const lesson = lessonById(this.catalog, lessonId);
+    if (!lesson) return { ok: false, error: "unknown-lesson" };
+    const review = rateAttempt(summary, lesson.goal);
+    const tempo = clampLessonBpm(lesson, bpm);
+    const previous = player.lessons[lessonId] ?? emptyProgress();
+    const stars = Math.max(previous.stars, review.stars) as StarRating;
+    const passed = review.passed;
+    const progress: LessonProgress = {
+      stars,
+      bestAccuracy: Math.max(previous.bestAccuracy, review.accuracy),
+      attempts: previous.attempts + 1,
+      passes: previous.passes + (passed ? 1 : 0),
+      targetPasses: previous.targetPasses + (passed && tempo >= lesson.bpmTarget ? 1 : 0),
+      bestBpm: passed ? Math.max(previous.bestBpm, tempo) : previous.bestBpm,
+      lastBpm: tempo,
+    };
+    const today = isoDay(this.now());
+    const previousStreak = practiceStreak(player.practiceDays, today).streak;
+    const practiceDays = addDay(player.practiceDays, today);
+    const streak = practiceStreak(practiceDays, today).streak;
+    const starsBefore = starMap(player);
+    const starsAfter = { ...starsBefore, [lessonId]: stars };
+    const planned = planRewards({
+      lesson,
+      previousStars: previous.stars,
+      nextStars: stars,
+      unlockedUnitsBefore: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsBefore)),
+      unlockedUnitsAfter: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsAfter)),
+      previousStreak,
+      streak,
+      ownedStickers: player.stickers,
+    });
+    player.lessons[lessonId] = progress;
+    player.practiceDays = practiceDays;
+    player.stickers = planned.stickers;
+    this.persist();
+    for (const reward of planned.events) this.options.rewards?.emit(reward);
+    return { ok: true, progress: { ...progress }, review, events: planned.events };
+  }
+
+  starsOf(lessonId: string): StarRating {
+    return this.active()?.lessons[lessonId]?.stars ?? 0;
+  }
+
+  unlocked(lessonId: string): boolean {
+    return isLessonUnlocked(this.catalog, lessonId, starMap(this.active()));
+  }
+
+  cards(): UnitCard[] {
+    return unitCards(this.catalog, starMap(this.active()));
+  }
+
+  lessonCards(): LessonCard[] {
+    return this.cards().flatMap((card) => card.lessons);
+  }
+
+  streak(): { streak: number; practicedToday: boolean; totalDays: number } {
+    return practiceStreak(this.active()?.practiceDays ?? [], isoDay(this.now()));
+  }
+
+  stickers(): string[] {
+    return [...(this.active()?.stickers ?? [])];
+  }
+
+  mastered(lessonId: string): boolean {
+    const progress = this.active()?.lessons[lessonId] ?? null;
+    return isMastered(lessonId, this.catalog, progress);
+  }
+
+  private now(): Date {
+    return this.options.now?.() ?? new Date();
+  }
+
+  private persist() {
+    this.options.storage.set(LEARN_STORAGE_KEY, JSON.stringify(this.state));
+  }
+}
+
+export function seedStarterPlayers(store: ProgressStore, names: readonly string[] = COPY.players.starter): PlayerProfile[] {
+  if (store.players().length) return store.players();
+  const created: PlayerProfile[] = [];
+  for (const name of names) {
+    const result = store.create(name);
+    if (result.ok) created.push(result.player);
+  }
+  if (created[0]) store.select(created[0].id);
+  return created;
+}
+
+function unitsFrom(catalog: Curriculum, ids: readonly string[]) {
+  return ids.map((id) => unitById(catalog, id)).filter((unit): unit is NonNullable<typeof unit> => unit != null);
+}
+
+function starMap(player: PlayerProfile | null): Record<string, number> {
+  if (!player) return {};
+  const stars: Record<string, number> = {};
+  for (const [id, progress] of Object.entries(player.lessons)) stars[id] = progress.stars;
+  return stars;
+}
+
+function emptyProgress(): LessonProgress {
+  return { stars: 0, bestAccuracy: 0, attempts: 0, passes: 0, targetPasses: 0, bestBpm: 0, lastBpm: 0 };
+}
+
+function addDay(days: readonly string[], day: string): string[] {
+  if (days.includes(day)) return [...days];
+  return [...days, day].sort();
+}
+
+function previousDay(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, (month ?? 1) - 1, day ?? 1);
+  date.setDate(date.getDate() - 1);
+  return isoDay(date);
+}
+
+function isDay(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function defaultId(): string {
+  const crypto = globalThis.crypto;
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function clonePlayer(player: PlayerProfile): PlayerProfile {
+  return {
+    ...player,
+    lessons: Object.fromEntries(Object.entries(player.lessons).map(([id, progress]) => [id, { ...progress }])),
+    practiceDays: [...player.practiceDays],
+    stickers: [...player.stickers],
+  };
+}
+
+function readSave(storage: KeyValueStorage): Save {
+  const raw = storage.get(LEARN_STORAGE_KEY);
+  if (!raw) return emptySave();
+  try {
+    return sanitize(JSON.parse(raw));
+  } catch {
+    return emptySave();
+  }
+}
+
+function emptySave(): Save {
+  return { version: 1, activePlayerId: null, players: [] };
+}
+
+function sanitize(value: unknown): Save {
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.players)) return emptySave();
+  const players: PlayerProfile[] = [];
+  const seen = new Set<string>();
+  for (const item of value.players) {
+    const player = sanitizePlayer(item);
+    if (!player || seen.has(player.id)) continue;
+    seen.add(player.id);
+    players.push(player);
+  }
+  const requested = typeof value.activePlayerId === "string" ? value.activePlayerId : null;
+  const activePlayerId = players.some((player) => player.id === requested) ? requested : players[0]?.id ?? null;
+  return { version: 1, activePlayerId, players };
+}
+
+function sanitizePlayer(value: unknown): PlayerProfile | null {
+  if (!isRecord(value) || typeof value.id !== "string" || !value.id || typeof value.name !== "string" || !value.name.trim()) {
+    return null;
+  }
+  const lessons: Record<string, LessonProgress> = {};
+  if (isRecord(value.lessons)) {
+    for (const [id, progress] of Object.entries(value.lessons)) {
+      const clean = sanitizeProgress(progress);
+      if (id && clean) lessons[id] = clean;
+    }
+  }
+  return {
+    id: value.id,
+    name: value.name.trim(),
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
+    lessons,
+    practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
+    stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],
+  };
+}
+
+function sanitizeProgress(value: unknown): LessonProgress | null {
+  if (!isRecord(value)) return null;
+  return {
+    stars: clampStar(value.stars),
+    bestAccuracy: clampNumber(value.bestAccuracy, 0, 100),
+    attempts: clampNumber(value.attempts, 0, 100_000),
+    passes: clampNumber(value.passes, 0, 100_000),
+    targetPasses: clampNumber(value.targetPasses, 0, 100_000),
+    bestBpm: clampNumber(value.bestBpm, 0, 400),
+    lastBpm: clampNumber(value.lastBpm, 0, 400),
+  };
+}
+
+function clampStar(value: unknown): StarRating {
+  const stars = typeof value === "number" ? value : 0;
+  if (stars >= 3) return 3;
+  if (stars >= 2) return 2;
+  if (stars >= 1) return 1;
+  return 0;
+}
+
+function clampNumber(value: unknown, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
