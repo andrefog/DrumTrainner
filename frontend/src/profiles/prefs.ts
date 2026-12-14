@@ -1,0 +1,81 @@
+import type { ThemeId } from "../theme/themes";
+import type { LaneLayoutMode } from "../prefs/uiPrefs";
+import type { VisualMode } from "../types/score";
+
+export type ProfileKind = "kid" | "adult";
+
+export type ProfilePrefs = {
+  theme: ThemeId;
+  pro: boolean;
+  laneLayout: LaneLayoutMode;
+  visualMode: VisualMode;
+  metronome: boolean;
+  guide: boolean;
+  hitSound: boolean;
+  volume: number;
+  latency: number;
+  lastPresetId: string | null;
+};
+
+export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
+
+export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
+  const kid = kind !== "adult";
+  return {
+    theme: kid ? "infantil" : "claro",
+    pro: !kid,
+    laneLayout: "song",
+    visualMode: "rockband",
+    metronome: kid,
+    guide: false,
+    hitSound: true,
+    volume: 0.85,
+    latency: 0,
+    lastPresetId: null,
+  };
+}
+
+export function parseKind(value: unknown): ProfileKind {
+  return value === "adult" ? "adult" : "kid";
+}
+
+export function sanitizeAvatar(value: unknown): string {
+  if (typeof value !== "string") return "🥁";
+  const trimmed = value.trim();
+  if (!trimmed || [...trimmed].length > 8) return "🥁";
+  return trimmed;
+}
+
+export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
+  const base = defaultPrefs(kind);
+  if (!isRecord(value)) return base;
+  return {
+    theme: isTheme(value.theme) ? value.theme : base.theme,
+    pro: typeof value.pro === "boolean" ? value.pro : base.pro,
+    laneLayout: value.laneLayout === "kit" ? "kit" : "song",
+    visualMode: isMode(value.visualMode) ? value.visualMode : base.visualMode,
+    metronome: typeof value.metronome === "boolean" ? value.metronome : base.metronome,
+    guide: typeof value.guide === "boolean" ? value.guide : base.guide,
+    hitSound: typeof value.hitSound === "boolean" ? value.hitSound : base.hitSound,
+    volume: clamp(value.volume, 0, 1, base.volume),
+    latency: clamp(value.latency, -100, 100, base.latency),
+    lastPresetId: typeof value.lastPresetId === "string" && value.lastPresetId ? value.lastPresetId : null,
+  };
+}
+
+function isTheme(value: unknown): value is ThemeId {
+  return value === "claro" || value === "escuro" || value === "infantil";
+}
+
+function isMode(value: unknown): value is VisualMode {
+  return value === "rockband" || value === "melodics" || value === "staff";
+}
+
+function clamp(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

@@ -1,7 +1,8 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { HitJudge } from "../judge/HitJudge";
-import { DEBOUNCE_MS, KEY_TO_PIECE, PIECES } from "../pieces/mapping";
+import { DEBOUNCE_MS, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
+import { BindingStore, bookFromLegacy, type Binding, type InputKind } from "./bindings";
 import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
 export type MidiDevice = { id: string; name: string; manufacturer: string };
@@ -14,6 +15,7 @@ export type InputListeners = {
   onPiece?: (piece: PieceId) => void;
   onMap?: () => void;
   onLearn?: (piece: PieceId | null) => void;
+  onKind?: (kind: InputKind) => void;
 };
 
 export class InputHub {
@@ -22,12 +24,15 @@ export class InputHub {
   selectedId = "";
   status: MidiStatus = "disconnected";
   learnPiece: PieceId | null = null;
+  lastKind: InputKind | null = null;
   readonly pads = new PadMap(browserMidiStorage);
+  readonly bindings: BindingStore;
   listeners: InputListeners = {};
   private denied = false;
   private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
   private _keyBound = false;
+  private _padWas = new Map<string, boolean>();
   private clock: AudioClock;
   private judge: HitJudge;
 
@@ -35,10 +40,13 @@ export class InputHub {
     this.clock = clock;
     this.judge = judge;
     this.pads.load();
+    this.bindings = new BindingStore(browserMidiStorage);
+    if (!this.bindings.saved && this.pads.learned.length) this.bindings.replace(bookFromLegacy(this.pads.learned));
   }
 
   async init() {
     this._bindKeyboard();
+    this._pollPads();
     if (!navigator.requestMIDIAccess) {
       this.unsupported = true;
       this.status = "unsupported";
@@ -70,11 +78,12 @@ export class InputHub {
   }
 
   resetPadMap() {
+    this.bindings.reset();
     this.pads.reset();
     this.learnPiece = null;
     this.listeners.onLearn?.(null);
     this.listeners.onMap?.();
-    this.listeners.onMidiMonitor?.("Preset Alesis Nitro Pro XL restaurado.");
+    this.listeners.onMidiMonitor?.("Mapeamento restaurado.");
   }
 
   private refreshStatus() {
@@ -159,16 +168,14 @@ export class InputHub {
     if (cmd !== 0x90) return;
 
     if (this.learnPiece) {
-      const piece = this.learnPiece;
-      this.pads.learn(piece, note);
-      this.learnPiece = null;
-      this.listeners.onLearn?.(null);
-      this.listeners.onMap?.();
+      this.capture(this.learnPiece, { kind: "midi", note });
+      return;
     }
 
-    const piece = this.pads.pieceFor(note);
+    const piece = this.bindings.pieceFor({ kind: "midi", note });
     const label = piece ? PIECES[piece].label : "sem peça";
     const text = `Nota ${note} · vel ${velocity} · ${label}`;
+    this.noteKind("midi");
     this.listeners.onMidiMonitor?.(text);
     this.listeners.onHit?.(text);
     if (!piece) return;
@@ -182,17 +189,58 @@ export class InputHub {
       if (event.repeat) return;
       const tag = (event.target as HTMLElement | null)?.tagName || "";
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      if (event.code === "Space") {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.code === "Escape" || event.code === "Tab") return;
+      if (this.learnPiece) {
         event.preventDefault();
-        this.emit("kick", 110);
+        this.capture(this.learnPiece, { kind: "keyboard", code: event.code });
         return;
       }
-      const piece = KEY_TO_PIECE[event.key.toLowerCase()];
-      if (piece) {
-        event.preventDefault();
-        this.emit(piece, 110);
-      }
+      const piece = this.bindings.pieceFor({ kind: "keyboard", code: event.code });
+      if (!piece) return;
+      event.preventDefault();
+      this.noteKind("keyboard");
+      this.emit(piece, 110);
     });
+  }
+
+  private _pollPads() {
+    const tick = () => {
+      requestAnimationFrame(tick);
+      const pads = navigator.getGamepads?.();
+      if (!pads) return;
+      for (const pad of pads) {
+        if (!pad) continue;
+        pad.buttons.forEach((button, index) => {
+          const key = `${pad.index}:${index}`;
+          const was = this._padWas.get(key) ?? false;
+          this._padWas.set(key, button.pressed);
+          if (!button.pressed || was) return;
+          if (this.learnPiece) {
+            this.capture(this.learnPiece, { kind: "gamepad", button: index });
+            return;
+          }
+          const piece = this.bindings.pieceFor({ kind: "gamepad", button: index });
+          if (!piece) return;
+          this.noteKind("gamepad");
+          this.emit(piece, 110);
+        });
+      }
+    };
+    requestAnimationFrame(tick);
+  }
+
+  private capture(piece: PieceId, binding: Binding) {
+    this.bindings.add(piece, binding);
+    this.learnPiece = null;
+    this.noteKind(binding.kind);
+    this.listeners.onLearn?.(null);
+    this.listeners.onMap?.();
+    this.listeners.onMidiMonitor?.(`${PIECES[piece].label} mapeado.`);
+  }
+
+  private noteKind(kind: InputKind) {
+    this.lastKind = kind;
+    this.listeners.onKind?.(kind);
   }
 
   emit(pieceId: PieceId, velocity: number) {

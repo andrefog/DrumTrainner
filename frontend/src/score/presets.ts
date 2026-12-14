@@ -97,4 +97,32 @@ export const PRESETS: Record<string, Score> = {
       ...fillVirada(7),
     ],
   },
+  maozinha_simples: {
+    version: 1,
+    title: "Mãozinhas: toques simples",
+    bpm: 80,
+    timeSignature: [4, 4],
+    audio: { drums: null, backing: null },
+    sections: [{ id: "hands", name: "Toques simples", startBar: 0, barCount: 1, kind: "groove" }],
+    notes: singleStrokes(0),
+  },
+  pezinho_pulso: {
+    version: 1,
+    title: "Pezinho no pulso",
+    bpm: 80,
+    timeSignature: [4, 4],
+    audio: { drums: null, backing: null },
+    sections: [{ id: "feet", name: "Semínimas", startBar: 0, barCount: 1, kind: "groove" }],
+    notes: kickPulse(0),
+  },
 };
+
+export function singleStrokes(bar: number): Note[] {
+  const notes: Note[] = [];
+  for (let i = 0; i < 8; i++) notes.push(n(bar, i * 0.5, "snare", i % 2 === 0 ? 100 : 78));
+  return notes;
+}
+
+export function kickPulse(bar: number): Note[] {
+  return [0, 1, 2, 3].map((beat) => n(bar, beat, "kick", 110));
+}

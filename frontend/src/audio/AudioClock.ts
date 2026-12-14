@@ -221,6 +221,9 @@ export class AudioClock {
    * Chrome drops AudioBufferSourceNodes started while the context is still suspended,
    * which leaves only the metronome click.
    */
+  /** Set by parkStopped so the next play() begins there instead of startBeat. */
+  freshStart = false;
+
   async play(): Promise<boolean> {
     const ctx = this.ensure();
     if (ctx.state === "suspended") {
@@ -232,18 +235,19 @@ export class AudioClock {
     }
     if (ctx.state !== "running") return false;
     if (this.playing && !this.paused) return true;
-    if (this.paused) {
+    if (this.paused && !this.freshStart) {
       this.origin = this.now();
       this.paused = false;
       this.playing = true;
       this._nextBeat = Math.ceil(this.pausedBeats - 1e-6);
       this._nextClickTime = this.timeForBeat(this._nextBeat);
     } else {
-      this.pausedBeats = this.startBeat;
+      if (!this.freshStart) this.pausedBeats = this.startBeat;
+      this.freshStart = false;
       this.origin = this.now() + 0.05;
       this.playing = true;
       this.paused = false;
-      this._nextBeat = Math.ceil(this.startBeat - 1e-6);
+      this._nextBeat = Math.ceil(this.pausedBeats - 1e-6);
       this._nextClickTime = this.timeForBeat(this._nextBeat);
     }
     this._startScheduler();
@@ -253,8 +257,21 @@ export class AudioClock {
 
   pause() {
     if (!this.playing || this.paused) return;
+    this.freshStart = false;
     this.pausedBeats = this.currentBeat();
     this.paused = true;
+    this._stopScheduler();
+    this.onPlayState?.();
+  }
+
+  /** Park a stopped transport at a file position. The next play() starts there. */
+  parkStopped(filePos: number) {
+    const beat = this.beatForAudioTime(Math.max(0, filePos));
+    this.playing = false;
+    this.paused = false;
+    this.freshStart = true;
+    this.pausedBeats = beat;
+    this._nextBeat = Math.ceil(beat - 1e-6);
     this._stopScheduler();
     this.onPlayState?.();
   }
@@ -276,6 +293,7 @@ export class AudioClock {
   stop() {
     this.playing = false;
     this.paused = false;
+    this.freshStart = false;
     this.pausedBeats = this.startBeat;
     this.origin = 0;
     this._nextBeat = this.startBeat;

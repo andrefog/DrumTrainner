@@ -43,7 +43,7 @@ export function spanPreview(marks: LoopMarks): { a: number; b: number } | null {
 export function toggleLoop(marks: LoopMarks): { marks: LoopMarks; error: string | null } {
   if (marks.enabled) return { marks: { ...marks, enabled: false }, error: null };
   if (!spanPreview(marks)) {
-    return { marks, error: "Marque A e B com pelo menos 0,25 s de intervalo." };
+    return { marks, error: "Arraste um trecho na partitura (pelo menos 0,25 s)." };
   }
   return { marks: { ...marks, enabled: true }, error: null };
 }
