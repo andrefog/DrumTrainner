@@ -8,6 +8,7 @@ const TITLES = [
   { title: "Stone Temple" },
   { title: "Essa Tal Felicidade" },
   { title: "Toxicity" },
+  { title: "Me And You Together" },
 ];
 
 describe("title matching", () => {
@@ -18,10 +19,11 @@ describe("title matching", () => {
     expect(matchRank("SA", "Samba de Uma Nota Só")).toBe(0);
   });
 
-  it("matches a word boundary and never the middle of a word", () => {
+  it("matches a whole inner word and never a word prefix", () => {
+    expect(matchRank("TO", "Toxicity")).toBe(0);
     expect(matchRank("TO", "Together")).toBe(0);
     expect(matchRank("TO", "Kisses To You")).toBe(1);
-    expect(matchRank("TO", "Toxicity")).toBe(0);
+    expect(matchRank("TO", "Me And You Together")).toBeNull();
     expect(matchRank("TO", "Stone Temple")).toBeNull();
     expect(matchRank("TO", "Essa Tal Felicidade")).toBeNull();
   });
@@ -29,6 +31,8 @@ describe("title matching", () => {
   it("ranks a title prefix before an inner word and ignores accents", () => {
     const ranked = rankTitles("to", TITLES).map((item) => item.title);
     expect(ranked.indexOf("Together")).toBeLessThan(ranked.indexOf("Kisses To You"));
+    expect(ranked.indexOf("Toxicity")).toBeLessThan(ranked.indexOf("Kisses To You"));
+    expect(ranked).not.toContain("Me And You Together");
     expect(ranked).not.toContain("Stone Temple");
     expect(matchRank("sao", "São Paulo")).toBe(0);
     expect(matchRank("nova", "Canção Nova")).toBe(1);

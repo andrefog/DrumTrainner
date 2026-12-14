@@ -1,4 +1,4 @@
-/** Title search: prefix first, then a word boundary. Never a match inside a word. */
+/** Title search: a title prefix, or a whole word equal to the query. */
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -7,9 +7,9 @@ export function foldTitle(value: string): string {
 }
 
 /**
- * 0 when the title itself starts with the query.
- * 1 when a later word starts with it (from 2 characters, so "TO" hits "Kisses To You").
- * A single letter only matches the start of the title.
+ * 0 when the title starts with the query, at any length.
+ * 1 when some whole word equals the query (from 2 characters).
+ * A word prefix such as "to" inside "Together" does not match.
  */
 export function matchRank(query: string, title: string): 0 | 1 | null {
   const needle = foldTitle(query).trim();
@@ -18,11 +18,7 @@ export function matchRank(query: string, title: string): 0 | 1 | null {
   if (text.startsWith(needle)) return 0;
   if ([...needle].length < 2) return null;
   const words = text.match(WORD) ?? [];
-  for (let index = 0; index < words.length; index += 1) {
-    if (!words[index].startsWith(needle)) continue;
-    return index === 0 ? 0 : 1;
-  }
-  return null;
+  return words.some((word) => word === needle) ? 1 : null;
 }
 
 export function rankTitles<T extends { title: string }>(query: string, items: readonly T[]): T[] {
