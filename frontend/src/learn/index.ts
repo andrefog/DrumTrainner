@@ -3,7 +3,7 @@
  * Strings live in `COPY`. Charts are songs the trainer already knows how to play.
  */
 
-export { COPY, STICKERS } from "./copy";
+export { COPY, STICKERS, stickerById } from "./copy";
 export type { StickerDef } from "./copy";
 export { STARTER_CURRICULUM } from "./content";
 export {
@@ -54,6 +54,8 @@ export {
 export type { LessonProgress, PlayerError, PlayerProfile, PlayerResult, RecordResult } from "./progress";
 export { LEARN_STORAGE_KEY, learnLocalStorage, MemoryStorage } from "./storage";
 export type { KeyValueStorage } from "./storage";
+export { progressProfile } from "./profile";
+export type { ActiveProfileProvider } from "./profile";
 export { createLearnKit } from "./kit";
 export type { LearnKit } from "./kit";
 export { mountLearnDebug } from "./debug";

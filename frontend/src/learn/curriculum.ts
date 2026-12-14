@@ -126,6 +126,7 @@ function clampStars(value: number): StarRating {
 function lessonIssues(lesson: Lesson): string[] {
   const issues: string[] = [];
   if (!lesson.title.trim()) issues.push(`lição ${lesson.id} sem título`);
+  if (!lesson.badge.trim()) issues.push(`lição ${lesson.id}: medalha vazia`);
   if (!Number.isInteger(lesson.bars) || lesson.bars < 1 || lesson.bars > 16) {
     issues.push(`lição ${lesson.id}: compassos fora de 1–16`);
   }

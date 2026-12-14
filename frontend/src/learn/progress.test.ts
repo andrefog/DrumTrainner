@@ -42,47 +42,48 @@ describe("progress store", () => {
     const store = new ProgressStore({ storage, now: () => now, id: ids() });
     const seeded = seedStarterPlayers(store);
     expect(seeded.map((player) => player.name)).toEqual(["Liz", "André"]);
-    expect(store.unlocked("u1-bumbo")).toBe(true);
-    expect(store.unlocked("u1-caixa")).toBe(false);
+    expect(store.unlocked("c1-pulso")).toBe(true);
+    expect(store.unlocked("c1-colcheias")).toBe(false);
     expect(store.lessonCards().filter((card) => card.unlocked)).toHaveLength(1);
 
-    const weak = store.record("u1-bumbo", summary(4, 0, 6), 60);
+    const weak = store.record("c1-pulso", summary(4, 0, 6), 60);
     if (!weak.ok) throw new Error(weak.error);
     expect(weak.review.stars).toBe(0);
-    expect(store.unlocked("u1-caixa")).toBe(false);
+    expect(store.unlocked("c1-colcheias")).toBe(false);
 
-    const passed = store.record("u1-bumbo", summary(9, 0, 1), 60);
+    const passed = store.record("c1-pulso", summary(9, 0, 1), 60);
     if (!passed.ok) throw new Error(passed.error);
     expect(passed.progress.stars).toBe(3);
     expect(passed.events.map((event) => event.kind)).toEqual(["lesson-complete", "three-stars"]);
-    expect(store.stickers()).toEqual([STICKERS.bumbo.id, STICKERS.threeStars.id]);
-    expect(store.unlocked("u1-caixa")).toBe(true);
+    expect(store.stickers()).toEqual([STICKERS.caixa.id, STICKERS.threeStars.id]);
+    expect(store.unlocked("c1-colcheias")).toBe(true);
 
-    const worse = store.record("u1-bumbo", summary(4, 0, 6), 60);
+    const worse = store.record("c1-pulso", summary(4, 0, 6), 60);
     if (!worse.ok) throw new Error(worse.error);
     expect(worse.progress.stars).toBe(3);
     expect(worse.progress.attempts).toBe(3);
     expect(worse.events).toEqual([]);
 
     store.select(store.players().find((player) => player.name === "André")!.id);
-    expect(store.starsOf("u1-bumbo")).toBe(0);
+    expect(store.starsOf("c1-pulso")).toBe(0);
     expect(store.stickers()).toEqual([]);
     store.select(store.players()[0].id);
 
     now = new Date(2026, 2, 2, 10, 0, 0);
-    store.record("u1-caixa", summary(7, 0, 3), 60);
+    store.record("c1-colcheias", summary(7, 0, 3), 60);
+    store.record("c1-pausas", summary(7, 0, 3), 60);
     now = new Date(2026, 2, 3, 10, 0, 0);
-    const third = store.record("u1-juntos", summary(8, 0, 2), 64);
+    const third = store.record("c1-acentos", summary(8, 0, 2), 60);
     if (!third.ok) throw new Error(third.error);
     expect(store.streak()).toMatchObject({ streak: 3, practicedToday: true, totalDays: 3 });
     expect(third.events.some((event) => event.kind === "streak")).toBe(true);
-    expect(store.unlocked("u2-chimbal")).toBe(true);
-    expect(third.events.some((event) => event.kind === "unit-unlocked" && event.unitId === "u2")).toBe(true);
+    expect(store.unlocked("c2-dupla")).toBe(true);
+    expect(third.events.some((event) => event.kind === "unit-unlocked" && event.unitId === "c2")).toBe(true);
 
     const reloaded = new ProgressStore({ storage, now: () => now });
     expect(reloaded.active()?.name).toBe("Liz");
-    expect(reloaded.starsOf("u1-bumbo")).toBe(3);
-    expect(reloaded.unlocked("u2-chimbal")).toBe(true);
+    expect(reloaded.starsOf("c1-pulso")).toBe(3);
+    expect(reloaded.unlocked("c2-dupla")).toBe(true);
     expect(reloaded.stickers()).toContain(STICKERS.streak3.id);
     expect(JSON.parse(storage.get(LEARN_STORAGE_KEY) ?? "{}").version).toBe(1);
   });
@@ -90,15 +91,13 @@ describe("progress store", () => {
   it("masters a lesson only after enough passes at the target tempo", () => {
     const store = newStore();
     store.create("Liz");
-    store.record("u1-juntos", summary(10, 0, 0), 64);
-    expect(store.mastered("u1-juntos")).toBe(false);
-    store.record("u1-bumbo", summary(10, 0, 0), 80);
-    store.record("u1-caixa", summary(10, 0, 0), 80);
-    store.record("u1-juntos", summary(10, 0, 0), 84);
-    expect(store.mastered("u1-juntos")).toBe(false);
-    store.record("u1-juntos", summary(10, 0, 0), 90);
-    expect(store.mastered("u1-juntos")).toBe(true);
-    expect(store.active()?.lessons["u1-juntos"]?.bestBpm).toBe(84);
+    store.record("c2-dupla", summary(10, 0, 0), 64);
+    expect(store.mastered("c2-dupla")).toBe(false);
+    store.record("c2-dupla", summary(10, 0, 0), 84);
+    expect(store.mastered("c2-dupla")).toBe(false);
+    store.record("c2-dupla", summary(10, 0, 0), 90);
+    expect(store.mastered("c2-dupla")).toBe(true);
+    expect(store.active()?.lessons["c2-dupla"]?.bestBpm).toBe(84);
   });
 
   it("ignores corrupt storage and refuses a take with nobody selected", () => {
@@ -106,7 +105,7 @@ describe("progress store", () => {
     storage.set(LEARN_STORAGE_KEY, "{");
     const broken = new ProgressStore({ storage });
     expect(broken.players()).toEqual([]);
-    expect(broken.record("u1-bumbo", summary(1, 0, 0), 60).ok).toBe(false);
+    expect(broken.record("c1-pulso", summary(1, 0, 0), 60).ok).toBe(false);
     storage.set(LEARN_STORAGE_KEY, JSON.stringify({ version: 2, players: [] }));
     expect(new ProgressStore({ storage }).players()).toEqual([]);
     expect(learnLocalStorage.get("drumtrainner.learn.missing")).toBeNull();
