@@ -72,7 +72,7 @@ export function useTrainer() {
     engine.start(gameRef.current, upperRef.current);
     const unsub = engine.subscribe((snap) => setHud(snap));
     const soft = window.setInterval(() => setHud(engine.snapshot()), 250);
-    engine.setCountIn(false, false);
+    engine.setCountInStyle("classic");
     engine.setActivePieces(PIECE_ORDER);
     return () => {
       unsub();
@@ -274,7 +274,7 @@ export function useTrainer() {
     setImportOpen(false);
     setSeparateOpen(false);
     setMidiOpen(false);
-    if (hud.playing || hud.countInBeat != null) void engine.togglePlay();
+    if (hud.playing || hud.countIn) void engine.togglePlay();
     setEditorOpen(true);
   }
 

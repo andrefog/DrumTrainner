@@ -17,8 +17,15 @@ export interface PhrasePlayback {
 export type LearnEngine = {
   loadScore(score: Score, once?: boolean): Promise<unknown>;
   subscribe(listener: (hud: { summary: SessionSummary | null; summarySeq: number }) => void): () => void;
+  /** Milliseconds of count-off that play before the phrase. */
+  leadMs(bpm: number): number;
+  /** Count-off, then the phrase, on one clock. */
+  beginCountedPlay(): Promise<boolean>;
+  /** Stop and leave the highway empty on the count-off lead. */
+  parkLead(): void;
   clock: {
     bpm: number;
+    beatsPerBar: number;
     setGuide(on: boolean): void;
     play(): Promise<unknown>;
     stop(): void;
@@ -60,30 +67,49 @@ export function phrasePlaybackFromEngine(
   return {
     async playGuide(score, bpm) {
       stopped = false;
-      await engine.loadScore(score, true);
-      if (stopped) return;
-      engine.clock.bpm = bpm;
-      engine.clock.setGuide(true);
-      await engine.clock.play();
-      await wait(phraseDurationMs(score, bpm));
-      if (!stopped) engine.clock.stop();
+      await runPass(engine, score, bpm, true, wait, () => stopped);
     },
     async playTurn(score, bpm) {
       stopped = false;
-      await engine.loadScore(score, true);
-      if (stopped) return { ...EMPTY_SUMMARY };
-      engine.clock.bpm = bpm;
-      engine.clock.setGuide(false);
-      const summary = await captureSummary(engine, () => engine.clock.play(), wait(phraseDurationMs(score, bpm)));
-      if (!stopped) engine.clock.stop();
+      const summary = await runPass(engine, score, bpm, false, wait, () => stopped);
       return summary ?? { ...EMPTY_SUMMARY };
     },
     stop() {
       stopped = true;
-      engine.clock.stop();
+      engine.parkLead();
       waits.cancel();
     },
   };
+}
+
+/** Stop, count in on an empty highway, play the phrase, then park empty again. */
+async function runPass(
+  engine: LearnEngine,
+  score: Score,
+  bpm: number,
+  guide: boolean,
+  wait: (ms: number) => Promise<void>,
+  stopped: () => boolean,
+): Promise<SessionSummary | null> {
+  await engine.loadScore(score, true);
+  if (stopped()) return null;
+  engine.clock.bpm = bpm;
+  engine.clock.beatsPerBar = score.timeSignature[0] || 4;
+  engine.clock.setGuide(guide);
+  const hold = wait(engine.leadMs(bpm) + phraseDurationMs(score, bpm));
+  if (guide) {
+    const started = await engine.beginCountedPlay();
+    if (!started || stopped()) {
+      engine.parkLead();
+      return null;
+    }
+    await hold;
+    if (!stopped()) engine.parkLead();
+    return null;
+  }
+  const summary = await captureSummary(engine, () => engine.beginCountedPlay(), hold);
+  if (!stopped()) engine.parkLead();
+  return summary;
 }
 
 /** One in-flight timer. `stop` ends the listen/play wait without leaving the timeout running. */

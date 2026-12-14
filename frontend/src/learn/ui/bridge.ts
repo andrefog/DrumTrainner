@@ -31,7 +31,6 @@ export function useLearnBridge(trainer: Trainer) {
     engine.clock.setTransport(null);
     engine.clock.setPlaybackRate(1);
     engine.clock.setMetronome(true);
-    engine.setCountIn(false, false);
     engine.setColoredNotes(true);
     engine.setMode("rockband");
     engine.setActivePieces(pieces);

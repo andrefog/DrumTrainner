@@ -19,6 +19,13 @@ import { transportFromSong } from "../song/time";
 import type { Song } from "../song/types";
 import { songToScore } from "../song/toScore";
 import { CountInGate } from "../train/CountInGate";
+import {
+  countInBeatsPerBar,
+  countInClicks,
+  countInSpanBeats,
+  type CountInStyle,
+  type CountInView,
+} from "../train/countIn";
 import { formatDeltaMs, judgmentText } from "./hud";
 import {
   activeLoopSpan,
@@ -57,7 +64,7 @@ export type HudSnapshot = {
   learnPiece: PieceId | null;
   midiNotes: Record<string, number[]>;
   flashPiece: PieceId | null;
-  countInBeat: 1 | 2 | 3 | 4 | null;
+  countIn: CountInView | null;
   speed: number;
   positionSec: number;
   durationSec: number;
@@ -92,6 +99,9 @@ export class GameEngine {
   /** True only while the transport is parked on the intro lead-in, not a user pause. */
   private parkedIntro = false;
   private countIn = new CountInGate();
+  /** Phrase start beat when the highway is already parked on the empty count-off lead. */
+  private phraseAnchor: number | null = null;
+  private leadParked = false;
   private finished = false;
   private loopMarks: LoopMarks = emptyLoop();
   private summary: SessionSummary | null = null;
@@ -208,7 +218,7 @@ export class GameEngine {
       learnPiece: this.input.learnPiece,
       midiNotes,
       flashPiece: this.flashPiece,
-      countInBeat: this.countIn.visible(this.ctxTime()),
+      countIn: this.countIn.view,
       speed: this.clock.playbackRate,
       positionSec: this.positionSec(),
       durationSec: this.durationSec(),
@@ -281,7 +291,11 @@ export class GameEngine {
     this.stems.stop();
     if (!keepAudio) this.stems.resetMixControls();
     this.judge.reset();
-    this.loop.ensureFuture(this.clock.startBeat);
+    this.clock.silentBeforeBeat = null;
+    this.leadParked = false;
+    this.phraseAnchor = null;
+    if (this.countIn.style !== "off") this.parkLead();
+    else this.loop.ensureFuture(this.clock.startBeat);
     this.emitHud();
     if (keepAudio) {
       if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
@@ -332,7 +346,10 @@ export class GameEngine {
     if (!score) return false;
     const playing = this.clock.playing && !this.clock.paused;
     const ready = await this.loadScore(score);
-    if (playing) await this.clock.play();
+    if (playing) {
+      if (this.countIn.enabled) await this.beginCountIn();
+      else await this.clock.play();
+    }
     return ready;
   }
 
@@ -495,6 +512,8 @@ export class GameEngine {
       offsetSec: this.clock.songOffsetSec,
     });
     if (start <= 0.02) return false;
+    this.leadParked = false;
+    this.phraseAnchor = null;
     const beat = this.clock.cueFilePosition(start);
     this.parkedIntro = true;
     this.loop.resetQueue();
@@ -551,11 +570,78 @@ export class GameEngine {
     this.emitHud();
   }
 
-  setCountIn(enabled: boolean, onLoop: boolean) {
-    this.countIn.enabled = enabled;
-    this.countIn.onLoop = onLoop;
-    if (!enabled && this.countIn.counting) this.abortCountIn();
+  setCountInStyle(style: CountInStyle) {
+    this.countIn.style = style;
+    this.countIn.enabled = style !== "off";
+    if (style === "off" && this.countIn.counting) this.abortCountIn();
     this.emitHud();
+  }
+
+  setCountIn(enabled: boolean, onLoop: boolean) {
+    this.countIn.onLoop = onLoop;
+    if (!enabled) this.setCountInStyle("off");
+    else if (this.countIn.style === "off") this.setCountInStyle("classic");
+    else this.emitHud();
+  }
+
+  /** Stop playback without opening the score summary. Used when the player changes. */
+  haltSession() {
+    this.abortCountIn();
+    this.clock.silentBeforeBeat = null;
+    this.clock.stop();
+    this.stems.stop();
+    this.synth.cancelSticks();
+    this.finished = false;
+    this.restartPending = true;
+    this.leadParked = false;
+    this.phraseAnchor = null;
+    this.parkedIntro = false;
+    this.loop.resetQueue();
+    this.judge.reset();
+    this.judge.floaters = [];
+    if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
+    this.emitHud();
+  }
+
+  leadMs(bpm: number): number {
+    const span = countInSpanBeats(this.clock.beatsPerBar, this.countIn.style);
+    const tempo = bpm > 0 ? bpm : 60;
+    return (span * 60_000) / tempo;
+  }
+
+  /** Empty highway, parked one count-off before beat 0. */
+  parkLead() {
+    const span = countInSpanBeats(this.clock.beatsPerBar || 4, this.countIn.style);
+    this.countIn.stopCounting();
+    this.clock.silentBeforeBeat = null;
+    this.synth.cancelSticks();
+    this.clock.stop();
+    this.stems.stop();
+    this.loop.resetQueue();
+    this.judge.reset();
+    this.judge.floaters = [];
+    if (span <= 0) {
+      this.leadParked = false;
+      this.phraseAnchor = null;
+      if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
+      this.emitHud();
+      return;
+    }
+    this.clock.cueBeat(-span);
+    this.phraseAnchor = 0;
+    this.leadParked = true;
+    if (this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
+  }
+
+  async beginCountedPlay(): Promise<boolean> {
+    if (!this.countIn.enabled) {
+      this.leadParked = false;
+      this.phraseAnchor = null;
+      return this.clock.play();
+    }
+    await this.beginCountIn();
+    return this.clock.playing && !this.clock.paused;
   }
 
   setLoop(marks: LoopMarks) {
@@ -648,19 +734,57 @@ export class GameEngine {
       this.countIn.stopCounting();
       return "O navegador bloqueou o áudio. Clique em Play outra vez.";
     }
+    const beats = countInBeatsPerBar(this.clock.beatsPerBar);
+    const span = countInSpanBeats(beats, this.countIn.style);
+    if (span <= 0) {
+      this.leadParked = false;
+      await this.clock.play();
+      this.emitHud();
+      return this.stems.playbackError;
+    }
+    const songBeat = this.leadParked && this.phraseAnchor != null ? this.phraseAnchor : this.clock.pausedBeats;
+    this.leadParked = false;
+    this.phraseAnchor = null;
+    const lead = songBeat - span;
     this.synth.cancelSticks();
-    const bpm = 60 / this.clock.beatDuration(this.clock.currentBeat());
-    const downbeat = this.countIn.schedule(ctx.currentTime, bpm, this.clock.playbackRate, (when, accent) => {
-      this.synth.stick(when, accent);
-    });
+    this.clock.cueBeat(lead);
+    this.loop.resetQueue();
+    this.judge.reset();
+    this.loop.ensureFuture(lead);
+    this.countIn.counting = true;
     this.finished = false;
-    this.clock.beginAt(downbeat);
+    const started = await this.clock.play();
+    if (!started) {
+      this.countIn.stopCounting();
+      this.clock.silentBeforeBeat = null;
+      this.emitHud();
+      return "O navegador bloqueou o áudio. Clique em Play outra vez.";
+    }
+    const origin = this.clock.timeForBeat(lead);
+    const beatSec = this.clock.timeForBeat(lead + 1) - origin;
+    const clicks = countInClicks(beats, this.countIn.style).map((click) => ({
+      ...click,
+      when: this.clock.timeForBeat(lead + click.beat),
+    }));
+    for (const click of clicks) this.synth.stick(click.when, click.accent);
+    const view: CountInView = {
+      clicks,
+      origin,
+      beatSec,
+      downbeat: this.clock.timeForBeat(songBeat),
+      spanBeats: span,
+      beatsPerBar: beats,
+      style: this.countIn.style === "simple" ? "simple" : "classic",
+    };
+    this.clock.silentBeforeBeat = songBeat;
+    this.countIn.arm(view);
     this.emitHud();
     return this.stems.playbackError;
   }
 
   private abortCountIn() {
     this.countIn.cancel();
+    this.clock.silentBeforeBeat = null;
     this.synth.cancelSticks();
     if (this.clock.playing) this.clock.pause();
     this.stems.stop();
@@ -672,7 +796,10 @@ export class GameEngine {
 
   private refreshCountIn() {
     if (!this.countIn.counting) {
-      if (this.countIn.settle()) this.emitHud();
+      if (this.clock.silentBeforeBeat != null) {
+        this.clock.silentBeforeBeat = null;
+        this.emitHud();
+      }
       return;
     }
     if (this.countIn.advance(this.clock.now(), this.ctxTime())) this.emitHud();

@@ -27,7 +27,7 @@ export const emptyHud: HudSnapshot = {
   learnPiece: null,
   midiNotes: {},
   flashPiece: null,
-  countInBeat: null,
+  countIn: null,
   speed: 1,
   positionSec: 0,
   durationSec: 1,

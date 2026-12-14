@@ -4,8 +4,7 @@ import type { Score } from "../types/score";
 import { CallResponse, callPrompt, callStep, idleCall } from "./callResponse";
 import { STARTER_CURRICULUM } from "./content";
 import { lessonById } from "./curriculum";
-import type { LearnEngine, PhrasePlayback } from "./playback";
-import { phraseDurationMs, phrasePlaybackFromEngine } from "./playback";
+import { phraseDurationMs, phrasePlaybackFromEngine, type LearnEngine, type PhrasePlayback } from "./playback";
 import type { GoalCriteria } from "./types";
 
 const goal: GoalCriteria = { minStars: 2, minAccuracy: 70, passesAtTarget: 1 };
@@ -119,8 +118,17 @@ describe("engine playback adapter", () => {
           listener = null;
         };
       },
+      leadMs: () => 0,
+      async beginCountedPlay() {
+        await engine.clock.play();
+        return true;
+      },
+      parkLead() {
+        engine.clock.stop();
+      },
       clock: {
         bpm: 0,
+        beatsPerBar: 4,
         setGuide(on) {
           flags.push(on);
         },
@@ -149,8 +157,17 @@ describe("engine playback adapter", () => {
     const engine: LearnEngine = {
       loadScore: async () => {},
       subscribe: () => () => {},
+      leadMs: () => 0,
+      async beginCountedPlay() {
+        await engine.clock.play();
+        return true;
+      },
+      parkLead() {
+        engine.clock.stop();
+      },
       clock: {
         bpm: 0,
+        beatsPerBar: 4,
         setGuide() {},
         async play() {},
         stop() {

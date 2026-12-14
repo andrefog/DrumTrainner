@@ -56,6 +56,8 @@ export class AudioClock {
   }
   /** 1 keeps the original tempo. Slower rates stretch file time without changing pitch. */
   playbackRate = 1;
+  /** Metronome stays quiet before this beat so the stick count-off is the only click. */
+  silentBeforeBeat: number | null = null;
 
   private _timer: number | null = null;
   private _schedulerGen = 0;
@@ -264,6 +266,18 @@ export class AudioClock {
     this.onPlayState?.();
   }
 
+  /** Park at a musical beat, including a negative count-off lead. The next play() starts there. */
+  cueBeat(beat: number) {
+    if (!Number.isFinite(beat)) return;
+    this.playing = false;
+    this.paused = false;
+    this.freshStart = true;
+    this.pausedBeats = beat;
+    this._nextBeat = Math.ceil(beat - 1e-6);
+    this._stopScheduler();
+    this.onPlayState?.();
+  }
+
   /** Park a stopped transport at a file position. The next play() starts there. */
   parkStopped(filePos: number) {
     const beat = this.beatForAudioTime(Math.max(0, filePos));
@@ -363,7 +377,8 @@ export class AudioClock {
     while (this._nextClickTime < horizon && guard < 64) {
       guard += 1;
       const beatInBar = this._nextBeat % this.beatsPerBar;
-      if (this.metronome && this.synth) this.synth.click(this._nextClickTime, beatInBar === 0);
+      const audible = this.silentBeforeBeat == null || this._nextBeat >= this.silentBeforeBeat - 1e-6;
+      if (this.metronome && this.synth && audible) this.synth.click(this._nextClickTime, beatInBar === 0);
       this._nextBeat += 1;
       this._nextClickTime = this.timeForBeat(this._nextBeat);
     }

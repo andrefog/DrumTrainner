@@ -1,40 +1,51 @@
 import type { MascotMood } from "./playerMachine";
 
-/** Original drum character. Moods are CSS poses, not a copied mascot. */
+/** Original drum character. Moods are CSS poses: bounce, drum on its own head, a big cheer. */
 export function Mascot({ mood, label }: { mood: MascotMood; label?: string }) {
   return (
-    <svg className={`mascot is-${mood}`} data-mascot={mood} viewBox="0 0 128 128" role="img" aria-label={label ?? "Mascote"}>
+    <svg className={`mascot is-${mood}`} data-mascot={mood} viewBox="0 0 128 140" role="img" aria-label={label ?? "Mascote"}>
       <g className="mascot-stick mascot-stick-l">
-        <line x1="8" y1="88" x2="42" y2="74" />
-        <circle cx="8" cy="90" r="5" />
+        <line x1="18" y1="28" x2="46" y2="58" />
+        <circle cx="16" cy="24" r="6" />
       </g>
       <g className="mascot-stick mascot-stick-r">
-        <line x1="120" y1="88" x2="86" y2="74" />
-        <circle cx="120" cy="90" r="5" />
+        <line x1="110" y1="28" x2="82" y2="58" />
+        <circle cx="112" cy="24" r="6" />
       </g>
-      <rect className="mascot-shell" x="34" y="54" width="60" height="48" rx="18" />
-      <ellipse className="mascot-head" cx="64" cy="56" rx="32" ry="13" />
-      <ellipse className="mascot-rim" cx="64" cy="56" rx="32" ry="13" />
-      <g className="mascot-eyes">
-        <circle cx="52" cy="74" r="7" />
-        <circle cx="76" cy="74" r="7" />
-        <circle className="mascot-pupil" cx="54" cy="75" r="3" />
-        <circle className="mascot-pupil" cx="78" cy="75" r="3" />
+      <ellipse className="mascot-shadow" cx="64" cy="128" rx="28" ry="6" />
+      <g className="mascot-body">
+        <rect className="mascot-shell" x="30" y="62" width="68" height="52" rx="22" />
+        <ellipse className="mascot-belly" cx="64" cy="92" rx="22" ry="16" />
+        <ellipse className="mascot-head" cx="64" cy="64" rx="36" ry="16" />
+        <ellipse className="mascot-shine" cx="52" cy="60" rx="10" ry="4" />
+        <ellipse className="mascot-rim" cx="64" cy="64" rx="36" ry="16" />
+        <g className="mascot-eyes">
+          <ellipse cx="50" cy="84" rx="8" ry="9" />
+          <ellipse cx="78" cy="84" rx="8" ry="9" />
+          <circle className="mascot-pupil" cx="52" cy="86" r="3.4" />
+          <circle className="mascot-pupil" cx="80" cy="86" r="3.4" />
+          <circle className="mascot-glint" cx="54" cy="84" r="1.3" />
+          <circle className="mascot-glint" cx="82" cy="84" r="1.3" />
+        </g>
+        <ellipse className="mascot-cheek" cx="38" cy="96" rx="6" ry="3.5" />
+        <ellipse className="mascot-cheek" cx="90" cy="96" rx="6" ry="3.5" />
+        {mouth(mood)}
       </g>
-      {mouth(mood)}
       {mood === "listen" ? (
         <g className="mascot-notes">
-          <ellipse cx="104" cy="22" rx="6" ry="4" />
-          <path d="M110 22 V8" />
-          <ellipse cx="22" cy="18" rx="5" ry="3.5" />
-          <path d="M27 18 V6" />
+          <ellipse cx="108" cy="18" rx="7" ry="4.5" />
+          <path d="M115 18 V4" />
+          <ellipse cx="20" cy="16" rx="6" ry="4" />
+          <path d="M26 16 V4" />
         </g>
       ) : null}
       {mood === "cheer" ? (
         <g className="mascot-spark">
-          <path d="M18 62 l4 4 -4 4 -4 -4 z" />
-          <path d="M108 66 l3.5 3.5 -3.5 3.5 -3.5 -3.5 z" />
-          <path d="M64 18 l3 5 5 .5 -4 3.5 1.2 5 L64 29 l-5.2 3 1.2-5 -4-3.5 5-.5 z" />
+          <path d="M14 70 l6 6 -6 6 -6 -6 z" />
+          <path d="M114 74 l5 5 -5 5 -5 -5 z" />
+          <path d="M64 8 l4 7 7 .6 -5.4 4.6 1.6 7 L64 22 l-7.2 5.2 1.6-7 -5.4-4.6 7-.6 z" />
+          <circle cx="24" cy="48" r="3" />
+          <circle cx="104" cy="46" r="3" />
         </g>
       ) : null}
     </svg>
@@ -42,8 +53,8 @@ export function Mascot({ mood, label }: { mood: MascotMood; label?: string }) {
 }
 
 function mouth(mood: MascotMood) {
-  if (mood === "cheer") return <path className="mascot-mouth" d="M48 90 Q64 108 80 90" />;
-  if (mood === "encourage") return <path className="mascot-mouth" d="M52 94 Q64 100 76 94" />;
-  if (mood === "listen") return <ellipse className="mascot-mouth" cx="64" cy="92" rx="6" ry="5" />;
-  return <path className="mascot-mouth" d="M50 90 Q64 102 78 90" />;
+  if (mood === "cheer") return <path className="mascot-mouth" d="M46 100 Q64 122 82 100" />;
+  if (mood === "encourage") return <path className="mascot-mouth" d="M50 104 Q64 112 78 104" />;
+  if (mood === "listen") return <ellipse className="mascot-mouth" cx="64" cy="104" rx="7" ry="6" />;
+  return <path className="mascot-mouth" d="M48 100 Q64 114 80 100" />;
 }

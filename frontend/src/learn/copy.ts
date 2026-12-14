@@ -144,6 +144,12 @@ export const COPY = {
   pro: {
     accuracy: (accuracy: number) => `${accuracy}% de acerto`,
   },
+  song: {
+    learnThis: "Aprender esta música",
+    empty: "Esse chart não tem notas de bateria.",
+    locked: "Ainda fechada",
+    practice: "Praticar",
+  },
   trail: {
     entry: "Aprender",
     hello: (name: string) => (name ? `Oi, ${name}!` : "Oi!"),

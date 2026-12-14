@@ -1,3 +1,5 @@
+import type { CountInStyle } from "../train/countIn";
+import { isCountInStyle } from "../train/countIn";
 import type { ThemeId } from "../theme/themes";
 import type { LaneLayoutMode } from "../prefs/uiPrefs";
 import type { VisualMode } from "../types/score";
@@ -15,6 +17,10 @@ export type ProfilePrefs = {
   volume: number;
   latency: number;
   lastPresetId: string | null;
+  /** Stick count-off before play, lessons, and loops that ask for one. */
+  countIn: CountInStyle;
+  /** Full-screen character that clicks the sticks. Numbers still show when this is off. */
+  countInAnimation: boolean;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -32,6 +38,8 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     volume: 0.85,
     latency: 0,
     lastPresetId: null,
+    countIn: "classic",
+    countInAnimation: true,
   };
 }
 
@@ -60,6 +68,8 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     volume: clamp(value.volume, 0, 1, base.volume),
     latency: clamp(value.latency, -100, 100, base.latency),
     lastPresetId: typeof value.lastPresetId === "string" && value.lastPresetId ? value.lastPresetId : null,
+    countIn: isCountInStyle(value.countIn) ? value.countIn : base.countIn,
+    countInAnimation: typeof value.countInAnimation === "boolean" ? value.countInAnimation : base.countInAnimation,
   };
 }
 

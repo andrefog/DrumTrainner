@@ -1,5 +1,5 @@
 import type { TemplateId } from "../editor/templates";
-import type { LaneId } from "../song/types";
+import type { LaneId, Song } from "../song/types";
 import type { PieceId } from "../types/score";
 
 export type StarRating = 0 | 1 | 2 | 3;
@@ -28,7 +28,8 @@ export type PatternLayer = {
 
 export type LessonChart =
   | { kind: "template"; template: Extract<TemplateId, "kick-snare" | "rock-hats"> }
-  | { kind: "pattern"; layers: readonly PatternLayer[] };
+  | { kind: "pattern"; layers: readonly PatternLayer[] }
+  | { kind: "slice"; song: Song };
 
 export type Lesson = {
   id: string;

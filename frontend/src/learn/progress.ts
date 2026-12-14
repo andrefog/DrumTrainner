@@ -7,7 +7,7 @@ import { isLessonUnlocked, isPassed, lessonById, unitById, unitCards, unlockedUn
 import { planRewards, type RewardBus, type RewardEvent } from "./rewards";
 import { rateAttempt, type AttemptReview } from "./stars";
 import { LEARN_STORAGE_KEY, type KeyValueStorage } from "./storage";
-import type { Curriculum, LessonCard, StarRating, UnitCard } from "./types";
+import type { Curriculum, Lesson, LessonCard, StarRating, UnitCard } from "./types";
 
 export const MAX_PLAYER_NAME = 24;
 
@@ -30,6 +30,8 @@ export type PlayerProfile = {
   createdAt: string;
   prefs: ProfilePrefs;
   lessons: Record<string, LessonProgress>;
+  /** Stars per chart identity, then per section id. */
+  songs: Record<string, Record<string, LessonProgress>>;
   practiceDays: string[];
   stickers: string[];
 };
@@ -126,6 +128,7 @@ export class ProgressStore {
       createdAt: this.now().toISOString(),
       prefs: defaultPrefs(kind),
       lessons: {},
+      songs: {},
       practiceDays: [],
       stickers: [],
     };
@@ -229,6 +232,43 @@ export class ProgressStore {
     return { ok: true, progress: { ...progress }, review, events: planned.events };
   }
 
+  recordSong(
+    songKey: string,
+    stepId: string,
+    lesson: Pick<Lesson, "goal" | "bpmMin" | "bpmTarget">,
+    summary: SessionSummary,
+    bpm: number,
+  ): RecordResult {
+    const player = this.state.players.find((item) => item.id === this.state.activePlayerId);
+    if (!player) return { ok: false, error: "no-player" };
+    const review = rateAttempt(summary, lesson.goal);
+    const tempo = clampLessonBpm(lesson, bpm);
+    const book = player.songs[songKey] ?? {};
+    const previous = book[stepId] ?? emptyProgress();
+    const stars = Math.max(previous.stars, review.stars) as StarRating;
+    const passed = review.passed;
+    const progress: LessonProgress = {
+      stars,
+      bestAccuracy: Math.max(previous.bestAccuracy, review.accuracy),
+      attempts: previous.attempts + 1,
+      passes: previous.passes + (passed ? 1 : 0),
+      targetPasses: previous.targetPasses + (passed && tempo >= lesson.bpmTarget ? 1 : 0),
+      bestBpm: passed ? Math.max(previous.bestBpm, tempo) : previous.bestBpm,
+      lastBpm: tempo,
+    };
+    player.songs = { ...player.songs, [songKey]: { ...book, [stepId]: progress } };
+    player.practiceDays = addDay(player.practiceDays, isoDay(this.now()));
+    this.persist();
+    return { ok: true, progress: { ...progress }, review, events: [] };
+  }
+
+  songStars(songKey: string): Record<string, StarRating> {
+    const book = this.active()?.songs[songKey] ?? {};
+    const stars: Record<string, StarRating> = {};
+    for (const [id, progress] of Object.entries(book)) stars[id] = progress.stars;
+    return stars;
+  }
+
   starsOf(lessonId: string): StarRating {
     return this.active()?.lessons[lessonId]?.stars ?? 0;
   }
@@ -320,6 +360,12 @@ function clonePlayer(player: PlayerProfile): PlayerProfile {
     ...player,
     prefs: { ...player.prefs },
     lessons: Object.fromEntries(Object.entries(player.lessons).map(([id, progress]) => [id, { ...progress }])),
+    songs: Object.fromEntries(
+      Object.entries(player.songs).map(([songKey, book]) => [
+        songKey,
+        Object.fromEntries(Object.entries(book).map(([id, progress]) => [id, { ...progress }])),
+      ]),
+    ),
     practiceDays: [...player.practiceDays],
     stickers: [...player.stickers],
   };
@@ -374,9 +420,25 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
     prefs: parsePrefs(value.prefs, kind),
     lessons,
+    songs: sanitizeSongs(value.songs),
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
     stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],
   };
+}
+
+function sanitizeSongs(value: unknown): Record<string, Record<string, LessonProgress>> {
+  if (!isRecord(value)) return {};
+  const songs: Record<string, Record<string, LessonProgress>> = {};
+  for (const [songKey, book] of Object.entries(value)) {
+    if (!songKey || !isRecord(book)) continue;
+    const steps: Record<string, LessonProgress> = {};
+    for (const [id, progress] of Object.entries(book)) {
+      const clean = sanitizeProgress(progress);
+      if (id && clean) steps[id] = clean;
+    }
+    if (Object.keys(steps).length) songs[songKey] = steps;
+  }
+  return songs;
 }
 
 function sanitizeProgress(value: unknown): LessonProgress | null {

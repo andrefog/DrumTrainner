@@ -3,7 +3,11 @@ import { withBand } from "../audio/mixRouting";
 import { barsToSeconds } from "../train/passage";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
 import { hintForPiece } from "../input/bindings";
+import { sheetToggleLabel } from "../layout/stagePane";
 import { useStagePane } from "../layout/useStagePane";
+import type { ThemeId } from "../theme/themes";
+import { COUNT_CHARACTER_BY_THEME } from "./countIn/cast";
+import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
 import { piecesInScore, visibleLanes } from "../render/laneLayout";
 import { PRESETS } from "../score/presets";
@@ -35,6 +39,8 @@ export function GameScreen({
   onMenu,
   onLearn,
   learnLabel,
+  theme,
+  countAnimation,
   onProfile,
   onSheetForm,
   onMetronome,
@@ -52,6 +58,8 @@ export function GameScreen({
   onLearn: () => void;
   /** Big play-screen entry. Null hides it; the drawer still has the item. */
   learnLabel: string | null;
+  theme: ThemeId;
+  countAnimation: boolean;
   onProfile: (profile: KitProfileId) => void;
   onSheetForm: (form: SheetFormPref) => void;
   onMetronome: (on: boolean) => void;
@@ -138,11 +146,11 @@ export function GameScreen({
         <button
           type="button"
           className="round-btn play-btn"
-          aria-label={hud.countInBeat ? "Contagem" : playing ? "Pausar" : "Tocar"}
-          title={hud.countInBeat ? "Contagem" : playing ? "Pausar" : "Tocar"}
+          aria-label={hud.countIn ? "Contagem" : playing ? "Pausar" : "Tocar"}
+          title={hud.countIn ? "Contagem" : playing ? "Pausar" : "Tocar"}
           onClick={() => void trainer.onPlay()}
         >
-          {playing && !hud.countInBeat ? <PauseIcon /> : <PlayIcon />}
+          {playing && !hud.countIn ? <PauseIcon /> : <PlayIcon />}
         </button>
         <button type="button" className="round-btn" aria-label="Parar" title="Parar" onClick={() => engine.stopReset()}>
           <StopIcon />
@@ -164,8 +172,6 @@ export function GameScreen({
           hasAudio={hasAudio}
           metronome={trainer.metronome}
           guide={trainer.guide}
-          showSplit={!stage.wide}
-          pane={stage.pane}
           onLoop={(marks, error) => {
             trainer.applyLoop(marks);
             trainer.setLoopError(error);
@@ -181,8 +187,15 @@ export function GameScreen({
           }}
           onMetronome={onMetronome}
           onGuide={onGuide}
-          onPane={stage.cycle}
         />
+        <button
+          type="button"
+          className="choice sheet-toggle"
+          aria-pressed={stage.pane !== "highway"}
+          onClick={stage.toggle}
+        >
+          {sheetToggleLabel(stage.pane)}
+        </button>
         <div className="mode-switch" role="group" aria-label="Modo visual">
           {MODES.map(({ id, label, Icon }) => (
             <button
@@ -205,6 +218,19 @@ export function GameScreen({
       </header>
 
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
+        <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
+          <canvas ref={gameRef} className="game-canvas" />
+          <canvas ref={upperRef} className="upper-canvas" hidden />
+          <PlayOverlay hud={hud} pro={pro} anchor={anchor} />
+          {hud.countIn ? (
+            <CountInOverlay
+              view={hud.countIn}
+              clock={engine.clock}
+              character={COUNT_CHARACTER_BY_THEME[theme]}
+              animate={countAnimation}
+            />
+          ) : null}
+        </section>
         <section className="sheet-pane" aria-label="Partitura">
           <SheetView
             score={engine.loop.score}
@@ -217,20 +243,6 @@ export function GameScreen({
             onForm={onSheetForm}
             onSelect={onBars}
           />
-        </section>
-        <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
-          <canvas ref={gameRef} className="game-canvas" />
-          <canvas ref={upperRef} className="upper-canvas" hidden />
-          <PlayOverlay hud={hud} pro={pro} anchor={anchor} />
-          {hud.countInBeat != null && (
-            <div className="count-in" aria-live="polite">
-              {[1, 2, 3, 4].map((beat) => (
-                <span key={beat} className={beat === hud.countInBeat ? "on" : beat < (hud.countInBeat ?? 0) ? "done" : ""}>
-                  {beat}
-                </span>
-              ))}
-            </div>
-          )}
         </section>
         <div className="tool-dock is-open" data-edge="right">
           {showMixer ? (
