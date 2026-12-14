@@ -4,15 +4,16 @@
   min-height: 52px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 3px solid var(--bg1);
-  background: var(--accent);
-  color: var(--bg1);
+  border: 3px solid var(--control);
+  background: var(--play);
+  color: var(--play-text);
   font: inherit;
   font-weight: 800;
   box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 65%, #000);
   cursor: pointer;
 }
 .learn-entry:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.learn-entry.is-kid { min-height: 64px; padding: 0 22px; font-size: 1.25rem; }
 
 .learn-screen {
   --learn-ink: var(--text);
@@ -31,9 +32,9 @@
   color: var(--learn-ink);
   font-family: var(--font-ui);
   background:
-    radial-gradient(720px 380px at 0% 0%, color-mix(in srgb, var(--yellow) 42%, transparent), transparent 60%),
-    radial-gradient(640px 420px at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 55%),
-    var(--bg0);
+    radial-gradient(720px 380px at 0% 0%, var(--glow-a), transparent 60%),
+    radial-gradient(640px 420px at 100% 0%, var(--glow-b), transparent 55%),
+    var(--bg);
 }
 
 .learn-home,
@@ -83,7 +84,7 @@
   min-height: 52px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 3px solid var(--bg1);
+  border: 3px solid var(--control);
   background: var(--learn-card);
   box-shadow: 0 4px 0 var(--learn-line);
 }
@@ -96,8 +97,8 @@
   outline-offset: 2px;
 }
 .learn-tab[aria-pressed="true"] {
-  background: var(--learn-accent);
-  color: var(--bg1);
+  background: var(--play);
+  color: var(--play-text);
 }
 
 .learn-streak {
@@ -147,7 +148,7 @@
   bottom: 24px;
   width: 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--unit, var(--learn-accent)) 55%, var(--bg1));
+  background: color-mix(in srgb, var(--unit, var(--learn-accent)) 55%, var(--control));
 }
 .trail-node {
   position: relative;
@@ -179,9 +180,9 @@
 .medal[data-badge="groove"] { color: var(--learn-accent); }
 .medal[data-badge="fill"] { color: var(--blue); }
 .medal[data-badge="crash"] { color: var(--green); }
-.medal-face { fill: var(--bg1); stroke: currentColor; stroke-width: 3; }
+.medal-face { fill: var(--control); stroke: currentColor; stroke-width: 3; }
 .medal-ribbon { fill: currentColor; opacity: 0.85; }
-.medal.is-earned .medal-face { fill: color-mix(in srgb, currentColor 22%, var(--bg1)); }
+.medal.is-earned .medal-face { fill: color-mix(in srgb, currentColor 22%, var(--control)); }
 .medal-icon path,
 .medal-icon circle,
 .medal-icon ellipse { fill: currentColor; }
@@ -189,7 +190,7 @@
 .medal[data-badge="rest"] .medal-icon path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
 .star-row { display: inline-flex; gap: 2px; }
-.star-row svg { width: 18px; height: 18px; fill: color-mix(in srgb, var(--learn-muted) 35%, var(--bg1)); }
+.star-row svg { width: 18px; height: 18px; fill: color-mix(in srgb, var(--learn-muted) 35%, var(--control)); }
 .star-row .is-on { fill: var(--learn-star); }
 .star-row.is-animated .is-on { animation: star-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .star-row.is-animated .is-on:nth-child(2) { animation-delay: 0.16s; }
@@ -223,11 +224,11 @@
   height: 64px;
   border-radius: 999px;
   border: 3px dashed var(--learn-line);
-  background: color-mix(in srgb, var(--learn-muted) 12%, var(--bg1));
+  background: color-mix(in srgb, var(--learn-muted) 12%, var(--control));
 }
 .album li.is-owned .album-seal {
   border-style: solid;
-  background: radial-gradient(circle at 35% 30%, var(--bg1), var(--learn-star) 42%, var(--kick));
+  background: radial-gradient(circle at 35% 30%, var(--control), var(--learn-star) 42%, var(--kick));
 }
 
 .learn-speak {
@@ -249,9 +250,9 @@
 
 .mascot { width: 104px; height: 104px; flex: 0 0 auto; overflow: visible; }
 .mascot-shell { fill: var(--snare); }
-.mascot-head { fill: color-mix(in srgb, var(--bg1) 88%, var(--yellow)); }
+.mascot-head { fill: color-mix(in srgb, var(--control) 88%, var(--yellow)); }
 .mascot-rim { fill: none; stroke: color-mix(in srgb, var(--snare) 70%, #000); stroke-width: 3; }
-.mascot-eyes circle { fill: var(--bg1); }
+.mascot-eyes circle { fill: var(--control); }
 .mascot-pupil { fill: var(--learn-ink) !important; }
 .mascot-mouth { fill: none; stroke: var(--learn-ink); stroke-width: 3; stroke-linecap: round; }
 .mascot.is-listen .mascot-mouth { fill: var(--learn-ink); }
@@ -277,8 +278,8 @@
   min-height: 180px;
   border-radius: 28px;
   overflow: hidden;
-  background: #140c22;
-  border: 4px solid var(--bg1);
+  background: var(--stage);
+  border: 4px solid var(--control);
 }
 .learn-canvas { width: 100%; height: 100%; display: block; }
 .learn-upper { display: none; }
@@ -320,7 +321,7 @@
   padding: 16px;
   text-align: center;
   border-radius: 28px;
-  background: color-mix(in srgb, var(--bg0) 94%, transparent);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
 }
 .learn-result .star-row svg { width: 72px; height: 72px; }
 .learn-praise { font-size: 1.45rem; font-weight: 800; max-width: 34rem; }
@@ -340,8 +341,8 @@
   padding: 0 28px;
   border: 0;
   border-radius: 999px;
-  background: var(--learn-accent);
-  color: var(--bg1);
+  background: var(--play);
+  color: var(--play-text);
   font-size: 1.45rem;
   box-shadow: 0 6px 0 color-mix(in srgb, var(--learn-accent) 65%, #000);
 }

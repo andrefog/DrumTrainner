@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
 import type { PieceId } from "../../types/score";
 import { lessonById } from "../curriculum";
 import type { LearnKit } from "../kit";
-import { progressProfile, type ActiveProfileProvider } from "../profile";
-import { seedStarterPlayers } from "../progress";
+import type { ActiveProfileProvider } from "../profile";
+import type { ProgressStore } from "../progress";
 import type { RewardEvent } from "../rewards";
 import { useLearnKit } from "../useLearnKit";
 import { LessonPlayer } from "./LessonPlayer";
@@ -17,31 +17,29 @@ import "./learn.css";
 type Pane = { kind: TrailPane } | { kind: "play"; lessonId: string } | { kind: "party" };
 
 export function LearnScreen({
+  progress,
+  profile,
   engine,
   pro,
   prepare,
   releaseCanvas,
   restoreSong,
-  profile,
   onClose,
 }: {
+  progress: ProgressStore;
+  profile: ActiveProfileProvider;
   engine: GameEngine;
   pro: boolean;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   restoreSong: () => void;
-  /** Swap this for the app-wide profile later. Defaults to the learn store. */
-  profile?: ActiveProfileProvider;
   onClose: () => void;
 }) {
-  const kit = useLearnKit();
-  const source = useMemo(() => {
-    seedStarterPlayers(kit.progress);
-    const provider = profile ?? progressProfile(kit.progress);
-    const id = provider.activeId();
-    if (id && kit.progress.active()?.id !== id) kit.progress.select(id);
-    return provider;
-  }, [kit, profile]);
+  const kit = useLearnKit({ progress });
+  useEffect(() => {
+    const id = profile.activeId();
+    if (id && progress.active()?.id !== id) progress.select(id);
+  }, [progress, profile]);
   const [pane, setPane] = useState<Pane>({ kind: "path" });
   const [loot, setLoot] = useState<string[]>([]);
   const [session, setSession] = useState(() => kit.session.snapshot());
@@ -61,7 +59,7 @@ export function LearnScreen({
     if (dirty.current) restoreSong();
   }, [restoreSong]);
 
-  const name = source.activeName() || kit.progress.active()?.name || "";
+  const name = profile.activeName() || progress.active()?.name || "";
   const model = buildTrail(kit.progress.cards(), {
     name,
     streak: kit.progress.streak().streak,

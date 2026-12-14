@@ -33,6 +33,8 @@ export function GameScreen({
   colors,
   covered,
   onMenu,
+  onLearn,
+  learnLabel,
   onProfile,
   onSheetForm,
   onMetronome,
@@ -47,6 +49,9 @@ export function GameScreen({
   colors: PieceColors;
   covered: boolean;
   onMenu: () => void;
+  onLearn: () => void;
+  /** Big play-screen entry. Null hides it; the drawer still has the item. */
+  learnLabel: string | null;
   onProfile: (profile: KitProfileId) => void;
   onSheetForm: (form: SheetFormPref) => void;
   onMetronome: (on: boolean) => void;
@@ -125,6 +130,11 @@ export function GameScreen({
         <button type="button" className="round-btn" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
         </button>
+        {learnLabel ? (
+          <button type="button" className="learn-entry is-kid" onClick={onLearn}>
+            {learnLabel}
+          </button>
+        ) : null}
         <button
           type="button"
           className="round-btn play-btn"

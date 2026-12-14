@@ -13,6 +13,16 @@ describe("active profile provider", () => {
     expect(profile.activeName()).toBe("Liz");
   });
 
+  it("reuses the app-wide progress store", () => {
+    const owned = createLearnKit({ storage: new MemoryStorage(), id: () => "liz-id" });
+    owned.progress.create("Liz");
+    const shared = createLearnKit({ progress: owned.progress });
+    const profile = progressProfile(shared.progress);
+    expect(shared.progress).toBe(owned.progress);
+    expect(profile.activeId()).toBe("liz-id");
+    expect(profile.activeName()).toBe("Liz");
+  });
+
   it("stays empty until a learner exists", () => {
     const kit = createLearnKit({ storage: new MemoryStorage() });
     const profile = progressProfile(kit.progress);

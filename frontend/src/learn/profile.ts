@@ -2,8 +2,7 @@ import type { ProgressStore } from "./progress";
 
 /**
  * Who is learning right now.
- * The learn screen reads the active learner through this seam so an app-wide
- * profile picker can replace it later and still use the same progress store.
+ * The shell passes this over the same ProgressStore the profile picker uses.
  */
 export interface ActiveProfileProvider {
   activeId(): string | null;
