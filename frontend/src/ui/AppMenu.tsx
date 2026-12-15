@@ -17,6 +17,8 @@ export function AppMenu({
   onSettings,
   onTheme,
   onProfiles,
+  onLearn,
+  learnLabel,
 }: {
   busy: boolean;
   theme: ThemeId;
@@ -29,6 +31,8 @@ export function AppMenu({
   onSettings: () => void;
   onTheme: (theme: ThemeId) => void;
   onProfiles: () => void;
+  onLearn: () => void;
+  learnLabel: string;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -53,6 +57,7 @@ export function AppMenu({
           />
         </div>
         {error ? <p className="menu-error" role="alert">{error}</p> : null}
+        <button type="button" className="menu-item" onClick={onLearn}>{learnLabel}</button>
         <button type="button" className="menu-item" onClick={onDrills}>Treinos</button>
         <button type="button" className="menu-item" onClick={onMapping}>Dispositivo</button>
         <button type="button" className="menu-item" onClick={onSettings}>Configurações</button>

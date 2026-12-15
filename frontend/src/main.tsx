@@ -9,4 +9,4 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-mountLearnDebug();
+if (import.meta.env.DEV) mountLearnDebug();

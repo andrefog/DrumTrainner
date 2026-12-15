@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KitProfileId } from "../input/kitProfile";
+import { COPY } from "../learn/copy";
+import { progressProfile } from "../learn/profile";
+import { useLearnBridge } from "../learn/ui/bridge";
+import { LearnScreen } from "../learn/ui/LearnScreen";
 import { PRESETS } from "../score/presets";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import type { ThemeId } from "../theme/themes";
@@ -28,6 +32,7 @@ export function Shell() {
   const [drills, setDrills] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [learning, setLearning] = useState(false);
   const [menuError, setMenuError] = useState("");
   const [mapRev, setMapRev] = useState(0);
   const [colorProfile, setColorProfile] = useState<KitProfileId>("generic");
@@ -35,6 +40,26 @@ export function Shell() {
   const applied = useRef<string | null>(null);
   const player = profiles.active;
   const theme: ThemeId = player?.prefs.theme ?? "infantil";
+  const learn = useLearnBridge(trainer);
+  const profile = useMemo(() => progressProfile(profiles.store), [profiles.store]);
+  const summarySeq = trainer.hud.summarySeq;
+  const dismissSummary = trainer.setDismissedSummary;
+
+  useEffect(() => {
+    if (learning) dismissSummary(summarySeq);
+  }, [learning, summarySeq, dismissSummary]);
+
+  function openLearn() {
+    if (!player) {
+      setMenu(false);
+      setPicking(true);
+      return;
+    }
+    trainer.engine.clock.pause();
+    setMenu(false);
+    setDrills(false);
+    setLearning(true);
+  }
 
   const save = useCallback(
     (patch: Parameters<typeof profiles.save>[1]) => {
@@ -88,7 +113,9 @@ export function Shell() {
           noteStyle={ui.noteStyle}
           sheetForm={ui.sheetForm}
           colors={colors}
-          covered={drills}
+          covered={drills || learning}
+          learnLabel={player?.kind === "kid" ? COPY.trail.entry : null}
+          onLearn={openLearn}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -115,7 +142,9 @@ export function Shell() {
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
             onTheme={(next) => save({ theme: next })}
-            onProfiles={() => { setMenu(false); setPicking(true); }}
+            onProfiles={() => { setMenu(false); setLearning(false); setPicking(true); }}
+            onLearn={openLearn}
+            learnLabel={COPY.trail.entry}
           />
         ) : null}
         {drills ? (
@@ -198,7 +227,22 @@ export function Shell() {
             onClose={() => setSettings(false)}
           />
         ) : null}
-        {trainer.openSummary ? (
+        {learning && player ? (
+          <LearnScreen
+            progress={profiles.store}
+            profile={profile}
+            engine={learn.engine}
+            pro={player.prefs.pro}
+            prepare={learn.prepare}
+            releaseCanvas={learn.releaseCanvas}
+            restoreSong={learn.restoreSong}
+            onClose={() => {
+              setLearning(false);
+              profiles.refresh();
+            }}
+          />
+        ) : null}
+        {!learning && trainer.openSummary ? (
           <Modal title="Resumo da música" onClose={() => trainer.setDismissedSummary(trainer.hud.summarySeq)}>
             <SummaryModal
               summary={trainer.openSummary}

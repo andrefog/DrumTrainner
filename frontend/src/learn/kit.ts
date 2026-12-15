@@ -24,14 +24,16 @@ export type LearnKit = {
 
 export function createLearnKit(options: {
   storage?: KeyValueStorage;
+  /** App-wide store. When set, the kit does not open a second copy. */
+  progress?: ProgressStore;
   catalog?: Curriculum;
   now?: () => Date;
   id?: () => string;
   sessionMinutes?: number;
 } = {}): LearnKit {
   const rewards = new RewardBus();
-  const catalog = options.catalog ?? STARTER_CURRICULUM;
-  const progress = new ProgressStore({
+  const catalog = options.progress?.catalog ?? options.catalog ?? STARTER_CURRICULUM;
+  const progress = options.progress ?? new ProgressStore({
     storage: options.storage ?? learnLocalStorage,
     catalog,
     rewards,

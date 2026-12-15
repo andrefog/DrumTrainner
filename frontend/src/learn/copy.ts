@@ -6,6 +6,9 @@
 export const STICKERS = {
   bumbo: { id: "sticker-bumbo", name: "Bumbo dourado", line: "Você ganhou o adesivo do bumbo dourado!" },
   caixa: { id: "sticker-caixa", name: "Caixa sorridente", line: "A caixa sorriu para você. Novo adesivo!" },
+  colcheias: { id: "sticker-colcheias", name: "Colcheias da caixa", line: "Colcheias na caixa. Novo adesivo!" },
+  pausas: { id: "sticker-pausas", name: "Pausa esperta", line: "Você respeitou a pausa. Adesivo novo!" },
+  acentos: { id: "sticker-acentos", name: "Acento forte", line: "O acento ficou forte. Olha o adesivo!" },
   juntos: { id: "sticker-juntos", name: "Dupla bumbo e caixa", line: "Bumbo e caixa viraram uma dupla. Olha o adesivo!" },
   chimbal: { id: "sticker-chimbal", name: "Chimbal brilhante", line: "O chimbal brilhou. Adesivo novo na coleção!" },
   rock: { id: "sticker-rock", name: "Banda de rock", line: "Sua banda de rock ganhou um adesivo!" },
@@ -20,51 +23,69 @@ export const STICKERS = {
 
 export type StickerDef = (typeof STICKERS)[keyof typeof STICKERS];
 
+const STICKER_BY_ID = new Map<string, StickerDef>(Object.values(STICKERS).map((sticker) => [sticker.id, sticker]));
+
+export function stickerById(id: string): StickerDef | null {
+  return STICKER_BY_ID.get(id) ?? null;
+}
+
 export const COPY = {
   artist: "Modo Aprender",
   players: {
     starter: ["Liz", "André"],
   },
   units: {
-    u1: {
-      title: "Conhecendo o bumbo",
-      description: "O pulso da música começa no bumbo. Depois a caixa entra para conversar.",
+    c1: {
+      title: "A caixa marca o tempo",
+      description: "Só a caixa, no pulso. Depois vêm padrões novos.",
     },
-    u2: {
+    c2: {
+      title: "Caixa e bumbo",
+      description: "O bumbo entra e conversa com a caixa.",
+    },
+    c3: {
       title: "O chimbal entra",
-      description: "O chimbal marca as colcheias e nasce o primeiro groove de rock.",
+      description: "O chimbal marca as colcheias e nasce o primeiro groove.",
     },
-    u3: {
+    c4: {
       title: "Viradas e crash",
       description: "Uma virada curta nos toms e um crash bem no tempo 1.",
     },
   },
   lessons: {
-    "u1-bumbo": {
-      title: "Conhecendo o bumbo",
-      description: "Semínimas no bumbo, bem devagar. Um toque em cada tempo.",
+    "c1-pulso": {
+      title: "Sequência de caixa",
+      description: "Um toque da caixa em cada tempo. Segura o pulso.",
     },
-    "u1-caixa": {
-      title: "Olá caixa",
-      description: "A caixa fala nos tempos 2 e 4. O metrônomo marca o pulso.",
+    "c1-colcheias": {
+      title: "Colcheias na caixa",
+      description: "Dois toques da caixa em cada tempo.",
     },
-    "u1-juntos": {
-      title: "Bumbo e caixa juntos",
-      description: "Bumbo no 1 e no 3, caixa no 2 e no 4. Os dois juntos já parecem música.",
+    "c1-pausas": {
+      title: "Caixa e pausa",
+      description: "Toca, descansa, toca, descansa.",
     },
-    "u2-chimbal": {
+    "c1-acentos": {
+      title: "Acentos na caixa",
+      description: "Forte no 2 e no 4. Macio no 1 e no 3.",
+    },
+    "c2-dupla": {
+      title: "Caixa e bumbo",
+      description: "Bumbo no 1 e no 3. Caixa no 2 e no 4.",
+    },
+    "c3-chimbal": {
       title: "O chimbal entra",
       description: "Colcheias no chimbal: mais forte no tempo e mais leve no meio.",
     },
-    "u3-virada": {
-      title: "Viradinha nos toms",
-      description: "Dois compassos de base, uma virada nos toms e a base volta.",
-    },
-    "u2-rock": {
+    "c3-groove": {
       title: "Meu primeiro groove de rock",
       description: "Chimbal em colcheias, bumbo no 1 e no 3, caixa no 2 e no 4.",
     },
-    "u3-crash": {
+    "c4-virada": {
+      title: "Viradinha nos toms",
+      description: "Dois compassos de base, uma virada nos toms e a base volta.",
+    },
+    "c4-crash": {
       title: "Crash no tempo 1",
       description: "O crash junto com o bumbo no tempo 1. A caixa responde no 2 e no 4.",
     },
@@ -91,7 +112,7 @@ export const COPY = {
   },
   call: {
     idle: "Pronta para começar?",
-    listen: "Escuta comigo",
+    listen: "Ouça!",
     yourTurn: "Sua vez!",
     result: "Olha só",
   },
@@ -122,6 +143,24 @@ export const COPY = {
   },
   pro: {
     accuracy: (accuracy: number) => `${accuracy}% de acerto`,
+  },
+  trail: {
+    entry: "Aprender",
+    hello: (name: string) => (name ? `Oi, ${name}!` : "Oi!"),
+    pick: "Escolhe uma conquista!",
+    path: "Trilha",
+    medals: "Medalhas",
+    stickers: "Adesivos",
+    play: "Tocar",
+    again: "De novo",
+    rest: "Descansar",
+    back: "Voltar",
+    party: "Eba!",
+    close: "Fechar",
+    locked: "Fechada",
+    earned: "Conquistada",
+    emptyAlbum: "Seus adesivos vão aparecer aqui.",
+    days: (days: number) => (days === 1 ? "1 dia" : `${days} dias`),
   },
   debug: {
     title: "Modo Aprender",

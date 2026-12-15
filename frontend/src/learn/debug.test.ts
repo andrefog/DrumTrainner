@@ -17,7 +17,7 @@ describe("learn debug entry", () => {
     expect(text).toContain("Modo Aprender");
     expect(text).toContain("Liz");
     expect(text).toContain("1 lição aberta");
-    expect(text).toContain("Conhecendo o bumbo");
+    expect(text).toContain("Sequência de caixa");
   });
 });
 

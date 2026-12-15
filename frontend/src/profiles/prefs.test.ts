@@ -23,13 +23,13 @@ describe("profile preferences", () => {
     if (!created.ok) throw new Error("create");
     expect(created.player.prefs.theme).toBe("claro");
     expect(created.player.prefs.pro).toBe(true);
-    store.record("u1-bumbo", { score: 1, accuracy: 100, perfect: 4, good: 0, miss: 0, maxCombo: 4, averageMs: 0, tendency: "no tempo" }, 80);
+    store.record("c1-pulso", { score: 1, accuracy: 100, perfect: 4, good: 0, miss: 0, maxCombo: 4, averageMs: 0, tendency: "no tempo" }, 80);
     expect(store.patchPrefs(created.player.id, { theme: "escuro", metronome: false, volume: 0.4, lastPresetId: "groove_verso" })).toBe(true);
     const again = new ProgressStore({ storage });
     expect(again.active()?.prefs.theme).toBe("escuro");
     expect(again.active()?.prefs.volume).toBe(0.4);
     expect(again.active()?.prefs.lastPresetId).toBe("groove_verso");
-    expect(again.starsOf("u1-bumbo")).toBeGreaterThan(0);
+    expect(again.starsOf("c1-pulso")).toBeGreaterThan(0);
     expect(parsePrefs({ theme: "nope", volume: 4 }, "kid").theme).toBe("infantil");
     expect(parsePrefs({ theme: "nope", volume: 4 }, "kid").volume).toBe(1);
   });

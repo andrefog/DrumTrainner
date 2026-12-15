@@ -35,6 +35,14 @@ export type Lesson = {
   unitId: string;
   title: string;
   description: string;
+  /**
+   * Medal drawn on the trail. Known ids have their own drawing;
+   * any other non-empty id still renders a generic medal, so a new
+   * achievement does not need a code change.
+   */
+  badge: string;
+  /** Sticker id granted the first time the lesson is passed. */
+  stickerId: string | null;
   pieces: readonly PieceId[];
   bpmMin: number;
   bpmTarget: number;
@@ -53,6 +61,8 @@ export type Unit = {
   description: string;
   order: number;
   lessonIds: readonly string[];
+  /** Sticker granted when this unit unlocks. Null on the unit that starts open. */
+  unlockStickerId: string | null;
 };
 
 export type Curriculum = {

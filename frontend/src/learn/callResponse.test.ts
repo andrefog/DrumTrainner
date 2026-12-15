@@ -16,7 +16,7 @@ describe("call and response", () => {
     expect(callPrompt(state.phase)).toBe("Pronta para começar?");
     state = callStep(state, { type: "start", bpm: 60 });
     expect(state).toMatchObject({ phase: "ouvir", round: 1 });
-    expect(callPrompt(state.phase)).toBe("Escuta comigo");
+    expect(callPrompt(state.phase)).toBe("Ouça!");
 
     expect(callStep(state, { type: "again" })).toBe(state);
     state = callStep(state, { type: "guide-done" });
@@ -36,7 +36,7 @@ describe("call and response", () => {
   });
 
   it("plays one round through the injected playback and loops", async () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "u1-bumbo");
+    const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
     if (!lesson) throw new Error("missing");
     const events: string[] = [];
     const playback: PhrasePlayback = {
@@ -61,7 +61,7 @@ describe("call and response", () => {
   });
 
   it("stops during ouvir and does not ask the child to play", async () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "u1-bumbo");
+    const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
     if (!lesson) throw new Error("missing");
     let release: () => void = () => {};
     let turns = 0;
@@ -85,7 +85,7 @@ describe("call and response", () => {
   });
 
   it("ignores a second play request while the child is still listening", async () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "u1-bumbo");
+    const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
     if (!lesson) throw new Error("missing");
     let release: () => void = () => {};
     const playback: PhrasePlayback = {

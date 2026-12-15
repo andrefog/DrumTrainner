@@ -6,9 +6,9 @@ import { planRewards, RewardBus } from "./rewards";
 
 describe("rewards", () => {
   it("celebrates a first pass, three stars, and a newly opened unit", () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "u1-juntos");
-    const first = unitById(STARTER_CURRICULUM, "u1");
-    const second = unitById(STARTER_CURRICULUM, "u2");
+    const lesson = lessonById(STARTER_CURRICULUM, "c2-dupla");
+    const first = unitById(STARTER_CURRICULUM, "c1");
+    const second = unitById(STARTER_CURRICULUM, "c2");
     if (!lesson || !first || !second) throw new Error("missing");
     const planned = planRewards({
       lesson,
@@ -24,7 +24,7 @@ describe("rewards", () => {
     expect(planned.stickers).toEqual([
       STICKERS.juntos.id,
       STICKERS.threeStars.id,
-      STICKERS.unitHats.id,
+      STICKERS.bumbo.id,
       STICKERS.streak3.id,
     ]);
     expect(planned.events.every((event) => event.mascot.includes("mascote"))).toBe(true);
@@ -32,8 +32,8 @@ describe("rewards", () => {
   });
 
   it("does not grant the same sticker twice", () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "u1-bumbo");
-    const unit = unitById(STARTER_CURRICULUM, "u1");
+    const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
+    const unit = unitById(STARTER_CURRICULUM, "c1");
     if (!lesson || !unit) throw new Error("missing");
     const again = planRewards({
       lesson,
@@ -43,11 +43,11 @@ describe("rewards", () => {
       unlockedUnitsAfter: [unit],
       previousStreak: 3,
       streak: 3,
-      ownedStickers: [STICKERS.bumbo.id, STICKERS.threeStars.id],
+      ownedStickers: [STICKERS.caixa.id, STICKERS.threeStars.id],
     });
     expect(again.events.map((event) => event.kind)).toEqual(["three-stars"]);
     expect(again.events[0]?.stickerId).toBeNull();
-    expect(again.stickers).toEqual([STICKERS.bumbo.id, STICKERS.threeStars.id]);
+    expect(again.stickers).toEqual([STICKERS.caixa.id, STICKERS.threeStars.id]);
   });
 
   it("delivers events to subscribers and lets them leave", () => {

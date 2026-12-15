@@ -14,21 +14,6 @@ export type RewardEvent = {
 
 export type RewardListener = (event: RewardEvent) => void;
 
-const LESSON_STICKER: Record<string, string> = {
-  "u1-bumbo": STICKERS.bumbo.id,
-  "u1-caixa": STICKERS.caixa.id,
-  "u1-juntos": STICKERS.juntos.id,
-  "u2-chimbal": STICKERS.chimbal.id,
-  "u2-rock": STICKERS.rock.id,
-  "u3-virada": STICKERS.toms.id,
-  "u3-crash": STICKERS.crash.id,
-};
-
-const UNIT_STICKER: Record<string, string> = {
-  u2: STICKERS.unitHats.id,
-  u3: STICKERS.unitFills.id,
-};
-
 export class RewardBus {
   private readonly listeners = new Set<RewardListener>();
 
@@ -58,7 +43,7 @@ export function planRewards(input: {
   const events: RewardEvent[] = [];
   const justPassed = input.previousStars < input.lesson.goal.minStars && input.nextStars >= input.lesson.goal.minStars;
   if (justPassed) {
-    events.push(event("lesson-complete", COPY.rewards.lesson(input.lesson.title), COPY.rewards.mascot.lesson, grant(stickers, LESSON_STICKER[input.lesson.id]), input.lesson.id, null));
+    events.push(event("lesson-complete", COPY.rewards.lesson(input.lesson.title), COPY.rewards.mascot.lesson, grant(stickers, input.lesson.stickerId), input.lesson.id, null));
   }
   if (input.previousStars < 3 && input.nextStars >= 3) {
     events.push(event("three-stars", COPY.rewards.three(input.lesson.title), COPY.rewards.mascot.three, grant(stickers, STICKERS.threeStars.id), input.lesson.id, null));
@@ -66,7 +51,7 @@ export function planRewards(input: {
   const before = new Set(input.unlockedUnitsBefore.map((unit) => unit.id));
   for (const unit of input.unlockedUnitsAfter) {
     if (before.has(unit.id)) continue;
-    events.push(event("unit-unlocked", COPY.rewards.unit(unit.title), COPY.rewards.mascot.unit, grant(stickers, UNIT_STICKER[unit.id]), null, unit.id));
+    events.push(event("unit-unlocked", COPY.rewards.unit(unit.title), COPY.rewards.mascot.unit, grant(stickers, unit.unlockStickerId), null, unit.id));
   }
   if (input.previousStreak < 3 && input.streak >= 3) {
     events.push(event("streak", COPY.rewards.streak3, COPY.rewards.mascot.streak, grant(stickers, STICKERS.streak3.id), null, null));
@@ -77,7 +62,7 @@ export function planRewards(input: {
   return { events, stickers };
 }
 
-function grant(stickers: string[], id: string | undefined): string | null {
+function grant(stickers: string[], id: string | null | undefined): string | null {
   if (!id || stickers.includes(id)) return null;
   stickers.push(id);
   return id;
