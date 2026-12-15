@@ -8,6 +8,7 @@ describe("device auto-detect", () => {
     expect(detectKitProfile({ name: "ALESIS Nitro XL", manufacturer: "" })).toBe("alesis-nitro-pro-xl");
     expect(detectKitProfile({ name: "Impact", manufacturer: "Alesis" })).toBe("generic");
     expect(detectKitProfile({ name: "Keystation 49", manufacturer: "M-Audio" })).toBe("generic");
+    expect(detectKitProfile({ name: "Alesis Nitro Pro XL", manufacturer: "Alesis" })).toBe("alesis-nitro-pro-xl");
   });
 });
 

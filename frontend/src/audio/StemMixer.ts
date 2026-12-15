@@ -3,129 +3,83 @@ import { clampSpeed } from "../train/speed";
 import type { ScoreAudio, StemId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
 import { monoPrefix, stereoToBuffer, sumMono } from "./mixBuffers";
-import { prerollDelay } from "./transport";
 import { stretchBuffer } from "./timeStretch";
+import {
+  DEFAULT_STEM_MUTE,
+  MIXER_STEM_IDS,
+  distinctFullMix,
+  playbackSkipReason,
+  scoreHasMixerAudio,
+  stemEntries,
+  type StemMuteState,
+} from "./stemCatalog";
+import { StemRouter } from "./stemRouting";
+import { planStemStart } from "./stemSync";
 
-export type StemMuteState = Record<StemId, boolean>;
-
-/** Default: accompaniment on, drums guide off. */
-export const DEFAULT_STEM_MUTE: StemMuteState = {
-  vocals: false,
-  other: false,
-  bass: false,
-  drums: true,
+export {
+  DEFAULT_STEM_MUTE,
+  playbackSkipReason,
+  scoreHasMixerAudio,
+  type StemMuteState,
 };
-
-const STEM_URL_KEYS: Record<StemId, keyof ScoreAudio> = {
-  drums: "drums",
-  bass: "bass",
-  other: "other",
-  vocals: "vocals",
-};
-
-const MIXER_STEM_IDS: StemId[] = ["vocals", "bass", "other", "drums"];
-
-/**
- * True when the score `audio` contract already has stem URLs the mixer can use.
- * UI should enable Ouvir/Solo from this — do not wait on decode timing.
- */
-export function scoreHasMixerAudio(audio: ScoreAudio | null | undefined): boolean {
-  if (!audio) return false;
-  const named = MIXER_STEM_IDS.map((id) => audio[STEM_URL_KEYS[id]]).filter(
-    (u): u is string => typeof u === "string" && u.length > 0,
-  );
-  if (named.length >= 2) return true;
-  // Fixture / legacy: drums + drumless backing is a valid two-bus mix
-  if (audio.drums && audio.backing) return true;
-  if (named.length >= 1 && audio.backing) return true;
-  return false;
-}
 
 /**
  * Loads score stems and mixes them against AudioContext, synced to transport origin.
- * Gain nodes handle mute/solo; musical time still comes only from AudioClock.
+ * Catalog, gain routing, and the start plan live in their own modules.
  */
 export class StemMixer {
   private clock: AudioClock;
+  private router: StemRouter;
   private buffers = new Map<StemId, AudioBuffer>();
   private gains = new Map<StemId, GainNode>();
   private sources = new Map<StemId, AudioBufferSourceNode>();
-  private mute: StemMuteState = { ...DEFAULT_STEM_MUTE };
-  private solo: StemId | null = null;
-  private volumes: Partial<Record<StemId, number>> = {};
   private fullMixBuffer: AudioBuffer | null = null;
-  private fullMixEnabled = false;
   private master: GainNode | null = null;
   private playing = false;
   private loadGeneration = 0;
   private stretched = new Map<string, AudioBuffer>();
   private stretchToken = 0;
-  /** Set only after a decode that kept every requested stem. Failures stay uncached so a retry can run. */
   private decodedKey = "";
   private audibleCache: { samples: Float32Array; sampleRate: number } | null | undefined = undefined;
   private analysisCache: { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null | undefined = undefined;
-  /** Shown in the mixer when decode or start fails. Null when playback is fine. */
   playbackError: string | null = null;
   userBackingName = "";
-  private masterVolume = 0.85;
-  private suspended = false;
+  private fullMixNode: GainNode | null = null;
 
   constructor(clock: AudioClock) {
     this.clock = clock;
+    this.router = new StemRouter(DEFAULT_STEM_MUTE);
   }
 
   getMuteState(): StemMuteState {
-    return { ...this.mute };
+    return { ...this.router.mute };
   }
 
   getSolo(): StemId | null {
-    return this.solo;
+    return this.router.solo;
   }
 
-  /** Reset mute/solo to trainer defaults (accompaniment on, drums guide off). */
   resetMixControls() {
-    this.mute = { ...DEFAULT_STEM_MUTE };
-    this.solo = null;
+    this.router.reset(DEFAULT_STEM_MUTE);
     this.applyGains();
   }
 
-  /** True when accompaniment stems (not only silent fixture drums) are loaded. */
   hasStems(): boolean {
-    return (
-      this.buffers.has("vocals") ||
-      this.buffers.has("bass") ||
-      this.buffers.has("other") ||
-      this.buffers.has("drums")
-    );
+    return MIXER_STEM_IDS.some((id) => this.buffers.has(id));
   }
 
-  /** Multi-stem Demucs mix available for mute/solo playback. */
   hasMixerStems(): boolean {
-    let n = 0;
-    for (const id of MIXER_STEM_IDS) {
-      if (this.buffers.has(id)) n += 1;
-    }
-    return n >= 2;
+    return MIXER_STEM_IDS.filter((id) => this.buffers.has(id)).length >= 2;
   }
 
   loadedStemIds(): StemId[] {
     return MIXER_STEM_IDS.filter((id) => this.buffers.has(id));
   }
 
-  /** Original stereo mix, kept so Mix completo can bypass the stems. */
   hasFullMix(): boolean {
     return this.fullMixBuffer != null;
   }
 
-  /**
-   * Mono prefix for alignment. The drum stem wins when Demucs has produced one;
-   * otherwise the full mix or the single chart file is the raw fallback.
-   */
-  /**
-   * Full song mix for leading-silence detection: the original file when we
-   * have it, otherwise every loaded stem summed together. Never the drum
-   * stem alone, so a bass or guitar intro is not treated as silence.
-   */
   audibleMix(): { samples: Float32Array; sampleRate: number } | null {
     if (this.audibleCache !== undefined) return this.audibleCache;
     this.audibleCache = this.mixForSilence();
@@ -144,7 +98,6 @@ export class StemMixer {
       this.dropLoadedAudio();
       return false;
     }
-
     const entries = stemEntries(audio);
     const fullMixUrl = distinctFullMix(audio, entries);
     const key = `${entries.map((entry) => `${entry.id}:${entry.url}`).join("|")}|full:${fullMixUrl ?? ""}`;
@@ -168,40 +121,29 @@ export class StemMixer {
     ]);
 
     if (generation !== this.loadGeneration) return false;
-
-    if (!this.buffers.size && (failures.length || entries.length)) {
-      this.playbackError = `Não foi possível decodificar o áudio (${failures.join("; ") || "formato não suportado"}). Nada será tocado além do metrônomo.`;
-    } else if (failures.length) {
-      this.playbackError = `Algumas faixas não abriram: ${failures.join("; ")}.`;
-    } else {
-      this.playbackError = null;
-      this.decodedKey = key;
-    }
-
+    this.noteDecode(entries.length, failures, key);
     this.ensureGraph();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
     return this.hasMixerStems();
   }
 
   setMuted(id: StemId, muted: boolean) {
-    this.mute[id] = muted;
+    this.router.setMuted(id, muted);
     this.applyGains();
   }
 
-  /** Linear gain on top of mute/solo. 0 silences the stem even when it is not muted. */
   setVolume(id: StemId, volume: number) {
-    this.volumes[id] = Math.min(1, Math.max(0, volume));
+    this.router.setVolume(id, volume);
     this.applyGains();
   }
 
   setMaster(volume: number) {
-    this.masterVolume = Math.min(1, Math.max(0, volume));
+    this.router.setMaster(volume);
     this.applyMaster();
   }
 
-  /** Silence every stem. Used when a partial kit must not keep playing the mp3. */
   setSuspended(on: boolean) {
-    this.suspended = on;
+    this.router.setSuspended(on);
     this.applyMaster();
   }
 
@@ -209,14 +151,14 @@ export class StemMixer {
     if (!this.master || !this.clock.ctx) return;
     const now = this.clock.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
-    this.master.gain.setValueAtTime(this.suspended ? 0 : this.masterVolume, now);
+    this.master.gain.setValueAtTime(this.router.suspended ? 0 : this.router.masterVolume, now);
   }
 
   loadUserBacking(buffer: AudioBuffer, name: string) {
     this.buffers.set("other", buffer);
     this.userBackingName = name;
-    this.mute.other = false;
-    this.mute.drums = true;
+    this.router.setMuted("other", false);
+    this.router.setMuted("drums", true);
     this.playbackError = null;
     this.ensureGraph();
     this.applyGains();
@@ -224,15 +166,11 @@ export class StemMixer {
   }
 
   setFullMix(on: boolean) {
-    this.fullMixEnabled = on && this.fullMixBuffer != null;
+    this.router.setFullMix(on, this.fullMixBuffer != null);
     this.applyGains();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
   }
 
-  /**
-   * Browser separation result. `noDrums` is bass+other+vocals.
-   * When the individual stems exist they replace that sum so the mixer can solo them.
-   */
   loadLocal(parts: {
     sampleRate: number;
     noDrums: Stereo;
@@ -265,14 +203,10 @@ export class StemMixer {
   }
 
   setSolo(id: StemId | null) {
-    this.solo = id;
+    this.router.setSolo(id);
     this.applyGains();
   }
 
-  /**
-   * Build pitch-preserving copies before the clock changes rate.
-   * Rate 1 uses the original buffers.
-   */
   async preparePlaybackRate(rate: number): Promise<void> {
     const next = clampSpeed(rate);
     const token = ++this.stretchToken;
@@ -301,7 +235,6 @@ export class StemMixer {
     return longest;
   }
 
-  /** Call when transport starts or resumes so stems align to AudioContext origin. */
   syncToTransport() {
     if (!this.buffers.size) return;
     if (!this.clock.playing || this.clock.paused) {
@@ -315,37 +248,45 @@ export class StemMixer {
     this.stopSources();
   }
 
+  isPlaying() {
+    return this.playing;
+  }
+
+  private noteDecode(entryCount: number, failures: string[], key: string) {
+    if (!this.buffers.size && (failures.length || entryCount)) {
+      this.playbackError = `Não foi possível decodificar o áudio (${failures.join("; ") || "formato não suportado"}). Nada será tocado além do metrônomo.`;
+    } else if (failures.length) {
+      this.playbackError = `Algumas faixas não abriram: ${failures.join("; ")}.`;
+    } else {
+      this.playbackError = null;
+      this.decodedKey = key;
+    }
+  }
+
   private ensureGraph() {
     const ctx = this.clock.ensure();
     if (!this.master) {
       this.master = ctx.createGain();
-      this.master.gain.value = this.suspended ? 0 : this.masterVolume;
+      this.master.gain.value = this.router.suspended ? 0 : this.router.masterVolume;
       this.master.connect(ctx.destination);
     }
     for (const id of this.buffers.keys()) {
       if (!this.gains.has(id)) {
-        const g = ctx.createGain();
-        g.connect(this.master);
-        this.gains.set(id, g);
+        const gain = ctx.createGain();
+        gain.connect(this.master);
+        this.gains.set(id, gain);
       }
     }
     this.applyGains();
-  }
-
-  private gainFor(id: StemId): number {
-    if (this.fullMixEnabled) return 0;
-    const volume = this.volumes[id] ?? 1;
-    if (this.solo) return this.solo === id ? volume : 0;
-    return this.mute[id] ? 0 : volume;
   }
 
   private applyGains() {
     const ctx = this.clock.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
-    for (const [id, g] of this.gains) {
-      g.gain.cancelScheduledValues(now);
-      g.gain.setValueAtTime(this.gainFor(id), now);
+    for (const [id, gain] of this.gains) {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(this.router.gainFor(id), now);
     }
   }
 
@@ -374,36 +315,38 @@ export class StemMixer {
       this.playbackError = "O navegador ainda não liberou o áudio. Clique em Play outra vez.";
       return;
     }
-    const filePos = this.clock.audioTimeForBeat(beat);
-    const clamped = filePos > -1e-4 && filePos < 0 ? 0 : filePos;
     const rate = clampSpeed(this.clock.playbackRate);
-    const delay = prerollDelay(clamped, rate);
-    const offsetSec = clamped < 0 ? 0 : clamped;
-    const when = Math.max(ctx.currentTime + 0.02, this.clock.timeForBeat(beat)) + delay;
-    const playable = this.fullMixEnabled && this.fullMixBuffer ? [this.fullMixBuffer.duration] : [...this.buffers.values()].map((buf) => buf.duration);
-    const skip = playbackSkipReason(offsetSec, playable);
-
-    if (skip === "past-end") {
+    const playable = this.router.fullMixEnabled && this.fullMixBuffer
+      ? [this.fullMixBuffer.duration]
+      : [...this.buffers.values()].map((buf) => buf.duration);
+    const plan = planStemStart({
+      filePos: this.clock.audioTimeForBeat(beat),
+      rate,
+      audioNow: ctx.currentTime,
+      beatTime: this.clock.timeForBeat(beat),
+      durations: playable,
+      stretchReady: this.hasStretchFor(rate),
+    });
+    if (plan.error === "past-end") {
       this.playbackError = "O playhead já passou do fim do áudio. Use Parar e Zerar para ouvir do início.";
       return;
     }
-    if (rate < 0.999 && !this.hasStretchFor(rate)) {
+    if (plan.error === "stretching") {
       this.playbackError = "A velocidade ainda está sendo preparada. Clique em Play outra vez.";
       return;
     }
-
     let started = 0;
     const startOne = (sourceId: StemId, stretchId: string, buf: AudioBuffer, gain: GainNode) => {
       const play = this.bufferForPlayback(stretchId, buf, rate);
-      if (offsetSec >= buf.duration) return;
-      const bufferOffset = offsetSec / play.stretch;
+      if (plan.offsetSec >= buf.duration) return;
+      const bufferOffset = plan.offsetSec / play.stretch;
       if (bufferOffset >= play.buffer.duration) return;
       try {
         const src = ctx.createBufferSource();
         src.buffer = play.buffer;
         src.playbackRate.value = 1;
         src.connect(gain);
-        src.start(when, bufferOffset);
+        src.start(plan.when, bufferOffset);
         this.sources.set(sourceId, src);
         started += 1;
       } catch (err) {
@@ -411,8 +354,7 @@ export class StemMixer {
         this.playbackError = `Falha ao tocar o áudio (${detail}).`;
       }
     };
-
-    if (this.fullMixEnabled && this.fullMixBuffer) {
+    if (this.router.fullMixEnabled && this.fullMixBuffer) {
       startOne("vocals", "__full", this.fullMixBuffer, this.fullMixGain(ctx));
     } else {
       for (const [id, buf] of this.buffers) {
@@ -427,8 +369,6 @@ export class StemMixer {
     this.playing = started > 0;
   }
 
-  private fullMixNode: GainNode | null = null;
-
   private fullMixGain(ctx: AudioContext): GainNode {
     if (!this.master) this.ensureGraph();
     if (!this.fullMixNode) {
@@ -437,12 +377,8 @@ export class StemMixer {
     }
     const now = ctx.currentTime;
     this.fullMixNode.gain.cancelScheduledValues(now);
-    this.fullMixNode.gain.setValueAtTime(this.fullMixEnabled ? 1 : 0, now);
+    this.fullMixNode.gain.setValueAtTime(this.router.fullMixEnabled ? 1 : 0, now);
     return this.fullMixNode;
-  }
-
-  isPlaying() {
-    return this.playing;
   }
 
   private stretchKey(id: string, buffer: AudioBuffer, rate: number): string {
@@ -450,7 +386,7 @@ export class StemMixer {
   }
 
   private hasStretchFor(rate: number): boolean {
-    if (this.fullMixEnabled && this.fullMixBuffer) {
+    if (this.router.fullMixEnabled && this.fullMixBuffer) {
       return this.stretched.has(this.stretchKey("__full", this.fullMixBuffer, rate));
     }
     for (const [id, buffer] of this.buffers) {
@@ -466,12 +402,7 @@ export class StemMixer {
     return { buffer: cached, stretch: rate };
   }
 
-  private async decodeUrl(
-    url: string,
-    generation: number,
-    failures: string[],
-    label: string,
-  ): Promise<AudioBuffer | null> {
+  private async decodeUrl(url: string, generation: number, failures: string[], label: string): Promise<AudioBuffer | null> {
     try {
       const res = await fetch(url);
       if (!res.ok) {
@@ -495,7 +426,7 @@ export class StemMixer {
     this.stretched.clear();
     this.buffers.clear();
     this.fullMixBuffer = null;
-    this.fullMixEnabled = false;
+    this.router.fullMixEnabled = false;
     this.userBackingName = "";
     this.decodedKey = "";
     this.audibleCache = undefined;
@@ -517,31 +448,4 @@ export class StemMixer {
     if (!raw || raw.length <= 1) return null;
     return { ...monoPrefix(raw), kind: "raw" };
   }
-}
-
-/** Backing URL that is not already one of the stem buses. That file is the full mix. */
-function distinctFullMix(audio: ScoreAudio, entries: { url: string }[]): string | null {
-  if (!audio.backing) return null;
-  if (entries.some((entry) => entry.url === audio.backing)) return null;
-  return audio.backing;
-}
-
-function stemEntries(audio: ScoreAudio): { id: StemId; url: string }[] {
-  const entries: { id: StemId; url: string }[] = [];
-  for (const id of MIXER_STEM_IDS) {
-    const url = audio[STEM_URL_KEYS[id]];
-    if (url) entries.push({ id, url });
-  }
-  // Legacy / fixture two-file scores: drums + drumless backing as "other"
-  if (entries.length <= 1 && audio.backing && !entries.some((entry) => entry.id === "other")) {
-    entries.push({ id: "other", url: audio.backing });
-  }
-  return entries;
-}
-
-/** Why a file position cannot start a buffer. */
-export function playbackSkipReason(filePos: number, durations: number[]): "past-end" | null {
-  const longest = durations.reduce((max, dur) => Math.max(max, dur), 0);
-  if (longest > 0 && filePos >= longest - 0.02) return "past-end";
-  return null;
 }

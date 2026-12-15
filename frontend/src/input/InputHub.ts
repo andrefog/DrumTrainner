@@ -3,6 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import { DEBOUNCE_MS, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { BindingStore, bookFromLegacy, type Binding, type InputKind } from "./bindings";
+import { detectKitProfile } from "./kitProfile";
 import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
 export type MidiDevice = { id: string; name: string; manufacturer: string };
@@ -22,6 +23,8 @@ export class InputHub {
   midiAccess: MIDIAccess | null = null;
   activeInput: MIDIInput | null = null;
   selectedId = "";
+  /** Kit preset chosen from the connected port name. XL notes apply when this is the XL. */
+  presetId = "generic";
   status: MidiStatus = "disconnected";
   learnPiece: PieceId | null = null;
   lastKind: InputKind | null = null;
@@ -136,6 +139,7 @@ export class InputHub {
     }
     this.activeInput = input;
     input.onmidimessage = (event) => this._onMidi(event);
+    this.presetId = detectKitProfile({ name: input.name, manufacturer: input.manufacturer });
     this.refreshStatus();
     this.listeners.onMidiMonitor?.(
       input.state === "connected" ? `Conectado: ${input.name || "MIDI"}` : "Desconectado",
@@ -155,6 +159,7 @@ export class InputHub {
   private detach() {
     if (this.activeInput) this.activeInput.onmidimessage = null;
     this.activeInput = null;
+    this.presetId = "generic";
   }
 
   private _onMidi(event: MIDIMessageEvent) {

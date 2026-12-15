@@ -49,7 +49,7 @@ export const KIT_PROFILES: Record<KitProfileId, KitProfile> = {
 
 export type MidiIdentity = { name?: string | null; manufacturer?: string | null };
 
-/** Pick a kit from the Web MIDI port name and manufacturer. */
+/** Pick a kit from the Web MIDI port name and manufacturer. The XL preset follows the same names. */
 export function detectKitProfile(device: MidiIdentity): KitProfileId {
   const blob = `${device.manufacturer ?? ""} ${device.name ?? ""}`.toLowerCase();
   const alesis = blob.includes("alesis") || blob.includes("nitro");

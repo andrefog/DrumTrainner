@@ -39,28 +39,31 @@ describe("Alesis Nitro Pro XL preset", () => {
     expect(map.get(44)).toBe("hihat_closed");
     expect(map.get(46)).toBe("hihat_open");
     expect(map.get(48)).toBe("tom_high");
+    expect(map.get(50)).toBe("tom_high");
     expect(map.get(45)).toBe("tom_mid");
+    expect(map.get(47)).toBe("tom_mid");
     expect(map.get(43)).toBe("tom_floor");
+    expect(map.get(58)).toBe("tom_floor");
     expect(map.get(49)).toBe("crash");
+    expect(map.get(55)).toBe("crash");
     expect(map.get(57)).toBe("crash");
     expect(map.get(51)).toBe("ride");
     expect(map.get(53)).toBe("ride");
+    expect(map.get(59)).toBe("ride");
   });
 
   it("keeps standard GM notes that the preset does not use", () => {
     const map = buildNoteMap([]);
     expect(map.get(35)).toBe("kick");
     expect(map.get(37)).toBe("snare");
-    expect(map.get(50)).toBe("tom_high");
-    expect(map.get(47)).toBe("tom_mid");
     expect(map.get(41)).toBe("tom_floor");
-    expect(map.get(59)).toBe("ride");
+    expect(map.get(26)).toBe("hihat_open");
     expect(notesForPiece(map, "kick")).toEqual([35, 36]);
   });
 
   it("lists every Nitro Pro XL note in the preset table", () => {
     const notes = Object.values(ALESIS_NITRO_PRO_XL).flat();
-    expect(notes).toEqual([36, 38, 40, 42, 44, 46, 48, 45, 43, 49, 57, 51, 53]);
+    expect(notes).toEqual([36, 38, 40, 42, 44, 46, 48, 50, 45, 47, 43, 58, 49, 55, 57, 51, 53, 59]);
     expect(GM_COMPAT_NOTES.kick).toContain(35);
   });
 });

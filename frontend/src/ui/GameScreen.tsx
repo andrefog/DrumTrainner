@@ -6,16 +6,17 @@ import { hintForPiece } from "../input/bindings";
 import { sheetToggleLabel } from "../layout/stagePane";
 import { useStagePane } from "../layout/useStagePane";
 import type { ThemeId } from "../theme/themes";
-import { COUNT_CHARACTER_BY_THEME } from "./countIn/cast";
+import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
 import { piecesInScore, visibleLanes } from "../render/laneLayout";
-import { PRESETS } from "../score/presets";
+import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { PieceId, VisualMode } from "../types/score";
 import { KitPanel } from "./KitPanel";
 import { MixerPanel } from "./MixerPanel";
 import { PencilIcon, HighwayIcon, LanesIcon, MenuIcon, PauseIcon, PlayIcon, StaffIcon, StopIcon } from "./toolIcons";
+import { KidRoundButton } from "./kid/KidWidgets";
 import { PieceFooter } from "./PieceFooter";
 import { PlayOverlay } from "./PlayOverlay";
 import { SheetView } from "./SheetView";
@@ -41,6 +42,10 @@ export function GameScreen({
   learnLabel,
   theme,
   countAnimation,
+  character,
+  accessory,
+  onSettings,
+  onHelp,
   onProfile,
   onSheetForm,
   onMetronome,
@@ -60,6 +65,10 @@ export function GameScreen({
   learnLabel: string | null;
   theme: ThemeId;
   countAnimation: boolean;
+  character: CountCharacterId;
+  accessory: "hat" | null;
+  onSettings: () => void;
+  onHelp: () => void;
   onProfile: (profile: KitProfileId) => void;
   onSheetForm: (form: SheetFormPref) => void;
   onMetronome: (on: boolean) => void;
@@ -135,9 +144,14 @@ export function GameScreen({
   return (
     <div className={`play-shell${covered ? " is-covered" : ""}`} inert={covered ? true : undefined}>
       <header className="play-top">
-        <button type="button" className="round-btn" aria-label="Menu" title="Menu" onClick={onMenu}>
+        <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
         </button>
+        {theme === "infantil" ? (
+          <KidRoundButton tone="green" aria-label="Configurações" title="Configurações" onClick={onSettings}>
+            <GearIcon />
+          </KidRoundButton>
+        ) : null}
         {learnLabel ? (
           <button type="button" className="learn-entry is-kid" onClick={onLearn}>
             {learnLabel}
@@ -146,15 +160,21 @@ export function GameScreen({
         <button
           type="button"
           className="round-btn play-btn"
+          data-tone="red"
           aria-label={hud.countIn ? "Contagem" : playing ? "Pausar" : "Tocar"}
           title={hud.countIn ? "Contagem" : playing ? "Pausar" : "Tocar"}
           onClick={() => void trainer.onPlay()}
         >
           {playing && !hud.countIn ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <button type="button" className="round-btn" aria-label="Parar" title="Parar" onClick={() => engine.stopReset()}>
+        <button type="button" className="round-btn" data-tone="orange" aria-label="Parar" title="Parar" onClick={() => engine.stopReset()}>
           <StopIcon />
         </button>
+        {theme === "infantil" ? (
+          <KidRoundButton tone="purple" aria-label="Ajuda" title="Ajuda" onClick={onHelp}>
+            ?
+          </KidRoundButton>
+        ) : null}
         <h1 className="song-title" title={title}>
           {title}
           {trainer.chart ? (
@@ -226,8 +246,9 @@ export function GameScreen({
             <CountInOverlay
               view={hud.countIn}
               clock={engine.clock}
-              character={COUNT_CHARACTER_BY_THEME[theme]}
+              character={character}
               animate={countAnimation}
+              accessory={accessory}
             />
           ) : null}
         </section>
@@ -289,5 +310,14 @@ export function GameScreen({
 function songTitle(trainer: Trainer): string {
   const { chart, presetId } = trainer;
   if (chart) return chart.artist ? `${chart.artist} — ${chart.title}` : chart.title;
-  return PRESETS[presetId]?.title ?? "Treino livre";
+  return scoreById(presetId)?.title ?? "Treino livre";
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 3 v3 M12 18 v3 M3 12 h3 M18 12 h3 M5.6 5.6 l2 2 M16.4 16.4 l2 2 M18.4 5.6 l-2 2 M7.6 16.4 l-2 2" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
 }

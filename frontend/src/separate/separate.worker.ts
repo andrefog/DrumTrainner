@@ -3,6 +3,7 @@ import { DemucsProcessor } from "demucs-web";
 import * as ort from "onnxruntime-web/all";
 import { trimStereo, type Stereo } from "./audio";
 import { loadCachedModel } from "./modelCache";
+import { ortWasmPaths } from "./ortWasm";
 
 type InMessage = {
   type: "separate";
@@ -49,7 +50,7 @@ function ensureModel(): Promise<"webgpu" | "wasm"> {
 }
 
 async function loadModel(): Promise<"webgpu" | "wasm"> {
-  ort.env.wasm.wasmPaths = `${scope.location.origin}/ort/`;
+  ort.env.wasm.wasmPaths = ortWasmPaths();
   ort.env.wasm.proxy = false;
   const threads = scope.crossOriginIsolated ? Math.min(4, scope.navigator.hardwareConcurrency || 2) : 1;
   ort.env.wasm.numThreads = threads;

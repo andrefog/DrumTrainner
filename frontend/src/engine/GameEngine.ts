@@ -7,73 +7,28 @@ import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
 import type { PieceColors } from "../pieces/colors";
-import { GOOD_MS, PIECE_ORDER } from "../pieces/mapping";
+import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
-import { liveTimingLabel, timingGauge } from "../judge/scoring";
 import { InputHub, type MidiDevice } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
 import { Render } from "../render/Render";
-import { PRESETS } from "../score/presets";
+import { scoreById } from "../score/catalog";
 import { ScoreLoop } from "../score/ScoreLoop";
 import { transportFromSong } from "../song/time";
 import type { Song } from "../song/types";
 import { songToScore } from "../song/toScore";
 import { CountInGate } from "../train/CountInGate";
-import {
-  countInBeatsPerBar,
-  countInClicks,
-  countInSpanBeats,
-  type CountInStyle,
-  type CountInView,
-} from "../train/countIn";
-import { formatDeltaMs, judgmentText } from "./hud";
-import {
-  activeLoopSpan,
-  emptyLoop,
-  positionInPattern,
-  type LoopMarks,
-} from "../train/loop";
+import { countInSpanBeats, type CountInStyle } from "../train/countIn";
+import { conductCountIn, countInLeadMs } from "./countInConductor";
+import { buildHudSnapshot, type HudSnapshot } from "./hudSnapshot";
+import { RenderBridge } from "./renderBridge";
+import { loopShouldRestart, songShouldFinish } from "./sessionWatch";
+import { activeLoopSpan, emptyLoop, positionInPattern, type LoopMarks } from "../train/loop";
 import { clampSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
 
-export type HudSnapshot = {
-  combo: number;
-  mult: number;
-  score: number;
-  accuracy: number;
-  perfect: number;
-  good: number;
-  miss: number;
-  maxCombo: number;
-  judgment: string;
-  judgmentClass: string;
-  msText: string;
-  timingLabel: string;
-  timingMs: number;
-  timingGauge: number;
-  playing: boolean;
-  sectionLabel: string;
-  nextSection: { next: string; current: string; barsLeft: number };
-  midiMonitor: string;
-  midiDevices: MidiDevice[];
-  midiSelectedId: string;
-  midiStatus: MidiStatus;
-  midiHitNonce: number;
-  midiHitText: string;
-  learnPiece: PieceId | null;
-  midiNotes: Record<string, number[]>;
-  flashPiece: PieceId | null;
-  countIn: CountInView | null;
-  speed: number;
-  positionSec: number;
-  durationSec: number;
-  loopA: number | null;
-  loopB: number | null;
-  loopOn: boolean;
-  summary: SessionSummary | null;
-  summarySeq: number;
-};
+export type { HudSnapshot };
 
 type HudListener = (hud: HudSnapshot) => void;
 
@@ -86,6 +41,7 @@ export class GameEngine {
   judge = new HitJudge(this.clock, this.synth, this.loop);
   input = new InputHub(this.clock, this.judge);
   render = new Render(this.clock, this.loop, this.judge);
+  private frames = new RenderBridge();
 
   /** Where Play and Parar e Zerar put the transport. Default trims only dead silence. */
   startMode: StartMode = "silence";
@@ -108,8 +64,6 @@ export class GameEngine {
   private summarySeq = 0;
   private restartPending = false;
   private rateToken = 0;
-  private raf = 0;
-  private lastFrameAC: number | null = null;
   private hudListeners = new Set<HudListener>();
   private sectionLabel = "Seção: —";
   private nextSection = { next: "—", current: "—", barsLeft: 0 };
@@ -187,25 +141,10 @@ export class GameEngine {
   }
 
   snapshot(): HudSnapshot {
-    const [judgment, judgmentClass] = judgmentText(this.judge.lastJudgment);
-    const averageMs = this.judge.board.averageMs();
-    const midiNotes: Record<string, number[]> = {};
-    for (const id of PIECE_ORDER) midiNotes[id] = this.input.pads.notesFor(id);
-    return {
-      combo: this.judge.combo,
-      mult: this.judge.multiplier(),
-      score: this.judge.score,
-      accuracy: this.judge.accuracy(),
-      perfect: this.judge.perfect,
-      good: this.judge.good,
-      miss: this.judge.miss,
-      maxCombo: this.judge.maxCombo,
-      judgment,
-      judgmentClass,
-      msText: formatDeltaMs(this.judge.lastMs),
-      timingLabel: liveTimingLabel(averageMs),
-      timingMs: averageMs,
-      timingGauge: timingGauge(averageMs),
+    return buildHudSnapshot({
+      judge: this.judge,
+      notesFor: (id) => this.input.pads.notesFor(id),
+      learnPiece: this.input.learnPiece,
       playing: this.clock.playing && !this.clock.paused && !this.countIn.counting,
       sectionLabel: this.sectionLabel,
       nextSection: this.nextSection,
@@ -215,8 +154,6 @@ export class GameEngine {
       midiStatus: this.midiStatus,
       midiHitNonce: this.midiHitNonce,
       midiHitText: this.midiHitText,
-      learnPiece: this.input.learnPiece,
-      midiNotes,
       flashPiece: this.flashPiece,
       countIn: this.countIn.view,
       speed: this.clock.playbackRate,
@@ -227,7 +164,7 @@ export class GameEngine {
       loopOn: this.loopMarks.enabled,
       summary: this.summary,
       summarySeq: this.summarySeq,
-    };
+    });
   }
 
   private emitHud() {
@@ -239,7 +176,8 @@ export class GameEngine {
     this.render.attach(gameCanvas, upperCanvas);
     if (!this.started) {
       this.started = true;
-      void this.loadScore(PRESETS.groove_verso);
+      const opening = scoreById("groove_verso");
+      if (opening) void this.loadScore(opening);
       void this.input.init();
       if (import.meta.env.DEV) {
         (window as unknown as { __drumEngine?: GameEngine }).__drumEngine = this;
@@ -251,27 +189,11 @@ export class GameEngine {
   }
 
   private _startRenderLoop() {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    this.lastFrameAC = null;
-    const frame = () => {
-      const now = this.clock.ctx ? this.clock.ctx.currentTime : 0;
-      let dt = 1 / 60;
-      if (this.lastFrameAC != null && this.clock.ctx) {
-        dt = Math.min(0.05, Math.max(0, now - this.lastFrameAC));
-      }
-      this.lastFrameAC = now;
-      this.render.draw(dt);
-      this.raf = requestAnimationFrame(frame);
-    };
-    this.raf = requestAnimationFrame(frame);
+    this.frames.start(this.clock, this.render);
   }
 
   stopLoop() {
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
-    this.lastFrameAC = null;
-    this.render.detach();
+    this.frames.stop(this.render);
   }
 
   async loadScore(score: Score, once = false, keepAudio = false): Promise<boolean> {
@@ -342,7 +264,7 @@ export class GameEngine {
   }
 
   async loadPreset(id: string): Promise<boolean> {
-    const score = PRESETS[id];
+    const score = scoreById(id);
     if (!score) return false;
     const playing = this.clock.playing && !this.clock.paused;
     const ready = await this.loadScore(score);
@@ -604,9 +526,7 @@ export class GameEngine {
   }
 
   leadMs(bpm: number): number {
-    const span = countInSpanBeats(this.clock.beatsPerBar, this.countIn.style);
-    const tempo = bpm > 0 ? bpm : 60;
-    return (span * 60_000) / tempo;
+    return countInLeadMs(this.clock.beatsPerBar, this.countIn.style, bpm);
   }
 
   /** Empty highway, parked one count-off before beat 0. */
@@ -693,10 +613,16 @@ export class GameEngine {
   }
 
   private consumeLoop(): boolean {
+    const playing = this.clock.playing && !this.clock.paused;
+    if (!loopShouldRestart({
+      marks: this.loopMarks,
+      position: this.positionSec(),
+      counting: this.countIn.counting,
+      locked: this.countIn.lock,
+      playing,
+    })) return false;
     const span = activeLoopSpan(this.loopMarks);
-    if (!span || this.countIn.counting || this.countIn.lock) return false;
-    if (!this.clock.playing || this.clock.paused) return false;
-    if (this.positionSec() < span.b) return false;
+    if (!span) return false;
     if (this.countIn.enabled && this.countIn.onLoop) {
       this.enterLoopCountIn(span.a);
       return true;
@@ -721,65 +647,24 @@ export class GameEngine {
   }
 
   private async beginCountIn(): Promise<string | null> {
-    const ctx = this.clock.ensure();
-    if (ctx.state === "suspended") {
-      try {
-        await ctx.resume();
-      } catch {
-        this.countIn.stopCounting();
-        return "O navegador bloqueou o áudio. Clique em Play outra vez.";
-      }
-    }
-    if (ctx.state !== "running") {
-      this.countIn.stopCounting();
-      return "O navegador bloqueou o áudio. Clique em Play outra vez.";
-    }
-    const beats = countInBeatsPerBar(this.clock.beatsPerBar);
-    const span = countInSpanBeats(beats, this.countIn.style);
-    if (span <= 0) {
-      this.leadParked = false;
-      await this.clock.play();
-      this.emitHud();
-      return this.stems.playbackError;
-    }
-    const songBeat = this.leadParked && this.phraseAnchor != null ? this.phraseAnchor : this.clock.pausedBeats;
-    this.leadParked = false;
-    this.phraseAnchor = null;
-    const lead = songBeat - span;
-    this.synth.cancelSticks();
-    this.clock.cueBeat(lead);
-    this.loop.resetQueue();
-    this.judge.reset();
-    this.loop.ensureFuture(lead);
-    this.countIn.counting = true;
-    this.finished = false;
-    const started = await this.clock.play();
-    if (!started) {
-      this.countIn.stopCounting();
-      this.clock.silentBeforeBeat = null;
-      this.emitHud();
-      return "O navegador bloqueou o áudio. Clique em Play outra vez.";
-    }
-    const origin = this.clock.timeForBeat(lead);
-    const beatSec = this.clock.timeForBeat(lead + 1) - origin;
-    const clicks = countInClicks(beats, this.countIn.style).map((click) => ({
-      ...click,
-      when: this.clock.timeForBeat(lead + click.beat),
-    }));
-    for (const click of clicks) this.synth.stick(click.when, click.accent);
-    const view: CountInView = {
-      clicks,
-      origin,
-      beatSec,
-      downbeat: this.clock.timeForBeat(songBeat),
-      spanBeats: span,
-      beatsPerBar: beats,
-      style: this.countIn.style === "simple" ? "simple" : "classic",
-    };
-    this.clock.silentBeforeBeat = songBeat;
-    this.countIn.arm(view);
-    this.emitHud();
-    return this.stems.playbackError;
+    const result = await conductCountIn(
+      {
+        clock: this.clock,
+        synth: this.synth,
+        stems: this.stems,
+        loop: this.loop,
+        judge: this.judge,
+        gate: this.countIn,
+        leadParked: this.leadParked,
+        phraseAnchor: this.phraseAnchor,
+        finished: this.finished,
+      },
+      () => this.emitHud(),
+    );
+    this.leadParked = result.leadParked;
+    this.phraseAnchor = result.phraseAnchor;
+    this.finished = result.finished;
+    return result.error;
   }
 
   private abortCountIn() {
@@ -806,11 +691,17 @@ export class GameEngine {
   }
 
   private maybeFinish() {
-    if (this.finished || this.countIn.counting || this.countIn.lock) return;
-    if (!this.loop.once || activeLoopSpan(this.loopMarks)) return;
-    if (!this.clock.playing || this.clock.paused) return;
     const endBeat = this.loop.patternBars * this.clock.beatsPerBar;
-    if (this.clock.now() < this.clock.timeForBeat(endBeat) + GOOD_MS / 1000) return;
+    if (!songShouldFinish({
+      finished: this.finished,
+      counting: this.countIn.counting,
+      locked: this.countIn.lock,
+      once: this.loop.once,
+      loopOn: Boolean(activeLoopSpan(this.loopMarks)),
+      playing: this.clock.playing && !this.clock.paused,
+      now: this.clock.now(),
+      endAt: this.clock.timeForBeat(endBeat),
+    })) return;
     this.finished = true;
     this.publishSummary();
     this.clock.pause();

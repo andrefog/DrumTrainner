@@ -14,6 +14,9 @@ describe("profile preferences", () => {
     expect(created.player.prefs).toEqual(defaultPrefs("kid"));
     expect(created.player.prefs.theme).toBe("infantil");
     expect(created.player.prefs.pro).toBe(false);
+    expect(created.player.prefs.countCharacter).toBe("ghostSpider");
+    expect(created.player.prefs.region).toBe("auto");
+    expect(created.player.prefs.festivity).toBe("auto");
   });
 
   it("gives an adult the printed-sheet theme and keeps lessons when prefs change", () => {

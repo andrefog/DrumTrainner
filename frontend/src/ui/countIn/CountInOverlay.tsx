@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import type { CountInView } from "../../train/countIn";
 import { countInPose } from "../../train/countInPose";
+import { SantaHat } from "../../seasonal/SantaHat";
 import { CountCharacter } from "./characters";
 import type { CountCharacterId } from "./cast";
+import { useCastSheet } from "./useCastSheet";
 
 export function CountInOverlay({
   view,
   clock,
   character,
   animate,
+  accessory = null,
 }: {
   view: CountInView;
   clock: { now(): number };
   character: CountCharacterId | null;
   animate: boolean;
+  accessory?: "hat" | null;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const number = useRef<HTMLParagraphElement>(null);
   const reduced = useReducedMotion();
+  const sheet = useCastSheet(animate && character ? character : null);
   useEffect(() => {
     const node = root.current;
     const label = number.current;
@@ -41,7 +46,7 @@ export function CountInOverlay({
     return () => cancelAnimationFrame(frame);
   }, [animate, clock, reduced, view]);
 
-  const showCharacter = animate && character != null;
+  const showCharacter = animate && character != null && sheet != null;
   return (
     <div
       ref={root}
@@ -49,7 +54,12 @@ export function CountInOverlay({
       data-character={showCharacter ? character : "none"}
       data-count-style={view.style}
     >
-      {showCharacter ? <CountCharacter id={character} /> : null}
+      {showCharacter ? (
+        <div className="count-figure">
+          <CountCharacter id={character} sheet={sheet} />
+          {accessory === "hat" ? <SantaHat /> : null}
+        </div>
+      ) : null}
       <p ref={number} className="count-num" aria-live="polite" />
     </div>
   );

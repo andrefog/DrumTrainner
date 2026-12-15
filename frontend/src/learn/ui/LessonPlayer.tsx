@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
 import type { CountInView } from "../../train/countIn";
 import type { ThemeId } from "../../theme/themes";
+import type { CountCharacterId } from "../../ui/countIn/cast";
 import { COUNT_CHARACTER_BY_THEME } from "../../ui/countIn/cast";
 import { CountInOverlay } from "../../ui/countIn/CountInOverlay";
 import { PIECES } from "../../pieces/mapping";
@@ -29,6 +30,8 @@ export function LessonPlayer({
   pro,
   theme,
   countAnimation,
+  character,
+  accessory = null,
   prepare,
   releaseCanvas,
   session,
@@ -43,6 +46,8 @@ export function LessonPlayer({
   pro: boolean;
   theme: ThemeId;
   countAnimation: boolean;
+  character?: CountCharacterId;
+  accessory?: "hat" | null;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   session: SessionSnapshot;
@@ -52,6 +57,7 @@ export function LessonPlayer({
   /** When set, stars are stored by the caller instead of the lesson trail. */
   onRecord?: (summary: SessionSummary, bpm: number) => void;
 }) {
+  const castId = character ?? COUNT_CHARACTER_BY_THEME[theme];
   const gameRef = useRef<HTMLCanvasElement>(null);
   const upperRef = useRef<HTMLCanvasElement>(null);
   const callRef = useRef<ReturnType<LearnKit["call"]> | null>(null);
@@ -213,8 +219,9 @@ export function LessonPlayer({
           <CountInOverlay
             view={countIn}
             clock={engine.clock}
-            character={COUNT_CHARACTER_BY_THEME[theme]}
+            character={castId}
             animate={countAnimation}
+            accessory={accessory}
           />
         ) : null}
       </div>
