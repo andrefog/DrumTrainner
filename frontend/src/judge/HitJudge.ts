@@ -1,8 +1,9 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
-import { GOOD_MS, PERFECT_MS, PIECES } from "../pieces/mapping";
+import { GOOD_MS, PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { Floater, Judgment, PieceId } from "../types/score";
+import { Scoreboard, classifyDelta, hitDeltaMs, windowBeats } from "./scoring";
 
 export type JudgeListeners = {
   onHud?: () => void;
@@ -10,11 +11,7 @@ export type JudgeListeners = {
 };
 
 export class HitJudge {
-  combo = 0;
-  score = 0;
-  perfect = 0;
-  earlyLate = 0;
-  miss = 0;
+  board = new Scoreboard();
   lastJudgment: Judgment | null = null;
   lastMs = 0;
   floaters: Floater[] = [];
@@ -22,6 +19,8 @@ export class HitJudge {
   kickFlash = 0;
   pieceFlash: Record<string, number> = {};
   listeners: JudgeListeners = {};
+  /** Pieces that score. Notes outside this set are dimmed and never count as misses. */
+  enabled: ReadonlySet<PieceId> | null = null;
 
   constructor(
     private clock: AudioClock,
@@ -29,12 +28,27 @@ export class HitJudge {
     private loop: ScoreLoop,
   ) {}
 
+  get combo() {
+    return this.board.combo;
+  }
+  get maxCombo() {
+    return this.board.maxCombo;
+  }
+  get score() {
+    return this.board.score;
+  }
+  get perfect() {
+    return this.board.perfect;
+  }
+  get good() {
+    return this.board.good;
+  }
+  get miss() {
+    return this.board.miss;
+  }
+
   reset() {
-    this.combo = 0;
-    this.score = 0;
-    this.perfect = 0;
-    this.earlyLate = 0;
-    this.miss = 0;
+    this.board.reset();
     this.lastJudgment = null;
     this.lastMs = 0;
     this.floaters = [];
@@ -44,56 +58,41 @@ export class HitJudge {
   }
 
   multiplier(): number {
-    if (this.combo >= 30) return 4;
-    if (this.combo >= 20) return 3;
-    if (this.combo >= 10) return 2;
-    return 1;
+    return this.board.multiplier();
   }
 
   accuracy(): number {
-    const total = this.perfect + this.earlyLate + this.miss;
-    if (!total) return 100;
-    return Math.round((100 * (this.perfect + this.earlyLate * 0.5)) / total);
+    return this.board.accuracy();
+  }
+
+  summary() {
+    return this.board.summary();
+  }
+
+  allows(pieceId: PieceId): boolean {
+    return !this.enabled || this.enabled.has(pieceId);
   }
 
   registerInput(pieceId: PieceId, velocity: number) {
-    this.pieceFlash[pieceId] = 1;
-    const piece = PIECES[pieceId];
-    if (piece) {
-      if (piece.kind === "kick") this.kickFlash = 1;
-      else if (piece.lane >= 0) this.receptorPulse[piece.lane] = 1;
-    }
+    this.flash(pieceId);
     if (this.clock.hitSound) this.synth.hit(pieceId, this.clock.now(), velocity);
-
-    if (!this.clock.playing || this.clock.paused) {
+    if (!this.allows(pieceId) || !this.clock.playing || this.clock.paused) {
       this.listeners.onFlashPiece?.(pieceId);
       return;
     }
 
     const beatNow = this.clock.effectiveBeat();
-    const windowBeats = (GOOD_MS / 1000) * (this.clock.bpm / 60) * 1.05;
-    const note = this.loop.upcomingUnhit(pieceId, beatNow, windowBeats);
-    if (!note) {
+    const window = windowBeats(GOOD_MS, this.clock.beatDuration(beatNow), this.clock.playbackRate);
+    const note = this.loop.upcomingUnhit(pieceId, beatNow, window);
+    if (!note || !this.allows(note.piece)) {
       this.listeners.onFlashPiece?.(pieceId);
       return;
     }
 
-    const deltaBeats = beatNow - note.beat;
-    const deltaMs = deltaBeats * (60 / this.clock.bpm) * 1000;
-    const abs = Math.abs(deltaMs);
-
-    let judgment: Judgment;
-    if (abs <= PERFECT_MS) {
-      judgment = "perfect";
-      this.perfect += 1;
-      this.combo += 1;
-      this.score += 100 * this.multiplier();
-    } else if (abs <= GOOD_MS) {
-      judgment = deltaMs < 0 ? "early" : "late";
-      this.earlyLate += 1;
-      this.combo += 1;
-      this.score += 50 * this.multiplier();
-    } else {
+    const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
+    const judgment = classifyDelta(deltaMs);
+    if (judgment === "miss") {
+      this.listeners.onFlashPiece?.(pieceId);
       return;
     }
 
@@ -101,8 +100,9 @@ export class HitJudge {
     note.judgment = judgment;
     this.lastJudgment = judgment;
     this.lastMs = Math.round(deltaMs);
+    this.board.register(judgment, deltaMs);
     this.floaters.push({
-      text: judgment === "perfect" ? "PERFEITO" : judgment === "early" ? "CEDO" : "TARDE",
+      text: judgment === "perfect" ? "PERFEITO" : "BOM",
       color: judgment === "perfect" ? "#4ade80" : "#fbbf24",
       x: 0.5,
       y: 0.55,
@@ -113,18 +113,20 @@ export class HitJudge {
     this.listeners.onHud?.();
   }
 
-  scanMisses(currentBeat: number) {
-    const missBeats = (GOOD_MS / 1000) * (this.clock.bpm / 60);
+  scanMisses() {
+    if (!this.clock.playing || this.clock.paused) return;
+    const now = this.clock.effectiveNow();
+    const limit = GOOD_MS / 1000;
     let any = false;
     for (const note of this.loop.active) {
-      if (note.hit || note.missed) continue;
-      if (currentBeat - note.beat > missBeats) {
+      if (note.hit || note.missed || !this.allows(note.piece)) continue;
+      const late = now - this.clock.timeForBeat(note.beat);
+      if (late > limit) {
         note.missed = true;
         note.judgment = "miss";
-        this.miss += 1;
-        this.combo = 0;
+        this.board.markMiss();
         this.lastJudgment = "miss";
-        this.lastMs = Math.round((currentBeat - note.beat) * (60 / this.clock.bpm) * 1000);
+        this.lastMs = Math.round(late * 1000);
         this.floaters.push({
           text: "ERRO",
           color: "#f87171",
@@ -140,15 +142,23 @@ export class HitJudge {
   }
 
   updateVisuals(dt: number) {
-    for (let i = 0; i < 4; i++) this.receptorPulse[i] = Math.max(0, this.receptorPulse[i] - dt * 4);
-    this.kickFlash = Math.max(0, this.kickFlash - dt * 3.5);
-    for (const k of Object.keys(this.pieceFlash)) {
-      this.pieceFlash[k] = Math.max(0, this.pieceFlash[k] - dt * 5);
+    for (let i = 0; i < 4; i++) this.receptorPulse[i] = Math.max(0, this.receptorPulse[i] - dt * 3.2);
+    this.kickFlash = Math.max(0, this.kickFlash - dt * 3.2);
+    for (const key of Object.keys(this.pieceFlash)) {
+      this.pieceFlash[key] = Math.max(0, this.pieceFlash[key] - dt * 3.4);
     }
-    this.floaters = this.floaters.filter((f) => {
-      f.life -= dt * 1.4;
-      f.y -= dt * 0.25;
-      return f.life > 0;
+    this.floaters = this.floaters.filter((floater) => {
+      floater.life -= dt * 1.4;
+      floater.y -= dt * 0.25;
+      return floater.life > 0;
     });
+  }
+
+  private flash(pieceId: PieceId) {
+    this.pieceFlash[pieceId] = 1;
+    const piece = PIECES[pieceId];
+    if (!piece) return;
+    if (piece.kind === "kick") this.kickFlash = 1;
+    else if (piece.lane >= 0) this.receptorPulse[piece.lane] = 1;
   }
 }

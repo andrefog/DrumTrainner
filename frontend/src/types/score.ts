@@ -56,7 +56,7 @@ export type Score = {
   meta?: ScoreMeta;
 };
 
-export type Judgment = "perfect" | "early" | "late" | "miss";
+export type Judgment = "perfect" | "good" | "miss";
 
 export type RuntimeNote = {
   id: number;

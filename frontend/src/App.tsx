@@ -16,6 +16,7 @@ import { START_MODES, type StartMode } from "./audio/leadIn";
 import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "./audio/sync";
 import { GameEngine, type HudSnapshot } from "./engine/GameEngine";
 import { browserChartImport } from "./import/ChartImport";
+import { midiStatusLabel } from "./input/midiMap";
 import { PIECE_ORDER, PIECES } from "./pieces/mapping";
 import { PRESETS } from "./score/presets";
 import { AudioDesk } from "./separate/AudioDesk";
@@ -23,10 +24,15 @@ import { applyOffset, sameChart, shellSong, withStemRefs } from "./separate/song
 import type { ReadySeparation } from "./separate/run";
 import { downloadSong } from "./song/download";
 import type { Song } from "./song/types";
-import type { ScoreAudio, StemId, VisualMode } from "./types/score";
+import type { PieceId, ScoreAudio, StemId, VisualMode } from "./types/score";
+import { clearLoop, emptyLoop, toggleLoop, withMark, type LoopMarks } from "./train/loop";
+import { matchingPreset, piecesForPreset, togglePiece } from "./train/pieces";
 import { ImportPanel } from "./ui/ImportPanel";
+import { MidiPanel } from "./ui/MidiPanel";
 import { Modal } from "./ui/Modal";
 import { SeparatePanel } from "./ui/SeparatePanel";
+import { SummaryModal } from "./ui/SummaryModal";
+import { TrainingBar } from "./ui/TrainingBar";
 import "./styles/app.css";
 
 const emptyHud: HudSnapshot = {
@@ -35,18 +41,36 @@ const emptyHud: HudSnapshot = {
   score: 0,
   accuracy: 100,
   perfect: 0,
-  earlyLate: 0,
+  good: 0,
   miss: 0,
+  maxCombo: 0,
   judgment: "—",
   judgmentClass: "",
   msText: "Δ 0 ms",
+  timingLabel: "No tempo",
+  timingMs: 0,
+  timingGauge: 0,
   playing: false,
   sectionLabel: "Seção: —",
   nextSection: { next: "—", current: "—", barsLeft: 0 },
   midiMonitor: "MIDI: —",
   midiDevices: [],
   midiSelectedId: "",
+  midiStatus: "disconnected",
+  midiHitNonce: 0,
+  midiHitText: "Nenhum hit ainda",
+  learnPiece: null,
+  midiNotes: {},
   flashPiece: null,
+  countInBeat: null,
+  speed: 1,
+  positionSec: 0,
+  durationSec: 1,
+  loopA: null,
+  loopB: null,
+  loopOn: false,
+  summary: null,
+  summarySeq: 0,
 };
 
 export default function App() {
@@ -82,12 +106,24 @@ export default function App() {
   const [audioError, setAudioError] = useState("");
   const [syncNote, setSyncNote] = useState("");
   const [activeStems, setActiveStems] = useState<StemId[] | null>(null);
+  const [speed, setSpeed] = useState(1);
+  const [countIn, setCountIn] = useState(false);
+  const [countInOnLoop, setCountInOnLoop] = useState(false);
+  const [loop, setLoop] = useState<LoopMarks>(emptyLoop());
+  const [loopError, setLoopError] = useState("");
+  const [activePieces, setActivePieces] = useState<PieceId[]>([...PIECE_ORDER]);
+  const [piecesOpen, setPiecesOpen] = useState(false);
+  const [midiOpen, setMidiOpen] = useState(false);
+  const [dismissedSummary, setDismissedSummary] = useState(0);
+  const openSummary = hud.summary && hud.summarySeq !== dismissedSummary ? hud.summary : null;
 
   useEffect(() => {
     if (!gameRef.current || !upperRef.current) return;
     engine.start(gameRef.current, upperRef.current);
     const unsub = engine.subscribe((snap) => setHud(snap));
     const soft = window.setInterval(() => setHud(engine.snapshot()), 250);
+    engine.setCountIn(false, false);
+    engine.setActivePieces(PIECE_ORDER);
     return () => {
       unsub();
       clearInterval(soft);
@@ -99,6 +135,7 @@ export default function App() {
     audioDesk.current.noteChartAudio(song.audio?.mix ?? "");
     audioDesk.current.adoptOffset(song.offsetMs);
     setPresetId("");
+    resetPracticeLoop();
     resetRoute();
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
     const audible = scoreHasMixerAudio(playback);
@@ -129,6 +166,23 @@ export default function App() {
   function quietClick() {
     engine.clock.metronome = false;
     setMetronome(false);
+  }
+
+  function resetPracticeLoop() {
+    const cleared = clearLoop();
+    setLoop(cleared);
+    engine.setLoop(cleared);
+    setLoopError("");
+  }
+
+  function applyLoop(next: LoopMarks) {
+    setLoop(next);
+    engine.setLoop(next);
+  }
+
+  function applyPieces(next: PieceId[]) {
+    setActivePieces(next);
+    engine.setActivePieces(next);
   }
 
   async function onPlay() {
@@ -201,7 +255,7 @@ export default function App() {
       await engine.loadImportedSong(next, null);
     }
     try {
-      engine.attachSeparated({
+      await engine.attachSeparated({
         sampleRate: result.sampleRate,
         noDrums: result.noDrums,
         drums: result.drums,
@@ -265,7 +319,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">DrumTrainner</div>
         <button type="button" className="btn primary" onClick={() => void onPlay()}>
-          {hud.playing ? "Pausar" : "Play"}
+          {hud.countInBeat ? "Contagem" : hud.playing ? "Pausar" : "Play"}
         </button>
         <button type="button" className="btn" onClick={() => engine.stopReset()}>
           Parar e Zerar
@@ -284,6 +338,7 @@ export default function App() {
                 setActiveStems(null);
                 setStemsReady(false);
                 audioDesk.current.clearLoadedAudio();
+                resetPracticeLoop();
                 resetRoute();
                 void engine.loadPreset(id);
                 setBpm(PRESETS[id].bpm);
@@ -344,21 +399,6 @@ export default function App() {
             }}
           />
           <span className="val">{zoom.toFixed(1)}</span>x
-        </label>
-
-        <label>
-          MIDI
-          <select
-            value={hud.midiSelectedId}
-            onChange={(e) => engine.input.selectDevice(e.target.value)}
-          >
-            <option value="">— sem dispositivo —</option>
-            {hud.midiDevices.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
         </label>
 
         <div className="check-group">
@@ -555,6 +595,61 @@ export default function App() {
         )}
       </div>
 
+      <TrainingBar
+        speed={speed}
+        appliedSpeed={hud.speed}
+        position={hud.positionSec}
+        duration={hud.durationSec}
+        loopA={loop.aSec}
+        loopB={loop.bSec}
+        loopOn={loop.enabled}
+        loopError={loopError}
+        countIn={countIn}
+        countInOnLoop={countInOnLoop}
+        kit={matchingPreset(activePieces)}
+        piecesOpen={piecesOpen}
+        activePieces={activePieces}
+        midiLabel={midiStatusLabel(hud.midiStatus)}
+        midiLive={hud.midiStatus === "connected"}
+        hitNonce={hud.midiHitNonce}
+        onSpeed={(rate) => {
+          setSpeed(rate);
+          void engine.setPlaybackRate(rate);
+        }}
+        onSeek={(sec) => engine.seekFile(sec)}
+        onMarkA={() => {
+          applyLoop(withMark(loop, "a", engine.positionSec()));
+          setLoopError("");
+        }}
+        onMarkB={() => {
+          applyLoop(withMark(loop, "b", engine.positionSec()));
+          setLoopError("");
+        }}
+        onToggleLoop={() => {
+          const result = toggleLoop(loop);
+          applyLoop(result.marks);
+          setLoopError(result.error ?? "");
+        }}
+        onClearLoop={resetPracticeLoop}
+        onCountIn={(on) => {
+          setCountIn(on);
+          engine.setCountIn(on, countInOnLoop);
+        }}
+        onCountInLoop={(on) => {
+          setCountInOnLoop(on);
+          engine.setCountIn(countIn, on);
+        }}
+        onKit={(id) => applyPieces(piecesForPreset(id))}
+        onTogglePieces={() => setPiecesOpen((open) => !open)}
+        onClosePieces={() => setPiecesOpen(false)}
+        onTogglePiece={(id) => applyPieces(togglePiece(activePieces, id))}
+        onOpenMidi={() => {
+          setImportOpen(false);
+          setSeparateOpen(false);
+          setMidiOpen(true);
+        }}
+      />
+
       <div className="upper-staff-wrap">
         <div className="section-label">{hud.sectionLabel}</div>
         <canvas ref={upperRef} width={1400} height={70} />
@@ -566,6 +661,7 @@ export default function App() {
           <div>
             <div className="stat-label">Combo</div>
             <div className="stat-big">{hud.combo}</div>
+            <div className="stat-label">máximo {hud.maxCombo}</div>
           </div>
           <div>
             <div className="stat-row">
@@ -584,7 +680,7 @@ export default function App() {
             <span className="stat-label">Precisão</span>
             <strong>{hud.accuracy}%</strong>
           </div>
-          <div className="midi-monitor">{hud.midiMonitor}</div>
+          <div className="midi-monitor">{hud.midiHitText}</div>
         </aside>
 
         <section className="center-stage">
@@ -600,24 +696,41 @@ export default function App() {
             Notas Coloridas
           </label>
           <canvas ref={gameRef} width={960} height={540} />
+          {hud.countInBeat != null && (
+            <div className="count-in" aria-live="polite">
+              {[1, 2, 3, 4].map((beat) => (
+                <span key={beat} className={beat === hud.countInBeat ? "on" : beat < (hud.countInBeat ?? 0) ? "done" : ""}>
+                  {beat}
+                </span>
+              ))}
+            </div>
+          )}
         </section>
 
         <aside className="panel">
           <h2>Julgamento</h2>
           <div className={`judgment-big ${hud.judgmentClass}`}>{hud.judgment}</div>
           <div className="ms-dev">{hud.msText}</div>
+          <div className={`timing-readout timing-${hud.timingLabel === "Correndo" ? "rush" : hud.timingLabel === "Atrasando" ? "drag" : "lock"}`}>
+            {hud.timingLabel === "No tempo"
+              ? "No tempo"
+              : `${hud.timingLabel} ${Math.abs(hud.timingMs)} ms`}
+          </div>
+          <div className="timing-gauge" aria-hidden="true">
+            <div className="timing-needle" style={{ left: `${((hud.timingGauge + 1) / 2) * 100}%` }} />
+          </div>
           <div className="counters">
             <div>
               <strong>{hud.perfect}</strong>
-              <span>P</span>
+              <span>Perfeito</span>
             </div>
             <div>
-              <strong>{hud.earlyLate}</strong>
-              <span>C-T</span>
+              <strong>{hud.good}</strong>
+              <span>Bom</span>
             </div>
             <div>
               <strong>{hud.miss}</strong>
-              <span>E</span>
+              <span>Erro</span>
             </div>
           </div>
           <div className="next-card">
@@ -636,19 +749,21 @@ export default function App() {
       <footer className="footer">
         {PIECE_ORDER.map((id) => {
           const p = PIECES[id];
-          const keyLabel = id === "kick" ? "Space" : p.keys.map((k) => k.toUpperCase()).join("/");
+          const keyLabel = id === "kick" ? "Espaço" : p.keys.filter((key) => key !== " ").map((key) => key.toUpperCase()).join("/");
+          const notes = hud.midiNotes[id] ?? p.midi;
+          const enabled = activePieces.includes(id);
           return (
             <button
               key={id}
               type="button"
-              className={`piece-btn${hud.flashPiece === id ? " flash" : ""}`}
+              className={`piece-btn${hud.flashPiece === id ? " flash" : ""}${enabled ? "" : " inactive"}`}
               style={{ color: p.color }}
               onClick={() => engine.input.emit(id, 110)}
             >
               <div className="swatch" style={{ background: p.color }} />
               <div className="name">{p.label}</div>
               <div className="keys">
-                {keyLabel} · {p.midi[0]}
+                {keyLabel} · {notes.slice(0, 2).join("/")}
               </div>
             </button>
           );
@@ -664,6 +779,37 @@ export default function App() {
               void openImported(song, audio);
             }}
             onExport={(song) => downloadSong(chart && sameChart(chart, song) ? chart : song)}
+          />
+        </Modal>
+      )}
+      {midiOpen && (
+        <Modal title="MIDI e pads" onClose={() => {
+          engine.input.armLearn(null);
+          setMidiOpen(false);
+        }}>
+          <MidiPanel
+            statusLabel={midiStatusLabel(hud.midiStatus)}
+            devices={hud.midiDevices}
+            selectedId={hud.midiSelectedId}
+            hitText={hud.midiHitText}
+            hitNonce={hud.midiHitNonce}
+            learnPiece={hud.learnPiece}
+            notes={hud.midiNotes}
+            onSelect={(id) => engine.input.selectDevice(id)}
+            onArm={(piece) => engine.input.armLearn(piece)}
+            onReset={() => engine.input.resetPadMap()}
+          />
+        </Modal>
+      )}
+      {openSummary && (
+        <Modal title="Resumo da música" onClose={() => setDismissedSummary(hud.summarySeq)}>
+          <SummaryModal
+            summary={openSummary}
+            onClose={() => setDismissedSummary(hud.summarySeq)}
+            onReplay={() => {
+              setDismissedSummary(hud.summarySeq);
+              void engine.replay();
+            }}
           />
         </Modal>
       )}

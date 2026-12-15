@@ -34,17 +34,17 @@ Backend writes artifacts under `backend/storage/` (gitignored). The game engine 
 
 When Demucs/torch **and** `SEPARATION_SERVICE_URL` are missing, URL/upload jobs **fail honestly** (PT-BR install hints). They must not auto-load the fixture or invent a fake song score. Fixture remains an explicit button / `source=fixture`.
 
-### Phase 3 — Smart training
+### Phase 3 — Game and training modes
 
-**Goal:** Structure practice like a coach, not only a note highway.
+**Goal:** Turn the highway into a practice session: hit judging, a real kit mapping, and loops the drummer can slow down.
 
-1. Build **16th-note activation matrices** per bar of a piece
-2. Cluster bars with **cosine** and/or **Jaccard** similarity
-3. Auto-label sections: Groove Verso, Refrão, Viradas (fills), etc.
-4. **Infinite section loops** with audible count-in
-5. Practice **50%–100% speed without pitch change** (time-stretch on guide/backing)
+Shipped on top of the same JSON score contract:
 
-Phase 3 still feeds the Phase 1/2 engine via the JSON contract (`sections[]` + `notes[]`).
+1. **Web MIDI** with the Alesis Nitro Pro XL preset, GM extras, pad-learn stored in `localStorage`, and the keyboard fallback
+2. **Judging** — Perfeito ≤ ±45 ms, Bom ≤ ±100 ms, Erro — plus combo, accuracy, and a rush/drag average (Correndo / Atrasando)
+3. **A–B loop**, **50%–100% speed without pitch change**, **4-beat count-in**, and **piece filtering** for beginners
+
+Bar-similarity clustering (16th-note matrices into Groove Verso / Refrão / Viradas) is still a later step. It will keep feeding `sections[]`.
 
 ## High-precision sync model
 

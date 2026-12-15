@@ -5,7 +5,9 @@ import {
   transportStartBeat,
   type TempoSpan,
 } from "../song/time";
+import { clampSpeed } from "../train/speed";
 import type { Synth } from "./Synth";
+import { fileAdvance, stretchedDelta } from "./transport";
 
 type ScheduleHook = () => void;
 
@@ -36,8 +38,11 @@ export class AudioClock {
   metronome = true;
   guide = false;
   hitSound = true;
+  /** 1 keeps the original tempo. Slower rates stretch file time without changing pitch. */
+  playbackRate = 1;
 
   private _timer: number | null = null;
+  private _schedulerGen = 0;
   private _nextBeat = 0;
   private _nextClickTime = 0;
   private synth: Synth | null = null;
@@ -118,7 +123,9 @@ export class AudioClock {
   currentBeat(): number {
     if (!this.playing || this.paused) return this.pausedBeats;
     const elapsed = this.now() - this.origin;
-    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
+    if (elapsed <= 0) return this.pausedBeats;
+    const file = this.audioTimeForBeat(this.pausedBeats) + fileAdvance(elapsed, this.playbackRate);
+    return this.beatForAudioTime(file);
   }
 
   beatDuration(beat = this.pausedBeats): number {
@@ -131,10 +138,55 @@ export class AudioClock {
     return 60 / bpm;
   }
 
-  /** Absolute AC time for a musical beat index. */
+  /** Absolute AC time for a musical beat index, stretched by the playback rate. */
   timeForBeat(beat: number): number {
     const delta = this.audioTimeForBeat(beat) - this.audioTimeForBeat(this.pausedBeats);
-    return this.origin + delta;
+    return this.origin + stretchedDelta(delta, this.playbackRate);
+  }
+
+  setPlaybackRate(rate: number) {
+    const next = clampSpeed(rate);
+    const live = this.playing && !this.paused;
+    const beat = live ? this.currentBeat() : this.pausedBeats;
+    this.playbackRate = next;
+    this.pausedBeats = beat;
+    if (live) {
+      this.origin = this.now();
+      this._nextBeat = Math.ceil(beat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
+    }
+  }
+
+  /**
+   * Start the transport so musical time begins at `originAc`.
+   * Used by the count-in: clicks happen first, then the downbeat lands on this time.
+   */
+  beginAt(originAc: number) {
+    this.ensure();
+    this.playing = true;
+    this.paused = false;
+    this.origin = originAc;
+    this._nextBeat = Math.ceil(this.pausedBeats - 1e-6);
+    this._nextClickTime = this.timeForBeat(this._nextBeat);
+    this._startScheduler();
+    this.onPlayState?.();
+  }
+
+  /** Jump the file position. Pass keepPlaying to stay in time instead of pausing. */
+  seekFile(filePos: number, keepPlaying: boolean) {
+    const beat = this.beatForAudioTime(Math.max(0, filePos));
+    this.pausedBeats = beat;
+    if (keepPlaying && this.playing && !this.paused) {
+      this.origin = this.now();
+      this._nextBeat = Math.ceil(beat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
+      this.onPlayState?.();
+      return;
+    }
+    this.playing = false;
+    this.paused = true;
+    this._stopScheduler();
+    this.onPlayState?.();
   }
 
   /** Apply user latency: effective hit time = AC now - latency. */
@@ -239,14 +291,18 @@ export class AudioClock {
 
   private _startScheduler() {
     this._stopScheduler();
+    const generation = this._schedulerGen;
     const tick = () => {
+      if (generation !== this._schedulerGen) return;
       this._scheduleAhead();
+      if (generation !== this._schedulerGen) return;
       this._timer = window.setTimeout(tick, 1000 / SCHEDULE_HZ);
     };
     tick();
   }
 
   private _stopScheduler() {
+    this._schedulerGen += 1;
     if (this._timer != null) {
       clearTimeout(this._timer);
       this._timer = null;

@@ -2,7 +2,7 @@ import type { AudioClock } from "../audio/AudioClock";
 import type { HitJudge } from "../judge/HitJudge";
 import { LANE_COLORS, PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
-import type { RuntimeNote, VisualMode } from "../types/score";
+import type { PieceId, RuntimeNote, VisualMode } from "../types/score";
 import { roundRect } from "./helpers";
 
 export type RenderSoftHud = {
@@ -15,6 +15,8 @@ export class Render {
   mode: VisualMode = "rockband";
   zoom = 1.2;
   coloredNotes = true;
+  /** Disabled pieces stay on the highway, dimmed, and are not judged. */
+  enabledPieces: ReadonlySet<PieceId> | null = null;
   canvas: HTMLCanvasElement | null = null;
   ctx: CanvasRenderingContext2D | null = null;
   upper: HTMLCanvasElement | null = null;
@@ -78,6 +80,10 @@ export class Render {
     return 4 / this.zoom + 2;
   }
 
+  private dimmed(piece: string): boolean {
+    return this.enabledPieces != null && !this.enabledPieces.has(piece as PieceId);
+  }
+
   draw(dt: number) {
     if (!this.ctx || !this.uctx) return;
     // Re-measure if layout wasn't ready on attach (0×0 stage → blank highway).
@@ -86,7 +92,7 @@ export class Render {
     }
     const beat = this.clock.currentBeat();
     this.loop.ensureFuture(beat);
-    if (this.clock.playing && !this.clock.paused) this.judge.scanMisses(beat);
+    if (this.clock.playing && !this.clock.paused) this.judge.scanMisses();
     this.judge.updateVisuals(dt);
 
     if (this.mode === "rockband") this.drawRockBand(beat);
@@ -218,6 +224,11 @@ export class Render {
         ctx.beginPath();
         ctx.arc((x0 + x1) / 2, hitY, 22 + pulse * 16, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = pulse * 0.85;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc((x0 + x1) / 2, hitY, 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -241,6 +252,7 @@ export class Render {
     const scale = 0.45 + 0.55 * Math.max(0, Math.min(1, (y - 40) / (hitY - 40)));
     ctx.save();
     if (note.missed) ctx.globalAlpha = 0.35;
+    if (this.dimmed(note.piece)) ctx.globalAlpha = 0.16;
 
     if (piece.kind === "kick") {
       const x0 = xAt(y, 0.05);
@@ -343,6 +355,7 @@ export class Render {
       const cy = 10 + laneMeta.y * rowH + rowH / 2;
       ctx.save();
       if (note.missed) ctx.globalAlpha = 0.35;
+      if (this.dimmed(note.piece)) ctx.globalAlpha = 0.16;
       ctx.fillStyle = piece.color;
       if (piece.kind.includes("cymbal")) {
         ctx.beginPath();
@@ -375,10 +388,26 @@ export class Render {
       ctx.restore();
     }
 
+    for (const row of lanes) {
+      const flash = this.judge.pieceFlash[row.id] ?? 0;
+      if (flash <= 0.05) continue;
+      const cy = 10 + row.y * rowH + rowH / 2;
+      const piece = PIECES[row.id];
+      ctx.save();
+      ctx.globalAlpha = flash * 0.9;
+      ctx.strokeStyle = piece.color;
+      ctx.fillStyle = piece.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(hitX, cy, 12 + flash * 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.font = "11px Segoe UI, sans-serif";
     ctx.fillStyle = "#8b9bb0";
     ctx.textAlign = "left";
-    const labels = ["Kick", "Caixa", "Chimbal", "Tom A", "Ride", "Tom M", "Crash", "Surdo"];
+    const labels = ["Bumbo", "Caixa", "Chimbal", "Tom 1", "Ride", "Tom 2", "Crash", "Surdo"];
     for (let i = 0; i < labels.length; i++) {
       ctx.fillText(labels[i], 8, 10 + i * rowH + rowH * 0.62);
     }
@@ -429,6 +458,26 @@ export class Render {
       if (x < 60 || x > w + 20) continue;
       this._drawStaffNote(ctx, note, x, staffTop, gap, this.coloredNotes);
     }
+
+    let flash = 0;
+    let flashColor = "#111";
+    for (const [id, amount] of Object.entries(this.judge.pieceFlash)) {
+      if (amount > flash) {
+        flash = amount;
+        flashColor = PIECES[id as PieceId]?.color ?? flashColor;
+      }
+    }
+    if (flash > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = flash * 0.85;
+      ctx.strokeStyle = flashColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(hitX, staffTop - gap);
+      ctx.lineTo(hitX, staffTop + gap * 5);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   private _staffY(pieceId: string, staffTop: number, gap: number): number {
@@ -460,6 +509,7 @@ export class Render {
     const col = colored ? piece.color : "#111";
     ctx.save();
     if (note.missed) ctx.globalAlpha = 0.35;
+    if (this.dimmed(note.piece)) ctx.globalAlpha *= 0.2;
     ctx.fillStyle = col;
     ctx.strokeStyle = col;
 

@@ -25,6 +25,51 @@ const SPECS: Record<string, HitSpec> = {
 export class Synth {
   constructor(private clock: AudioClock) {}
 
+  private sticks: Array<{ stop: (when?: number) => void }> = [];
+
+  /** Short stick click for the 4-beat count-in. Tracked so a cancel can cut it. */
+  stick(when: number, accent: boolean) {
+    const ctx = this.clock.ensure();
+    const osc = ctx.createOscillator();
+    const tone = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(accent ? 1760 : 1240, when);
+    tone.gain.setValueAtTime(0.0001, when);
+    tone.gain.exponentialRampToValueAtTime(accent ? 0.22 : 0.13, when + 0.001);
+    tone.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
+    osc.connect(tone);
+    tone.connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + 0.05);
+
+    const noiseLen = Math.max(1, Math.floor(ctx.sampleRate * 0.03));
+    const buffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / noiseLen);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const noise = ctx.createGain();
+    noise.gain.setValueAtTime(accent ? 0.28 : 0.16, when);
+    noise.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
+    src.connect(noise);
+    noise.connect(ctx.destination);
+    src.start(when);
+    src.stop(when + 0.04);
+    this.sticks.push(osc, src);
+  }
+
+  cancelSticks() {
+    const at = this.clock.ctx?.currentTime ?? 0;
+    for (const node of this.sticks) {
+      try {
+        node.stop(at);
+      } catch {
+        /* already finished */
+      }
+    }
+    this.sticks = [];
+  }
+
   click(when: number, accent: boolean) {
     const ctx = this.clock.ensure();
     const o = ctx.createOscillator();
