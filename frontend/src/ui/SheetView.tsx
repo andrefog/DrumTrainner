@@ -29,10 +29,12 @@ type Props = {
   colors: PieceColors;
   looping: boolean;
   clock: Clock;
+  selection: { start: number; end: number } | null;
   onForm: (form: SheetForm) => void;
+  onSelect: (start: number, end: number) => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, looping, clock, onForm }: Props) {
+export const SheetView = memo(function SheetView({ score, form, colored, colors, looping, clock, selection, onForm, onSelect }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
   const captions = useMemo(() => sectionCaptions(layout.measures), [layout]);
@@ -87,9 +89,18 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
     return () => cancelAnimationFrame(frame);
   }, [bars.length, beats, clock, layout, looping, perRow]);
 
+  const drag = useRef<number | null>(null);
   const rows: SheetMeasure[][] = [];
   for (let index = 0; index < layout.measures.length; index += perRow) {
     rows.push(layout.measures.slice(index, index + perRow));
+  }
+
+  function barFrom(event: { target: EventTarget | null }) {
+    const node = (event.target as Element | null)?.closest?.("[data-bar]");
+    const raw = node?.getAttribute("data-bar");
+    if (raw == null) return null;
+    const bar = Number(raw);
+    return Number.isInteger(bar) ? bar : null;
   }
 
   return (
@@ -102,15 +113,34 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
           Completa
         </button>
       </div>
-      <div className="sheet-scroll" ref={scrollRef}>
+      <div
+        className="sheet-scroll"
+        ref={scrollRef}
+        onPointerDown={(event) => {
+          const bar = barFrom(event);
+          if (bar == null) return;
+          drag.current = bar;
+          onSelect(bar, bar);
+        }}
+        onPointerMove={(event) => {
+          if (drag.current == null) return;
+          const bar = barFrom(event);
+          if (bar == null) return;
+          onSelect(drag.current, bar);
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+        }}
+      >
         <div className="sheet-page" style={{ width: perRow * SHEET_MEASURE_W }}>
           {rows.map((row, rowIndex) => (
             <div className="sheet-system" key={rowIndex} style={{ height: SHEET_SYSTEM_H }}>
               {row.map((measure, column) => {
                 const index = rowIndex * perRow + column;
+                const selected = selection != null && measure.source >= Math.min(selection.start, selection.end) && measure.source <= Math.max(selection.start, selection.end);
                 return (
+                  <div key={`${measure.kind}-${measure.source}-${index}`} className={selected ? "sheet-measure is-selected" : "sheet-measure"} data-bar={measure.source}>
                   <Measure
-                    key={`${measure.kind}-${measure.source}-${index}`}
                     measure={measure}
                     bar={bars[measure.source]}
                     caption={captions[index] ?? null}
@@ -119,6 +149,7 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
                     colors={colors}
                     clef={column === 0}
                   />
+                  </div>
                 );
               })}
             </div>
@@ -147,11 +178,11 @@ function Measure({
   colored: boolean;
   clef: boolean;
 }) {
-  const ink = "#241533";
+  const ink = "var(--sheet-ink)";
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (
-        <text x="8" y="16" fontSize="13" fontWeight="800" fill="#7c3aed">
+        <text x="8" y="16" fontSize="13" fontWeight="800" fill="var(--accent)">
           {caption}
         </text>
       ) : null}
@@ -192,7 +223,7 @@ function Clef() {
   const top = SHEET_STAFF_TOP;
   const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   return (
-    <g fill="#241533">
+    <g fill="var(--sheet-ink)">
       <rect x="8" y={top} width="3.5" height={bot - top} />
       <rect x="14" y={top} width="3.5" height={bot - top} />
     </g>
@@ -208,9 +239,9 @@ function Bracket({ measure }: { measure: SheetMeasure }) {
   const endHook = measure.repeatEnd ? `V${y + 8}` : "";
   return (
     <g>
-      <path d={`${startHook} H${x2} ${endHook}`} fill="none" stroke="#241533" strokeWidth="1.7" />
+      <path d={`${startHook} H${x2} ${endHook}`} fill="none" stroke="var(--sheet-ink)" strokeWidth="1.7" />
       {measure.repeatText ? (
-        <text x={SHEET_MEASURE_W / 2} y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="#7c3aed">
+        <text x={SHEET_MEASURE_W / 2} y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="var(--accent)">
           {measure.repeatText}
         </text>
       ) : null}
@@ -249,7 +280,7 @@ function Ledgers({ step, x }: { step: number; x: number }) {
   if (step <= -1) for (let value = -1; value >= Math.floor(step); value -= 1) lines.push(value);
   if (step >= 5) for (let value = 5; value <= Math.ceil(step); value += 1) lines.push(value);
   return (
-    <g stroke="#241533" strokeWidth="1.2">
+    <g stroke="var(--sheet-ink)" strokeWidth="1.2">
       {lines.map((value) => (
         <line key={value} x1={x - 10} x2={x + 10} y1={SHEET_STAFF_TOP + value * SHEET_GAP} y2={SHEET_STAFF_TOP + value * SHEET_GAP} />
       ))}

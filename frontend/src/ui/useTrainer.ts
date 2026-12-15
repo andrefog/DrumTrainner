@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bandChoices, initialMixRoute, stemGains, type MixRoute } from "../audio/mixRouting";
+import { bandChoices, initialMixRoute, stemGains, withBand, type MixRoute } from "../audio/mixRouting";
 import { scoreHasMixerAudio } from "../audio/StemMixer";
 import type { StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "../audio/sync";
@@ -58,6 +58,11 @@ export function useTrainer() {
   const [loopError, setLoopError] = useState("");
   const [activePieces, setActivePieces] = useState<PieceId[]>([...PIECE_ORDER]);
   const [piecesOpen, setPiecesOpen] = useState(false);
+  const [kitWarning, setKitWarning] = useState(false);
+  const [backingName, setBackingName] = useState("");
+  const [solo, setSolo] = useState<StemId | null>(null);
+  const stemsReadyRef = useRef(false);
+  stemsReadyRef.current = stemsReady;
   const [midiOpen, setMidiOpen] = useState(false);
   const [dismissedSummary, setDismissedSummary] = useState(0);
   const openSummary = hud.summary && hud.summarySeq !== dismissedSummary ? hud.summary : null;
@@ -96,6 +101,7 @@ export function useTrainer() {
   const applyPieces = useCallback((next: PieceId[]) => {
     setActivePieces(next);
     engine.setActivePieces(next);
+    setKitWarning(engine.syncAudible(next, stemsReadyRef.current).warn);
   }, [engine]);
 
   function resetRoute() {
@@ -202,6 +208,8 @@ export function useTrainer() {
       const err = engine.stems.playbackError;
       const has = engine.hasStems();
       setStemsReady(has);
+      stemsReadyRef.current = has;
+      engine.syncAudible(activePieces, has);
       setActiveStems(has ? engine.loadedStemIds() : null);
       setFullMixReady(engine.hasFullMix());
       if (err) {
@@ -304,11 +312,50 @@ export function useTrainer() {
     setFullMixReady(false);
     setActiveStems(null);
     setStemsReady(false);
+    stemsReadyRef.current = false;
+    setBackingName("");
+    setKitWarning(false);
     desk.clearLoadedAudio();
     resetPracticeLoop();
     resetRoute();
     void engine.loadPreset(id);
     setBpm(PRESETS[id].bpm);
+    engine.syncAudible(activePieces, false);
+  }
+
+  async function loadBacking(file: File) {
+    setAudioError("");
+    try {
+      const ctx = engine.clock.ensure();
+      const buffer = await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));
+      engine.stems.loadUserBacking(buffer, file.name);
+      setBackingName(file.name);
+      setActiveStems(engine.loadedStemIds());
+      stemsReadyRef.current = true;
+      setStemsReady(true);
+      quietClick();
+      setKitWarning(engine.syncAudible(activePieces, true).warn);
+      updateRoute((current) => withBand(current, "other", true));
+    } catch (caught) {
+      setAudioError(caught instanceof Error ? caught.message : "Não consegui abrir esse áudio.");
+    }
+  }
+
+  function applyGuide(on: boolean) {
+    setGuide(on);
+    engine.clock.setGuide(on);
+    engine.syncAudible(activePieces, stemsReadyRef.current);
+  }
+
+  function toggleSolo(id: StemId) {
+    const next = solo === id ? null : id;
+    setSolo(next);
+    engine.setStemSolo(next);
+  }
+
+  async function testAudio() {
+    const err = await engine.testAudio();
+    setAudioError(err ?? "");
   }
 
   function noteOffset(ms: number) {
@@ -375,6 +422,14 @@ export function useTrainer() {
     activePieces,
     piecesOpen,
     setPiecesOpen,
+    kitWarning,
+    setKitWarning,
+    backingName,
+    solo,
+    toggleSolo,
+    loadBacking,
+    applyGuide,
+    testAudio,
     midiOpen,
     setMidiOpen,
     openSummary,

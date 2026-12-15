@@ -1,4 +1,5 @@
 import type { SessionSummary } from "../judge/scoring";
+import { defaultPrefs, parseKind, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
 import { clampLessonBpm } from "./chart";
 import { COPY } from "./copy";
 import { STARTER_CURRICULUM } from "./content";
@@ -24,10 +25,18 @@ export type LessonProgress = {
 export type PlayerProfile = {
   id: string;
   name: string;
+  avatar: string;
+  kind: ProfileKind;
   createdAt: string;
+  prefs: ProfilePrefs;
   lessons: Record<string, LessonProgress>;
   practiceDays: string[];
   stickers: string[];
+};
+
+export type ProfileDraft = {
+  avatar?: string;
+  kind?: ProfileKind;
 };
 
 export type PlayerError = "empty-name" | "long-name" | "missing-player";
@@ -105,13 +114,17 @@ export class ProgressStore {
     return player ? clonePlayer(player) : null;
   }
 
-  create(rawName: string): PlayerResult {
+  create(rawName: string, draft: ProfileDraft = {}): PlayerResult {
     const named = normalizePlayerName(rawName);
     if (!named.ok) return named;
+    const kind = parseKind(draft.kind);
     const player: PlayerProfile = {
       id: this.options.id?.() ?? defaultId(),
       name: named.name,
+      avatar: sanitizeAvatar(draft.avatar),
+      kind,
       createdAt: this.now().toISOString(),
+      prefs: defaultPrefs(kind),
       lessons: {},
       practiceDays: [],
       stickers: [],
@@ -145,6 +158,32 @@ export class ProgressStore {
     this.state = { ...this.state, activePlayerId: id };
     this.persist();
     return true;
+  }
+
+  patchPrefs(id: string, patch: Partial<ProfilePrefs>): boolean {
+    const player = this.state.players.find((item) => item.id === id);
+    if (!player) return false;
+    player.prefs = parsePrefs({ ...player.prefs, ...patch }, player.kind);
+    this.persist();
+    return true;
+  }
+
+  patchAppearance(id: string, patch: { name?: string; avatar?: string; kind?: ProfileKind }): PlayerResult {
+    const player = this.state.players.find((item) => item.id === id);
+    if (!player) return { ok: false, error: "missing-player" };
+    if (patch.name !== undefined) {
+      const named = normalizePlayerName(patch.name);
+      if (!named.ok) return named;
+      player.name = named.name;
+    }
+    if (patch.avatar !== undefined) player.avatar = sanitizeAvatar(patch.avatar);
+    if (patch.kind && patch.kind !== player.kind) {
+      const fresh = defaultPrefs(patch.kind);
+      player.kind = patch.kind;
+      player.prefs = { ...player.prefs, theme: fresh.theme, pro: fresh.pro };
+    }
+    this.persist();
+    return { ok: true, player: clonePlayer(player) };
   }
 
   record(lessonId: string, summary: SessionSummary, bpm: number): RecordResult {
@@ -279,6 +318,7 @@ function defaultId(): string {
 function clonePlayer(player: PlayerProfile): PlayerProfile {
   return {
     ...player,
+    prefs: { ...player.prefs },
     lessons: Object.fromEntries(Object.entries(player.lessons).map(([id, progress]) => [id, { ...progress }])),
     practiceDays: [...player.practiceDays],
     stickers: [...player.stickers],
@@ -325,10 +365,14 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
       if (id && clean) lessons[id] = clean;
     }
   }
+  const kind = parseKind(value.kind);
   return {
     id: value.id,
     name: value.name.trim(),
+    avatar: sanitizeAvatar(value.avatar),
+    kind,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
+    prefs: parsePrefs(value.prefs, kind),
     lessons,
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
     stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],

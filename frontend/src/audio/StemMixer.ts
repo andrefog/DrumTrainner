@@ -66,6 +66,9 @@ export class StemMixer {
   private analysisCache: { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null | undefined = undefined;
   /** Shown in the mixer when decode or start fails. Null when playback is fine. */
   playbackError: string | null = null;
+  userBackingName = "";
+  private masterVolume = 0.85;
+  private suspended = false;
 
   constructor(clock: AudioClock) {
     this.clock = clock;
@@ -191,6 +194,35 @@ export class StemMixer {
     this.applyGains();
   }
 
+  setMaster(volume: number) {
+    this.masterVolume = Math.min(1, Math.max(0, volume));
+    this.applyMaster();
+  }
+
+  /** Silence every stem. Used when a partial kit must not keep playing the mp3. */
+  setSuspended(on: boolean) {
+    this.suspended = on;
+    this.applyMaster();
+  }
+
+  private applyMaster() {
+    if (!this.master || !this.clock.ctx) return;
+    const now = this.clock.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setValueAtTime(this.suspended ? 0 : this.masterVolume, now);
+  }
+
+  loadUserBacking(buffer: AudioBuffer, name: string) {
+    this.buffers.set("other", buffer);
+    this.userBackingName = name;
+    this.mute.other = false;
+    this.mute.drums = true;
+    this.playbackError = null;
+    this.ensureGraph();
+    this.applyGains();
+    if (this.clock.playing && !this.clock.paused) this.syncToTransport();
+  }
+
   setFullMix(on: boolean) {
     this.fullMixEnabled = on && this.fullMixBuffer != null;
     this.applyGains();
@@ -287,7 +319,7 @@ export class StemMixer {
     const ctx = this.clock.ensure();
     if (!this.master) {
       this.master = ctx.createGain();
-      this.master.gain.value = 0.85;
+      this.master.gain.value = this.suspended ? 0 : this.masterVolume;
       this.master.connect(ctx.destination);
     }
     for (const id of this.buffers.keys()) {
@@ -464,6 +496,7 @@ export class StemMixer {
     this.buffers.clear();
     this.fullMixBuffer = null;
     this.fullMixEnabled = false;
+    this.userBackingName = "";
     this.decodedKey = "";
     this.audibleCache = undefined;
     this.analysisCache = undefined;

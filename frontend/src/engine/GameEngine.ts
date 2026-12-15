@@ -1,4 +1,6 @@
 import { AudioClock } from "../audio/AudioClock";
+import { isFullKit, kitAudioChoice, voicedPieces } from "../audio/kitPlayback";
+import { nextTransport, restartFileSec, type TransportHold } from "../audio/restart";
 import { startPositionSec, type StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
@@ -94,6 +96,7 @@ export class GameEngine {
   private loopMarks: LoopMarks = emptyLoop();
   private summary: SessionSummary | null = null;
   private summarySeq = 0;
+  private restartPending = false;
   private rateToken = 0;
   private raf = 0;
   private lastFrameAC: number | null = null;
@@ -154,6 +157,7 @@ export class GameEngine {
       onPiece: (piece) => this.onPieceHit?.(piece),
       onMap: () => this.emitHud(),
       onLearn: () => this.emitHud(),
+      onKind: () => this.emitHud(),
     };
     this.setActivePieces(PIECE_ORDER);
     this.render.soft = {
@@ -273,6 +277,7 @@ export class GameEngine {
     this.clock.beatsPerBar = score.timeSignature[0] || 4;
     if (!once) this.clock.setTransport(null);
     this.clock.stop();
+    this.restartPending = false;
     this.stems.stop();
     if (!keepAudio) this.stems.resetMixControls();
     this.judge.reset();
@@ -334,12 +339,32 @@ export class GameEngine {
   stopReset() {
     if (!this.finished) this.publishSummary();
     this.hardReset();
+    this.restartPending = true;
+    this.parkRestart();
   }
 
   /** Start the same chart again from the cue, including the count-in when it is on. */
   async replay(): Promise<string | null> {
     this.hardReset();
+    this.restartPending = true;
+    this.parkRestart();
     return this.togglePlay();
+  }
+
+  private transportHold(): TransportHold {
+    if (this.restartPending) return "stopped";
+    if (this.clock.playing && !this.clock.paused) return "playing";
+    if (this.clock.paused) return "paused";
+    return "stopped";
+  }
+
+  private parkRestart() {
+    const step = nextTransport("stopped", this.loopMarks);
+    this.clock.parkStopped(step.action === "restart" ? step.atSec : restartFileSec(this.loopMarks));
+    this.parkedIntro = false;
+    this.loop.resetQueue();
+    if (this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
+    this.emitHud();
   }
 
   private hardReset() {
@@ -379,28 +404,57 @@ export class GameEngine {
       this.emitHud();
       return null;
     }
-    if (!this.clock.playing || this.clock.paused) {
-      const fromStart = !this.clock.playing && !this.clock.paused;
-      if (fromStart) this.armLeadIn();
-      if (this.countIn.enabled && this.countIn.armed) {
-        this.parkedIntro = false;
-        const error = await this.beginCountIn();
-        this.emitHud();
-        return error;
-      }
-      this.parkedIntro = false;
-      this.countIn.armed = false;
-      const resumed = await this.clock.play();
-      if (!resumed) {
-        this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Play outra vez.";
-      }
-    } else {
+    const step = nextTransport(this.transportHold(), this.loopMarks);
+    if (step.action === "pause") {
       this.clock.pause();
       this.parkedIntro = false;
       this.countIn.armed = false;
+      this.emitHud();
+      return this.stems.playbackError;
+    }
+    if (step.action === "restart") {
+      this.parkRestart();
+      this.restartPending = false;
+      this.countIn.armed = this.countIn.enabled;
+    }
+    if (this.countIn.enabled && this.countIn.armed) {
+      this.parkedIntro = false;
+      const error = await this.beginCountIn();
+      this.emitHud();
+      return error;
+    }
+    this.parkedIntro = false;
+    this.countIn.armed = false;
+    const resumed = await this.clock.play();
+    if (!resumed) {
+      this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Play outra vez.";
     }
     this.emitHud();
     return this.stems.playbackError;
+  }
+
+  /** Hear the chart from the top, without the score popup Stop uses. */
+  async testAudio(): Promise<string | null> {
+    this.restartPending = false;
+    this.countIn.armed = false;
+    this.clock.parkStopped(0);
+    this.loop.resetQueue();
+    if (this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
+    const resumed = await this.clock.play();
+    if (!resumed) this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Testar outra vez.";
+    this.emitHud();
+    return this.stems.playbackError;
+  }
+
+  syncAudible(enabled: readonly PieceId[], audioLoaded: boolean) {
+    const full = isFullKit(enabled);
+    const choice = kitAudioChoice(audioLoaded, full);
+    this.stems.setSuspended(choice.suspendAudio);
+    this.loop.autoVoice = audioLoaded && !full;
+    this.loop.voiced = new Set(
+      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled }),
+    );
+    return choice;
   }
 
   setStemMuted(id: StemId, muted: boolean) {

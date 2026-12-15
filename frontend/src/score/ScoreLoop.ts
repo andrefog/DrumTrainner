@@ -80,12 +80,18 @@ export class ScoreLoop {
     if (this.minBeat < dropBefore) this.dropOlderThan(dropBefore);
   }
 
+  /** Chart notes heard as MIDI when the mp3 cannot be used. */
+  autoVoice = false;
+  /** When set, only these pieces make a chart sound. */
+  voiced: ReadonlySet<string> | null = null;
+
   scheduleGuideWindow() {
-    if (!this.clock.guide || !this.clock.playing || this.clock.paused) return;
+    if ((!this.clock.guide && !this.autoVoice) || !this.clock.playing || this.clock.paused) return;
     const now = this.clock.now();
     const horizon = now + LOOKAHEAD_S + 0.02;
     for (const note of this.active) {
       if (note._guided || note.hit) continue;
+      if (this.voiced && !this.voiced.has(note.piece)) continue;
       const when = this.clock.timeForBeat(note.beat);
       if (when < now - 0.02) continue;
       if (when > horizon) continue;

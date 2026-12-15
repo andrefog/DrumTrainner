@@ -103,3 +103,21 @@ export function MidiIcon() {
     </svg>
   );
 }
+
+export function PencilIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M4 16.5V20h3.5L18 9.5 14.5 6 4 16.5z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M13 7.5l3.5 3.5" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function SplitIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3" y="4" width="8" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="13" y="4" width="8" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
