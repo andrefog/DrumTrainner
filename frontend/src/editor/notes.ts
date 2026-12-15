@@ -1,16 +1,14 @@
 import { laneIndex } from "../song/lanes";
-import { secondsAtTick } from "../song/time";
+import { roundSec, secondsAtTick } from "../song/time";
 import type { LaneId, NoteFlags, Song, SongNote } from "../song/types";
 import { isCymbalLane, partnerOf } from "./lanes";
 import { quantizeTick } from "./types";
 
+export { roundSec };
+
 export type PaintMode = "add" | "remove";
 
 const FLAG_KEYS: (keyof NoteFlags)[] = ["accent", "ghost", "open", "pedal", "cymbal"];
-
-export function roundSec(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
-}
 
 export function cloneNote(note: SongNote): SongNote {
   const copy: SongNote = { ...note };

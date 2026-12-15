@@ -1,5 +1,5 @@
 import { laneIndex, normalizeLane } from "./lanes";
-import { secondsAtTick } from "./time";
+import { roundSec, secondsAtTick } from "./time";
 import {
   SONG_VERSION,
   type NoteFlags,
@@ -18,10 +18,6 @@ const FLAG_KEYS = ["accent", "ghost", "open", "pedal", "cymbal"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function roundSec(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
 }
 
 function cleanFlags(raw: unknown, errors: string[], path: string): NoteFlags | undefined {

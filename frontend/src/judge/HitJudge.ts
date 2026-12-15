@@ -118,8 +118,8 @@ export class HitJudge {
     const now = this.clock.effectiveNow();
     const limit = GOOD_MS / 1000;
     let any = false;
-    for (const note of this.loop.active) {
-      if (note.hit || note.missed || !this.allows(note.piece)) continue;
+    for (const note of this.loop.overdue(now - limit, (beat) => this.clock.timeForBeat(beat))) {
+      if (!this.allows(note.piece)) continue;
       const late = now - this.clock.timeForBeat(note.beat);
       if (late > limit) {
         note.missed = true;

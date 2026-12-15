@@ -15,7 +15,8 @@ import { ScoreLoop } from "../score/ScoreLoop";
 import { transportFromSong } from "../song/time";
 import type { Song } from "../song/types";
 import { songToScore } from "../song/toScore";
-import { countInBeatDurationSec, countInClickTimes, countInDownbeat, countInVisualBeat } from "../train/countIn";
+import { CountInGate } from "../train/CountInGate";
+import { formatDeltaMs, judgmentText } from "./hud";
 import {
   activeLoopSpan,
   emptyLoop,
@@ -80,14 +81,7 @@ export class GameEngine {
   private firstNoteSec: number | null = null;
   /** True only while the transport is parked on the intro lead-in, not a user pause. */
   private parkedIntro = false;
-  private countingIn = false;
-  private countInArmed = true;
-  private countInEnabled = false;
-  private countInOnLoop = false;
-  private countInLock = false;
-  private countInStartAc = 0;
-  private countInBeatSec = 0.5;
-  private lastCountBeat: 1 | 2 | 3 | 4 | null = null;
+  private countIn = new CountInGate();
   private finished = false;
   private loopMarks: LoopMarks = emptyLoop();
   private summary: SessionSummary | null = null;
@@ -170,13 +164,7 @@ export class GameEngine {
   }
 
   snapshot(): HudSnapshot {
-    const j = this.judge.lastJudgment;
-    const map: Record<string, [string, string]> = {
-      perfect: ["PERFEITO", "perfect"],
-      good: ["BOM", "good"],
-      miss: ["ERRO", "miss"],
-    };
-    const [judgment, judgmentClass] = j ? map[j] : ["—", ""];
+    const [judgment, judgmentClass] = judgmentText(this.judge.lastJudgment);
     const averageMs = this.judge.board.averageMs();
     const midiNotes: Record<string, number[]> = {};
     for (const id of PIECE_ORDER) midiNotes[id] = this.input.pads.notesFor(id);
@@ -191,11 +179,11 @@ export class GameEngine {
       maxCombo: this.judge.maxCombo,
       judgment,
       judgmentClass,
-      msText: `Δ ${this.judge.lastMs > 0 ? "+" : ""}${this.judge.lastMs} ms`,
+      msText: formatDeltaMs(this.judge.lastMs),
       timingLabel: liveTimingLabel(averageMs),
       timingMs: averageMs,
       timingGauge: timingGauge(averageMs),
-      playing: this.clock.playing && !this.clock.paused && !this.countingIn,
+      playing: this.clock.playing && !this.clock.paused && !this.countIn.counting,
       sectionLabel: this.sectionLabel,
       nextSection: this.nextSection,
       midiMonitor: this.midiMonitor,
@@ -207,7 +195,7 @@ export class GameEngine {
       learnPiece: this.input.learnPiece,
       midiNotes,
       flashPiece: this.flashPiece,
-      countInBeat: this.visibleCountBeat(),
+      countInBeat: this.countIn.visible(this.ctxTime()),
       speed: this.clock.playbackRate,
       positionSec: this.positionSec(),
       durationSec: this.durationSec(),
@@ -267,8 +255,8 @@ export class GameEngine {
     this.firstNoteSec = null;
     this.parkedIntro = false;
     this.finished = false;
-    this.countingIn = false;
-    this.countInArmed = true;
+    this.countIn.counting = false;
+    this.countIn.armed = true;
     this.loopMarks = emptyLoop();
     this.synth.cancelSticks();
     this.loop.load(score, once);
@@ -347,9 +335,9 @@ export class GameEngine {
 
   private hardReset() {
     this.finished = false;
-    this.countingIn = false;
-    this.countInArmed = true;
-    this.countInLock = false;
+    this.countIn.counting = false;
+    this.countIn.armed = true;
+    this.countIn.lock = false;
     this.synth.cancelSticks();
     this.clock.stop();
     this.stems.stop();
@@ -363,7 +351,7 @@ export class GameEngine {
 
   setStartMode(mode: StartMode) {
     this.startMode = mode;
-    if (this.countingIn) this.abortCountIn();
+    if (this.countIn.counting) this.abortCountIn();
     if (this.clock.playing && !this.clock.paused) return;
     if (!this.parkedIntro && this.clock.paused) return;
     this.clock.stop();
@@ -377,7 +365,7 @@ export class GameEngine {
 
   /** Returns a Portuguese error when the click started transport but no audio will be heard. */
   async togglePlay(): Promise<string | null> {
-    if (this.countingIn) {
+    if (this.countIn.counting) {
       this.abortCountIn();
       this.emitHud();
       return null;
@@ -385,14 +373,14 @@ export class GameEngine {
     if (!this.clock.playing || this.clock.paused) {
       const fromStart = !this.clock.playing && !this.clock.paused;
       if (fromStart) this.armLeadIn();
-      if (this.countInEnabled && this.countInArmed) {
+      if (this.countIn.enabled && this.countIn.armed) {
         this.parkedIntro = false;
         const error = await this.beginCountIn();
         this.emitHud();
         return error;
       }
       this.parkedIntro = false;
-      this.countInArmed = false;
+      this.countIn.armed = false;
       const resumed = await this.clock.play();
       if (!resumed) {
         this.stems.playbackError = "O navegador bloqueou o áudio. Clique em Play outra vez.";
@@ -400,7 +388,7 @@ export class GameEngine {
     } else {
       this.clock.pause();
       this.parkedIntro = false;
-      this.countInArmed = false;
+      this.countIn.armed = false;
     }
     this.emitHud();
     return this.stems.playbackError;
@@ -420,7 +408,7 @@ export class GameEngine {
 
   /** Shift an imported chart against the audio. File playback stays put. */
   setChartOffset(offsetSec: number) {
-    if (this.countingIn) this.abortCountIn();
+    if (this.countIn.counting) this.abortCountIn();
     this.clock.setSongOffsetSec(offsetSec);
     if (this.clock.playing && !this.clock.paused) {
       this.stems.syncToTransport();
@@ -455,7 +443,7 @@ export class GameEngine {
 
   async attachSeparated(parts: Parameters<StemMixer["loadLocal"]>[0]) {
     this.parkedIntro = false;
-    this.countingIn = false;
+    this.countIn.counting = false;
     this.synth.cancelSticks();
     this.clock.stop();
     this.stems.stop();
@@ -488,7 +476,7 @@ export class GameEngine {
   async setPlaybackRate(rate: number) {
     const token = ++this.rateToken;
     const next = clampSpeed(rate);
-    if (this.countingIn) this.abortCountIn();
+    if (this.countIn.counting) this.abortCountIn();
     await this.stems.preparePlaybackRate(next);
     if (token !== this.rateToken) return;
     this.clock.setPlaybackRate(next);
@@ -497,9 +485,9 @@ export class GameEngine {
   }
 
   setCountIn(enabled: boolean, onLoop: boolean) {
-    this.countInEnabled = enabled;
-    this.countInOnLoop = onLoop;
-    if (!enabled && this.countingIn) this.abortCountIn();
+    this.countIn.enabled = enabled;
+    this.countIn.onLoop = onLoop;
+    if (!enabled && this.countIn.counting) this.abortCountIn();
     this.emitHud();
   }
 
@@ -515,9 +503,9 @@ export class GameEngine {
   }
 
   seekFile(filePos: number) {
-    if (this.countingIn) this.abortCountIn();
+    if (this.countIn.counting) this.abortCountIn();
     const playing = this.clock.playing && !this.clock.paused;
-    this.countInArmed = !playing;
+    this.countIn.armed = !playing;
     this.finished = false;
     this.clock.seekFile(Math.max(0, filePos), playing);
     this.loop.resetQueue();
@@ -553,10 +541,10 @@ export class GameEngine {
 
   private consumeLoop(): boolean {
     const span = activeLoopSpan(this.loopMarks);
-    if (!span || this.countingIn || this.countInLock) return false;
+    if (!span || this.countIn.counting || this.countIn.lock) return false;
     if (!this.clock.playing || this.clock.paused) return false;
     if (this.positionSec() < span.b) return false;
-    if (this.countInEnabled && this.countInOnLoop) {
+    if (this.countIn.enabled && this.countIn.onLoop) {
       this.enterLoopCountIn(span.a);
       return true;
     }
@@ -567,15 +555,15 @@ export class GameEngine {
   }
 
   private enterLoopCountIn(filePos: number) {
-    if (this.countInLock) return;
-    this.countInLock = true;
-    this.countingIn = true;
+    if (this.countIn.lock) return;
+    this.countIn.lock = true;
+    this.countIn.counting = true;
     this.synth.cancelSticks();
     this.clock.seekFile(filePos, false);
     this.loop.resetQueue();
     this.loop.ensureFuture(this.clock.currentBeat());
     void this.beginCountIn().finally(() => {
-      this.countInLock = false;
+      this.countIn.lock = false;
     });
   }
 
@@ -585,62 +573,46 @@ export class GameEngine {
       try {
         await ctx.resume();
       } catch {
-        this.countingIn = false;
+        this.countIn.stopCounting();
         return "O navegador bloqueou o áudio. Clique em Play outra vez.";
       }
     }
     if (ctx.state !== "running") {
-      this.countingIn = false;
+      this.countIn.stopCounting();
       return "O navegador bloqueou o áudio. Clique em Play outra vez.";
     }
     this.synth.cancelSticks();
     const bpm = 60 / this.clock.beatDuration(this.clock.currentBeat());
-    const beatSec = countInBeatDurationSec(bpm, this.clock.playbackRate);
-    const startAc = ctx.currentTime + 0.05;
-    countInClickTimes(startAc, beatSec).forEach((when, index) => this.synth.stick(when, index === 0));
-    this.countInStartAc = startAc;
-    this.countInBeatSec = beatSec;
-    this.countingIn = true;
-    this.countInArmed = false;
+    const downbeat = this.countIn.schedule(ctx.currentTime, bpm, this.clock.playbackRate, (when, accent) => {
+      this.synth.stick(when, accent);
+    });
     this.finished = false;
-    this.clock.beginAt(countInDownbeat(startAc, beatSec));
+    this.clock.beginAt(downbeat);
     this.emitHud();
     return this.stems.playbackError;
   }
 
   private abortCountIn() {
-    this.countingIn = false;
-    this.countInArmed = true;
+    this.countIn.cancel();
     this.synth.cancelSticks();
     if (this.clock.playing) this.clock.pause();
     this.stems.stop();
   }
 
-  private visibleCountBeat(): 1 | 2 | 3 | 4 | null {
-    if (!this.countingIn || !this.clock.ctx) return null;
-    return countInVisualBeat(this.clock.ctx.currentTime, this.countInStartAc, this.countInBeatSec);
+  private ctxTime(): number | null {
+    return this.clock.ctx ? this.clock.ctx.currentTime : null;
   }
 
   private refreshCountIn() {
-    if (!this.countingIn) {
-      if (this.lastCountBeat != null) {
-        this.lastCountBeat = null;
-        this.emitHud();
-      }
+    if (!this.countIn.counting) {
+      if (this.countIn.settle()) this.emitHud();
       return;
     }
-    const beat = this.visibleCountBeat();
-    const done = this.clock.now() >= this.countInStartAc + this.countInBeatSec * 4;
-    if (done) this.countingIn = false;
-    const shown = done ? null : beat;
-    if (shown !== this.lastCountBeat) {
-      this.lastCountBeat = shown;
-      this.emitHud();
-    }
+    if (this.countIn.advance(this.clock.now(), this.ctxTime())) this.emitHud();
   }
 
   private maybeFinish() {
-    if (this.finished || this.countingIn || this.countInLock) return;
+    if (this.finished || this.countIn.counting || this.countIn.lock) return;
     if (!this.loop.once || activeLoopSpan(this.loopMarks)) return;
     if (!this.clock.playing || this.clock.paused) return;
     const endBeat = this.loop.patternBars * this.clock.beatsPerBar;

@@ -1,3 +1,4 @@
+import { isCymbalLane } from "../lanes";
 import type { LaneId, Song, SongNote, TimeSignatureEvent } from "../../song/types";
 
 type Color = "red" | "yellow" | "blue" | "green";
@@ -66,7 +67,7 @@ function drumLines(notes: SongNote[]): string[] {
     for (const note of group) {
       const gem = GEM[note.lane];
       frets.add(gem.fret);
-      if (gem.cymbal && (note.flags?.cymbal || isAlwaysCymbal(note.lane))) frets.add(gem.cymbal);
+      if (gem.cymbal && (note.flags?.cymbal || isCymbalLane(note.lane))) frets.add(gem.cymbal);
       if (!gem.color) continue;
       if (note.flags?.accent) accents.add(ACCENT[gem.color]);
       else if (note.flags?.ghost) ghosts.add(GHOST[gem.color]);
@@ -76,10 +77,6 @@ function drumLines(notes: SongNote[]): string[] {
     }
   }
   return lines;
-}
-
-function isAlwaysCymbal(lane: LaneId): boolean {
-  return lane === "hihat" || lane === "ride" || lane === "crash";
 }
 
 function formatMeter(meter: TimeSignatureEvent): string {
