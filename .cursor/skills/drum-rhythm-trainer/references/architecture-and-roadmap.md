@@ -46,6 +46,14 @@ Shipped on top of the same JSON score contract:
 
 Bar-similarity clustering (16th-note matrices into Groove Verso / Refrão / Viradas) is still a later step. It will keep feeding `sections[]`.
 
+### Phase 4 — Chart editor and export (`frontend/src/editor/`)
+
+**Goal:** Edit the loaded chart, or build a short practice groove, and save it in a format the importer already reads.
+
+- Bar grid for the eight lanes, snap at 1/4, 1/8, 1/16, and 1/8T, with bar copy/paste and undo
+- Preview uses its own `AudioContext` clock and lookahead; the playhead is drawn on `requestAnimationFrame`
+- Export: song JSON, Clone Hero `.chart`, and a single-track MIDI file with channel-10 drums
+
 ## High-precision sync model
 
 ```

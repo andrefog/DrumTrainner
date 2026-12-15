@@ -27,6 +27,7 @@ import type { Song } from "./song/types";
 import type { PieceId, ScoreAudio, StemId, VisualMode } from "./types/score";
 import { clearLoop, emptyLoop, toggleLoop, withMark, type LoopMarks } from "./train/loop";
 import { matchingPreset, piecesForPreset, togglePiece } from "./train/pieces";
+import { ChartEditor } from "./ui/ChartEditor";
 import { ImportPanel } from "./ui/ImportPanel";
 import { MidiPanel } from "./ui/MidiPanel";
 import { Modal } from "./ui/Modal";
@@ -99,6 +100,8 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [separateOpen, setSeparateOpen] = useState(false);
   const [chart, setChart] = useState<Song | null>(null);
+  const playbackRef = useRef<ScoreAudio | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [separated, setSeparated] = useState(false);
   const desk = audioDesk.current;
   const importer = chartImport.current;
@@ -134,6 +137,7 @@ export default function App() {
   async function openImported(song: Song, playback: ScoreAudio) {
     audioDesk.current.noteChartAudio(song.audio?.mix ?? "");
     audioDesk.current.adoptOffset(song.offsetMs);
+    playbackRef.current = playback;
     setPresetId("");
     resetPracticeLoop();
     resetRoute();
@@ -247,6 +251,7 @@ export default function App() {
 
   async function onSeparated(result: ReadySeparation, keepFour: boolean) {
     const next = chart ? withStemRefs(chart, result.fileName) : shellSong(result.fileName);
+    playbackRef.current = null;
     const openedNew = !chart;
     setChart(next);
     if (openedNew) {
@@ -311,6 +316,38 @@ export default function App() {
     });
   }
 
+  function openEditor() {
+    setImportOpen(false);
+    setSeparateOpen(false);
+    setMidiOpen(false);
+    if (hud.playing || hud.countInBeat != null) void engine.togglePlay();
+    setEditorOpen(true);
+  }
+
+  async function testEdited(song: Song, keepAudio: boolean) {
+    setEditorOpen(false);
+    setPresetId("");
+    resetPracticeLoop();
+    setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
+    setChart(song);
+    if (!keepAudio) {
+      setSeparated(false);
+      setActiveStems(null);
+      setStemsReady(false);
+      audioDesk.current.clearLoadedAudio();
+      resetRoute();
+      playbackRef.current = null;
+    }
+    try {
+      const ready = await engine.applyEditedChart(song, keepAudio);
+      setStemsReady(ready);
+      if (ready) setActiveStems(engine.loadedStemIds());
+      setAudioError(engine.stems.playbackError ?? "");
+    } catch (caught) {
+      setAudioError(caught instanceof Error ? caught.message : "Falha ao abrir o chart.");
+    }
+  }
+
   const choices = bandChoices(separated, activeStems ?? []);
   const hasDrums = separated && (activeStems?.includes("drums") ?? false);
 
@@ -334,6 +371,7 @@ export default function App() {
               setPresetId(id);
               if (id) {
                 setChart(null);
+                playbackRef.current = null;
                 setSeparated(false);
                 setActiveStems(null);
                 setStemsReady(false);
@@ -492,6 +530,16 @@ export default function App() {
         >
           <ChartIcon />
           Importar chart
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Editar o chart atual ou criar um exercício do zero"
+          aria-label="Editor de chart"
+          onClick={openEditor}
+        >
+          <EditorIcon />
+          Editor de chart
         </button>
         <button
           type="button"
@@ -830,6 +878,15 @@ export default function App() {
           />
         </Modal>
       )}
+      {editorOpen && (
+        <ChartEditor
+          source={chart}
+          backingUrl={playbackRef.current?.backing ?? null}
+          canKeepAudio={stemsReady}
+          onClose={() => setEditorOpen(false)}
+          onTest={(song, keepAudio) => void testEdited(song, keepAudio)}
+        />
+      )}
     </div>
   );
 }
@@ -980,6 +1037,15 @@ function ChartIcon() {
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       <rect x="3" y="2" width="12" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
       <path d="M6 6h6M6 9h6M6 12h4" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function EditorIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M3 14.5V11l8-8 3.5 3.5-8 8H3z" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M9.5 4.5l3.5 3.5" stroke="currentColor" strokeWidth="1.4" />
     </svg>
   );
 }

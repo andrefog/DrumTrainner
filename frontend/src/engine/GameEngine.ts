@@ -263,7 +263,7 @@ export class GameEngine {
     this.render.detach();
   }
 
-  async loadScore(score: Score, once = false): Promise<boolean> {
+  async loadScore(score: Score, once = false, keepAudio = false): Promise<boolean> {
     this.firstNoteSec = null;
     this.parkedIntro = false;
     this.finished = false;
@@ -277,13 +277,31 @@ export class GameEngine {
     if (!once) this.clock.setTransport(null);
     this.clock.stop();
     this.stems.stop();
-    this.stems.resetMixControls();
+    if (!keepAudio) this.stems.resetMixControls();
     this.judge.reset();
     this.loop.ensureFuture(this.clock.startBeat);
     this.emitHud();
+    if (keepAudio) {
+      if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
+      this.emitHud();
+      return this.hasStems();
+    }
     const ready = await this.stems.loadFromScoreAudio(score.audio);
     if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
     this.emitHud();
+    return ready;
+  }
+
+  /**
+   * Swap the chart the trainer is playing. When `keepAudio` is set, stem
+   * buffers that are already decoded stay loaded.
+   */
+  async applyEditedChart(song: Song, keepAudio: boolean): Promise<boolean> {
+    const score = songToScore(song);
+    this.clock.setTransport(transportFromSong(song));
+    const ready = await this.loadScore(score, true, keepAudio);
+    this.firstNoteSec = chartNoteTimesSec(song)[0] ?? null;
+    this.armLeadIn();
     return ready;
   }
 

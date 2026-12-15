@@ -20,6 +20,8 @@ export type EncodedMidi = {
   timeSignatures?: { tick: number; numerator: number; denominator: number }[];
   /** Text meta events written on the first track (for example ENABLE_CHART_DYNAMICS). */
   texts?: { tick: number; text: string }[];
+  /** 0 is a single-track file. Defaults to 1 so multi-track fixtures stay format 1. */
+  format?: 0 | 1;
   tracks: EncodedTrack[];
 };
 
@@ -112,7 +114,7 @@ export function encodeMidi(spec: EncodedMidi): Uint8Array {
   const view = new DataView(header.buffer);
   header.set([0x4d, 0x54, 0x68, 0x64], 0);
   view.setUint32(4, 6);
-  view.setUint16(8, 1);
+  view.setUint16(8, spec.format ?? 1);
   view.setUint16(10, tracks.length);
   view.setUint16(12, spec.ppq);
 
