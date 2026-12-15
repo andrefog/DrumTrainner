@@ -8,7 +8,7 @@ import {
   toggleLoop,
   withMark,
 } from "./loop";
-import { countInBeatDurationSec, countInClickTimes, countInDownbeat, countInVisualBeat } from "./countIn";
+import { countInBeatDurationSec } from "./countIn";
 import { isPieceEnabled, matchingPreset, piecesForPreset, togglePiece } from "./pieces";
 import { SPEED_PRESETS, clampSpeed, effectiveBpm } from "./speed";
 
@@ -46,17 +46,9 @@ describe("A–B loop", () => {
 });
 
 describe("count-in", () => {
-  it("spaces four clicks on the felt beat and shows 1 through 4", () => {
+  it("slows the stick click when the felt tempo drops", () => {
     expect(countInBeatDurationSec(120, 1)).toBeCloseTo(0.5, 5);
     expect(countInBeatDurationSec(120, 0.5)).toBeCloseTo(1, 5);
-    const start = 10;
-    expect(countInClickTimes(start, 0.5)).toEqual([10, 10.5, 11, 11.5]);
-    expect(countInDownbeat(start, 0.5)).toBe(12);
-    expect(countInVisualBeat(start + 0.01, start, 0.5)).toBe(1);
-    expect(countInVisualBeat(start + 0.5, start, 0.5)).toBe(2);
-    expect(countInVisualBeat(start + 1.2, start, 0.5)).toBe(3);
-    expect(countInVisualBeat(start + 1.99, start, 0.5)).toBe(4);
-    expect(countInVisualBeat(start + 2, start, 0.5)).toBeNull();
   });
 });
 

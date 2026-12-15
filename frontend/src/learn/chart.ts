@@ -52,6 +52,7 @@ export function songFromPatterns(input: {
 }
 
 export function lessonSong(lesson: Lesson, bpm = lesson.bpmMin): Song {
+  if (lesson.chart.kind === "slice") return lesson.chart.song;
   const tempo = clampLessonBpm(lesson, bpm);
   const song = lesson.chart.kind === "template" ? fromTemplate(lesson, tempo) : fromPattern(lesson, tempo);
   const parsed = parseSong(song);

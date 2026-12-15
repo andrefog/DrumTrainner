@@ -14,9 +14,10 @@ type Props = {
   colors: PieceColors;
   onClose: () => void;
   onTest: (song: Song, keepAudio: boolean) => void;
+  onSave: (song: Song, keepAudio: boolean) => void;
 };
 
-export function ChartEditor({ source, backingUrl, canKeepAudio, colors, onClose, onTest }: Props) {
+export function ChartEditor({ source, backingUrl, canKeepAudio, colors, onClose, onTest, onSave }: Props) {
   const [formOpen, setFormOpen] = useState(!source);
   const [origin, setOrigin] = useState<"current" | "fresh">(source ? "current" : "fresh");
   const [doc, setDoc] = useState<EditorDoc | null>(() => (source ? documentFromSong(source) : null));
@@ -67,6 +68,7 @@ export function ChartEditor({ source, backingUrl, canKeepAudio, colors, onClose,
             active={!formOpen}
             colors={colors}
             onTest={onTest}
+            onSave={onSave}
           />
         </div>
       )}

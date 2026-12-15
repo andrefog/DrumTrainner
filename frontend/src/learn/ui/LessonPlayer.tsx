@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
+import type { CountInView } from "../../train/countIn";
+import type { ThemeId } from "../../theme/themes";
+import { COUNT_CHARACTER_BY_THEME } from "../../ui/countIn/cast";
+import { CountInOverlay } from "../../ui/countIn/CountInOverlay";
 import { PIECES } from "../../pieces/mapping";
 import type { PieceId } from "../../types/score";
 import type { SessionSummary } from "../../judge/scoring";
@@ -23,23 +27,30 @@ export function LessonPlayer({
   kit,
   engine,
   pro,
+  theme,
+  countAnimation,
   prepare,
   releaseCanvas,
   session,
   onExit,
   onParty,
   onSaved,
+  onRecord,
 }: {
   lesson: Lesson;
   kit: LearnKit;
   engine: GameEngine;
   pro: boolean;
+  theme: ThemeId;
+  countAnimation: boolean;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   session: SessionSnapshot;
   onExit: () => void;
   onParty: () => void;
   onSaved: (events: RewardEvent[]) => void;
+  /** When set, stars are stored by the caller instead of the lesson trail. */
+  onRecord?: (summary: SessionSummary, bpm: number) => void;
 }) {
   const gameRef = useRef<HTMLCanvasElement>(null);
   const upperRef = useRef<HTMLCanvasElement>(null);
@@ -49,8 +60,13 @@ export function LessonPlayer({
   const busy = useRef(false);
   const stopFlag = useRef(false);
   const [view, setView] = useState<PlayerView>(() => readyPlayer(lesson.bpmMin, lesson.description));
+  const [countIn, setCountIn] = useState<CountInView | null>(null);
   const score = useMemo(() => lessonScore(lesson), [lesson]);
   const hot = useGlow(engine, score, view.phase === "ouvir" || view.phase === "sua-vez");
+
+  useEffect(() => engine.subscribe((hud) => {
+    setCountIn((current) => (current === hud.countIn ? current : hud.countIn));
+  }), [engine]);
 
   useEffect(() => {
     alive.current = true;
@@ -113,9 +129,13 @@ export function LessonPlayer({
     const decision = applyTempo(tempoRef.current, review.passed);
     tempoRef.current = decision.state;
     call.setBpm(decision.state.bpm);
-    const saved = kit.progress.record(lesson.id, summaryFrom(review), playedAt);
-    const lines = saved.ok ? rewardLines(saved.events) : [];
-    if (saved.ok) onSaved(saved.events);
+    let lines: string[] = [];
+    if (onRecord) onRecord(summaryFrom(review), playedAt);
+    else {
+      const saved = kit.progress.record(lesson.id, summaryFrom(review), playedAt);
+      lines = saved.ok ? rewardLines(saved.events) : [];
+      if (saved.ok) onSaved(saved.events);
+    }
     setView((current) =>
       reducePlayer(current, {
         type: "result",
@@ -188,6 +208,14 @@ export function LessonPlayer({
               </ul>
             ) : null}
           </div>
+        ) : null}
+        {countIn ? (
+          <CountInOverlay
+            view={countIn}
+            clock={engine.clock}
+            character={COUNT_CHARACTER_BY_THEME[theme]}
+            animate={countAnimation}
+          />
         ) : null}
       </div>
       <div className="learn-actions">

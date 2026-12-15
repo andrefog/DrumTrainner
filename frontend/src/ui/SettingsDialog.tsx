@@ -1,4 +1,5 @@
 import { START_MODES, type StartMode } from "../audio/leadIn";
+import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
 import type { NoteStyle, LaneLayoutMode } from "../prefs/uiPrefs";
 import { Modal } from "./Modal";
 
@@ -18,6 +19,7 @@ export function SettingsDialog({
   colored,
   pro,
   countIn,
+  countInAnimation,
   volume,
   onHitSound,
   onStartMode,
@@ -28,6 +30,7 @@ export function SettingsDialog({
   onColored,
   onPro,
   onCountIn,
+  onCountInAnimation,
   onVolume,
   onClose,
 }: {
@@ -39,7 +42,8 @@ export function SettingsDialog({
   noteStyle: NoteStyle;
   colored: boolean;
   pro: boolean;
-  countIn: boolean;
+  countIn: CountInStyle;
+  countInAnimation: boolean;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -49,7 +53,8 @@ export function SettingsDialog({
   onNoteStyle: (style: NoteStyle) => void;
   onColored: (on: boolean) => void;
   onPro: (on: boolean) => void;
-  onCountIn: (on: boolean) => void;
+  onCountIn: (style: CountInStyle) => void;
+  onCountInAnimation: (on: boolean) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
@@ -60,9 +65,17 @@ export function SettingsDialog({
           <input type="checkbox" checked={hitSound} onChange={(event) => onHitSound(event.target.checked)} />
           Som ao bater
         </label>
+        <div className="choice-row" role="group" aria-label="Contagem">
+          <span>Contagem</span>
+          {COUNT_IN_STYLES.map((style) => (
+            <button key={style} type="button" className={`choice${countIn === style ? " is-on" : ""}`} aria-pressed={countIn === style} onClick={() => onCountIn(style)}>
+              {COUNT_IN_LABEL[style]}
+            </button>
+          ))}
+        </div>
         <label className="touch-check">
-          <input type="checkbox" checked={countIn} onChange={(event) => onCountIn(event.target.checked)} />
-          Contagem
+          <input type="checkbox" checked={countInAnimation} onChange={(event) => onCountInAnimation(event.target.checked)} />
+          Animação da contagem
         </label>
         <label className="touch-check">
           <input type="checkbox" checked={colored} onChange={(event) => onColored(event.target.checked)} />

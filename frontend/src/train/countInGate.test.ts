@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { CountInGate } from "./CountInGate";
+import { countInClicks, scheduleCountIn, type CountInView } from "./countIn";
 
 describe("CountInGate", () => {
-  it("schedules four clicks and steps the on-screen beat until the downbeat", () => {
-    const clicks: { when: number; accent: boolean }[] = [];
+  it("holds the classic labels until the downbeat", () => {
     const gate = new CountInGate();
-    const downbeat = gate.schedule(10, 120, 1, (when, accent) => clicks.push({ when, accent }));
-    expect(clicks.map((click) => click.when)).toEqual([10.05, 10.55, 11.05, 11.55]);
-    expect(clicks[0]?.accent).toBe(true);
-    expect(downbeat).toBeCloseTo(12.05);
+    gate.arm(view());
     expect(gate.counting).toBe(true);
     expect(gate.armed).toBe(false);
-    expect(gate.visible(10.05)).toBe(1);
-    expect(gate.visible(11.6)).toBe(4);
-    expect(gate.advance(12.04, 12.04)).toBe(true);
-    expect(gate.advance(12.04, 12.04)).toBe(false);
-    expect(gate.advance(12.05, 12.05)).toBe(true);
+    expect(gate.labelAt(10)).toBe("1 ...");
+    expect(gate.labelAt(13.6)).toBe("4!");
+    expect(gate.advance(13.9, 13.9)).toBe(true);
+    expect(gate.advance(13.9, 13.9)).toBe(false);
+    expect(gate.advance(14, 14)).toBe(true);
     expect(gate.counting).toBe(false);
-    expect(gate.visible(12.1)).toBeNull();
-    expect(gate.settle()).toBe(false);
+    expect(gate.labelAt(14.1)).toBeNull();
+    expect(gate.view).toBeNull();
   });
 
   it("re-arms only when the player cancels", () => {
@@ -27,8 +24,22 @@ describe("CountInGate", () => {
     gate.counting = true;
     gate.stopCounting();
     expect(gate.armed).toBe(false);
+    expect(gate.view).toBeNull();
     gate.cancel();
     expect(gate.armed).toBe(true);
     expect(gate.counting).toBe(false);
   });
 });
+
+function view(): CountInView {
+  const clicks = scheduleCountIn(countInClicks(4, "classic"), 10, 0.5);
+  return {
+    clicks,
+    origin: 10,
+    beatSec: 0.5,
+    downbeat: 14,
+    spanBeats: 8,
+    beatsPerBar: 4,
+    style: "classic",
+  };
+}

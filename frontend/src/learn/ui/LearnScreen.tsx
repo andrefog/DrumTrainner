@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
+import type { ThemeId } from "../../theme/themes";
 import type { PieceId } from "../../types/score";
 import { lessonById } from "../curriculum";
 import type { LearnKit } from "../kit";
@@ -21,6 +22,8 @@ export function LearnScreen({
   profile,
   engine,
   pro,
+  theme,
+  countAnimation,
   prepare,
   releaseCanvas,
   restoreSong,
@@ -30,6 +33,8 @@ export function LearnScreen({
   profile: ActiveProfileProvider;
   engine: GameEngine;
   pro: boolean;
+  theme: ThemeId;
+  countAnimation: boolean;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   restoreSong: () => void;
@@ -97,6 +102,8 @@ export function LearnScreen({
           kit={kit}
           engine={engine}
           pro={pro}
+          theme={theme}
+          countAnimation={countAnimation}
           prepare={prepare}
           releaseCanvas={releaseCanvas}
           session={session}
@@ -131,6 +138,8 @@ function PlayLesson({
   lessonId: string;
   engine: GameEngine;
   pro: boolean;
+  theme: ThemeId;
+  countAnimation: boolean;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   session: ReturnType<LearnKit["session"]["snapshot"]>;

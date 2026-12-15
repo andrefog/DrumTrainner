@@ -1,5 +1,7 @@
 import { useRef } from "react";
+import type { LocalChart } from "../charts/library";
 import type { NamedBytes } from "../import/bytes";
+import type { Song } from "../song/types";
 import { THEME_IDS, THEME_LABEL, type ThemeId } from "../theme/themes";
 import { SongSearch } from "./SongSearch";
 
@@ -19,6 +21,10 @@ export function AppMenu({
   onProfiles,
   onLearn,
   learnLabel,
+  localCharts,
+  onOpenLocal,
+  onRenameLocal,
+  onRemoveLocal,
 }: {
   busy: boolean;
   theme: ThemeId;
@@ -33,6 +39,10 @@ export function AppMenu({
   onProfiles: () => void;
   onLearn: () => void;
   learnLabel: string;
+  localCharts: readonly LocalChart[];
+  onOpenLocal: (song: Song) => void;
+  onRenameLocal: (id: string, label: string) => void;
+  onRemoveLocal: (id: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   return (
@@ -40,7 +50,14 @@ export function AppMenu({
       <button type="button" className="menu-scrim" aria-label="Fechar menu" onClick={onClose} />
       <nav className="menu-drawer" aria-label="Menu">
         <div className="menu-search-row">
-          <SongSearch disabled={busy} onPick={onPackage} />
+          <SongSearch
+            disabled={busy}
+            local={localCharts}
+            onPick={onPackage}
+            onOpenLocal={onOpenLocal}
+            onRenameLocal={onRenameLocal}
+            onRemoveLocal={onRemoveLocal}
+          />
           <button type="button" className="btn" aria-label="Abrir arquivo" title="Abrir arquivo" onClick={() => fileRef.current?.click()}>
             Arquivo
           </button>

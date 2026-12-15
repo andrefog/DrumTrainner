@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { cyclePane, defaultPane, fitsSideBySide, stageAxis, type StagePane } from "./stagePane";
+import { useEffect, useRef, useState } from "react";
+import { defaultPane, fitsSideBySide, paneAfterResize, stageAxis, toggleSheet, type StagePane } from "./stagePane";
 
 export function useViewport() {
   const [size, setSize] = useState(() => ({
@@ -21,10 +21,16 @@ export function useStagePane() {
   const [pane, setPane] = useState<StagePane>(() =>
     defaultPane(typeof window === "undefined" ? 1280 : window.innerWidth, typeof window === "undefined" ? 800 : window.innerHeight),
   );
+  const wideRef = useRef(wide);
+  useEffect(() => {
+    const next = paneAfterResize(wideRef.current, wide, pane);
+    wideRef.current = wide;
+    if (next !== pane) setPane(next);
+  }, [wide, pane]);
   return {
     wide,
     axis: stageAxis(viewport.w, viewport.h),
-    pane: wide ? "both" : pane,
-    cycle: () => setPane((current) => cyclePane(current)),
+    pane,
+    toggle: () => setPane((current) => toggleSheet(current)),
   };
 }

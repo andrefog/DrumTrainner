@@ -33,9 +33,10 @@ type Props = {
   active: boolean;
   colors: PieceColors;
   onTest: (song: Song, keepAudio: boolean) => void;
+  onSave: (song: Song, keepAudio: boolean) => void;
 };
 
-export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, colors, onTest }: Props) {
+export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, colors, onTest, onSave }: Props) {
   const session = useEditorSession(initial);
   const previewRef = useRef<EditorPreview | null>(null);
   const headRef = useRef<HTMLDivElement>(null);
@@ -261,6 +262,16 @@ export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, co
         <button
           type="button"
           className="btn primary"
+          onClick={() => {
+            previewRef.current?.stop();
+            onSave(doc.song, preserveAudio);
+          }}
+        >
+          Salvar
+        </button>
+        <button
+          type="button"
+          className="btn"
           onClick={() => {
             previewRef.current?.stop();
             onTest(doc.song, preserveAudio);

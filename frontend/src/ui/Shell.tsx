@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { songIdentity } from "../charts/library";
+import { useLocalCharts } from "../charts/useCharts";
 import type { KitProfileId } from "../input/kitProfile";
 import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
 import { useLearnBridge } from "../learn/ui/bridge";
 import { LearnScreen } from "../learn/ui/LearnScreen";
+import { SongLearn } from "../learn/ui/SongLearn";
+import type { Song } from "../song/types";
+import { KidDecor } from "./KidDecor";
 import { PRESETS } from "../score/presets";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import type { ThemeId } from "../theme/themes";
@@ -32,7 +37,8 @@ export function Shell() {
   const [drills, setDrills] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [learning, setLearning] = useState(false);
+  const [learning, setLearning] = useState<"trail" | "song" | null>(null);
+  const charts = useLocalCharts();
   const [menuError, setMenuError] = useState("");
   const [mapRev, setMapRev] = useState(0);
   const [colorProfile, setColorProfile] = useState<KitProfileId>("generic");
@@ -49,7 +55,7 @@ export function Shell() {
     if (learning) dismissSummary(summarySeq);
   }, [learning, summarySeq, dismissSummary]);
 
-  function openLearn() {
+  function openLearn(mode: "trail" | "song") {
     if (!player) {
       setMenu(false);
       setPicking(true);
@@ -58,7 +64,13 @@ export function Shell() {
     trainer.engine.clock.pause();
     setMenu(false);
     setDrills(false);
-    setLearning(true);
+    setLearning(mode);
+  }
+
+  async function openLocalSong(song: Song) {
+    setMenu(false);
+    setMenuError("");
+    await trainer.openImported(song, { drums: null, backing: null });
   }
 
   const save = useCallback(
@@ -71,8 +83,16 @@ export function Shell() {
 
   useEffect(() => {
     if (!player || applied.current === player.id) return;
+    const switching = applied.current != null;
     applied.current = player.id;
+    if (switching) {
+      trainer.engine.haltSession();
+      setLearning(null);
+      setMenu(false);
+      setDrills(false);
+    }
     const prefs = player.prefs;
+    trainer.engine.setCountInStyle(prefs.countIn);
     trainer.setMetronome(prefs.metronome);
     trainer.engine.clock.setMetronome(prefs.metronome);
     trainer.applyGuide(prefs.guide);
@@ -105,6 +125,7 @@ export function Shell() {
 
   return (
     <ThemeProvider theme={theme}>
+      {theme === "infantil" ? <KidDecor /> : null}
       <div id="app" data-pro={player?.prefs.pro ? "on" : "off"} data-note-style={ui.noteStyle} data-theme={theme}>
         <GameScreen
           trainer={trainer}
@@ -113,9 +134,11 @@ export function Shell() {
           noteStyle={ui.noteStyle}
           sheetForm={ui.sheetForm}
           colors={colors}
-          covered={drills || learning}
-          learnLabel={player?.kind === "kid" ? COPY.trail.entry : null}
-          onLearn={openLearn}
+          covered={drills || learning != null}
+          theme={theme}
+          countAnimation={player?.prefs.countInAnimation ?? true}
+          learnLabel={trainer.chart ? COPY.song.learnThis : player?.kind === "kid" ? COPY.trail.entry : null}
+          onLearn={() => openLearn(trainer.chart ? "song" : "trail")}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -142,9 +165,13 @@ export function Shell() {
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
             onTheme={(next) => save({ theme: next })}
-            onProfiles={() => { setMenu(false); setLearning(false); setPicking(true); }}
-            onLearn={openLearn}
+            onProfiles={() => { setMenu(false); setLearning(null); setPicking(true); }}
+            onLearn={() => openLearn("trail")}
             learnLabel={COPY.trail.entry}
+            localCharts={charts.charts}
+            onOpenLocal={(song) => void openLocalSong(song)}
+            onRenameLocal={charts.rename}
+            onRemoveLocal={charts.remove}
           />
         ) : null}
         {drills ? (
@@ -189,7 +216,8 @@ export function Shell() {
             noteStyle={ui.noteStyle}
             colored={trainer.coloredNotes}
             pro={player.prefs.pro}
-            countIn={trainer.countIn}
+            countIn={player.prefs.countIn}
+            countInAnimation={player.prefs.countInAnimation}
             volume={player.prefs.volume}
             onHitSound={(on) => {
               trainer.setHitSound(on);
@@ -216,10 +244,11 @@ export function Shell() {
               trainer.engine.setColoredNotes(on);
             }}
             onPro={(on) => save({ pro: on })}
-            onCountIn={(on) => {
-              trainer.setCountIn(on);
-              trainer.engine.setCountIn(on, trainer.countInOnLoop);
+            onCountIn={(style) => {
+              trainer.engine.setCountInStyle(style);
+              save({ countIn: style });
             }}
+            onCountInAnimation={(on) => save({ countInAnimation: on })}
             onVolume={(value) => {
               trainer.engine.stems.setMaster(value);
               save({ volume: value });
@@ -227,17 +256,36 @@ export function Shell() {
             onClose={() => setSettings(false)}
           />
         ) : null}
-        {learning && player ? (
+        {learning === "trail" && player ? (
           <LearnScreen
             progress={profiles.store}
             profile={profile}
             engine={learn.engine}
             pro={player.prefs.pro}
+            theme={theme}
+            countAnimation={player.prefs.countInAnimation}
             prepare={learn.prepare}
             releaseCanvas={learn.releaseCanvas}
             restoreSong={learn.restoreSong}
             onClose={() => {
-              setLearning(false);
+              setLearning(null);
+              profiles.refresh();
+            }}
+          />
+        ) : null}
+        {learning === "song" && player && trainer.chart ? (
+          <SongLearn
+            song={trainer.chart}
+            progress={profiles.store}
+            engine={learn.engine}
+            pro={player.prefs.pro}
+            theme={theme}
+            countAnimation={player.prefs.countInAnimation}
+            prepare={learn.prepare}
+            releaseCanvas={learn.releaseCanvas}
+            onClose={() => {
+              learn.restoreSong();
+              setLearning(null);
               profiles.refresh();
             }}
           />
@@ -261,6 +309,18 @@ export function Shell() {
             canKeepAudio={trainer.stemsReady}
             colors={colors}
             onClose={() => trainer.setEditorOpen(false)}
+            onSave={(song, keepAudio) => {
+              const source = trainer.chart;
+              charts.save({
+                identity: songIdentity(source?.artist || song.artist, source?.title || song.title),
+                title: song.title,
+                artist: song.artist,
+                label: song.title,
+                song,
+              });
+              setDrills(false);
+              void trainer.testEdited(song, keepAudio);
+            }}
             onTest={(song, keepAudio) => {
               setDrills(false);
               void trainer.testEdited(song, keepAudio);
