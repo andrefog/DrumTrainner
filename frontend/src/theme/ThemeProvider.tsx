@@ -18,6 +18,9 @@ const CSS: Record<keyof (typeof THEMES)["claro"], string> = {
   glowA: "--glow-a",
   glowB: "--glow-b",
   glowC: "--glow-c",
+  green: "--green",
+  sky: "--sky",
+  grass: "--grass",
 };
 
 export function ThemeProvider({ theme, children }: { theme: ThemeId; children: React.ReactNode }) {

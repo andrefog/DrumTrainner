@@ -74,10 +74,13 @@ export function AppMenu({
           />
         </div>
         {error ? <p className="menu-error" role="alert">{error}</p> : null}
-        <button type="button" className="menu-item" onClick={onLearn}>{learnLabel}</button>
-        <button type="button" className="menu-item" onClick={onDrills}>Treinos</button>
-        <button type="button" className="menu-item" onClick={onMapping}>Dispositivo</button>
-        <button type="button" className="menu-item" onClick={onSettings}>Configurações</button>
+        <div className="menu-grid">
+          <button type="button" className="menu-item kid-card" onClick={onLearn}>{learnLabel}</button>
+          <button type="button" className="menu-item kid-card" onClick={onDrills}>Treinos</button>
+          <button type="button" className="menu-item kid-card" onClick={onMapping}>Dispositivo</button>
+          <button type="button" className="menu-item kid-card" onClick={onSettings}>Configurações</button>
+          <button type="button" className="menu-item kid-card" onClick={onProfiles}>Trocar perfil</button>
+        </div>
         <div className="menu-theme" role="group" aria-label="Tema">
           <span>Tema</span>
           {THEME_IDS.map((id) => (
@@ -86,7 +89,6 @@ export function AppMenu({
             </button>
           ))}
         </div>
-        <button type="button" className="menu-item" onClick={onProfiles}>Trocar perfil</button>
       </nav>
     </div>
   );

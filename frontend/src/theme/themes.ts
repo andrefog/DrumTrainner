@@ -17,6 +17,10 @@ export type ThemeTokens = {
   glowA: string;
   glowB: string;
   glowC: string;
+  /** Text-safe green. Decorations may use a brighter grass. */
+  green: string;
+  sky: string;
+  grass: string;
 };
 
 export const THEME_IDS: readonly ThemeId[] = ["claro", "escuro", "infantil"];
@@ -39,6 +43,9 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
     glowA: "#ffffff",
     glowB: "#ffffff",
     glowC: "#ffffff",
+    green: "#166534",
+    sky: "#ffffff",
+    grass: "#ffffff",
   },
   escuro: {
     bg: "#14121c",
@@ -57,24 +64,30 @@ export const THEMES: Record<ThemeId, ThemeTokens> = {
     glowA: "#14121c",
     glowB: "#14121c",
     glowC: "#14121c",
+    green: "#bbf7d0",
+    sky: "#14121c",
+    grass: "#14121c",
   },
   infantil: {
-    bg: "#fff8dc",
+    bg: "#e7f6ff",
     text: "#10243f",
     muted: "#1d3f73",
     control: "#ffffff",
     controlText: "#10243f",
-    line: "#e6b325",
+    line: "#f6c445",
     accent: "#0b4f9c",
     sheet: "#ffffff",
     sheetInk: "#10243f",
-    play: "#b00020",
+    play: "#c62828",
     playText: "#ffffff",
     playhead: "#c62828",
     stage: "#0d3b82",
     glowA: "#ffe14a",
     glowB: "#4da3ff",
     glowC: "#ff5a5a",
+    green: "#146c36",
+    sky: "#7ec8ff",
+    grass: "#2f9e44",
   },
 };
 
@@ -92,6 +105,7 @@ export function themeTextPairs(theme: ThemeTokens): { name: string; fg: string; 
     { name: "partitura", fg: theme.sheetInk, bg: theme.sheet },
     { name: "destaque", fg: theme.accent, bg: theme.sheet },
     { name: "play", fg: theme.playText, bg: theme.play },
+    { name: "verde", fg: theme.green, bg: theme.bg },
   ];
 }
 

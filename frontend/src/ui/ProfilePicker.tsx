@@ -45,7 +45,7 @@ export function ProfilePicker({
       <div className="who-grid">
         {players.map((player) => (
           <article key={player.id} className={`who-card${player.id === activeId ? " is-on" : ""}`}>
-            <button type="button" className="who-play" onClick={() => { store.select(player.id); onChange(); onDone(); }}>
+            <button type="button" className="who-play kid-card" onClick={() => { store.select(player.id); onChange(); onDone(); }}>
               <span className="who-avatar" aria-hidden="true">{player.avatar}</span>
               <strong>{player.name}</strong>
               <span className="who-kind">{player.kind === "kid" ? "Criança" : "Modo Pro"}</span>
@@ -75,7 +75,7 @@ export function ProfilePicker({
             </div>
           </article>
         ))}
-        <button type="button" className="who-card who-add" onClick={() => { setDraft(EMPTY); setError(""); }}>
+        <button type="button" className="who-card who-add kid-card" onClick={() => { setDraft(EMPTY); setError(""); }}>
           <span className="who-avatar" aria-hidden="true">+</span>
           <strong>Novo perfil</strong>
         </button>

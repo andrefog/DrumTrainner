@@ -7,7 +7,7 @@ import { GameEngine } from "../engine/GameEngine";
 import { browserChartImport } from "../import/ChartImport";
 import { isSeparateStemAudio } from "../import/playback";
 import { PIECE_ORDER } from "../pieces/mapping";
-import { PRESETS } from "../score/presets";
+import { scoreById } from "../score/catalog";
 import { AudioDesk } from "../separate/AudioDesk";
 import { applyOffset, shellSong, withStemRefs } from "../separate/songAudio";
 import type { ReadySeparation } from "../separate/run";
@@ -319,7 +319,8 @@ export function useTrainer() {
     resetPracticeLoop();
     resetRoute();
     void engine.loadPreset(id);
-    setBpm(PRESETS[id].bpm);
+    const score = scoreById(id);
+    if (score) setBpm(score.bpm);
     engine.syncAudible(activePieces, false);
   }
 

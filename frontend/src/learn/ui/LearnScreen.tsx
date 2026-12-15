@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
 import type { ThemeId } from "../../theme/themes";
+import type { CountCharacterId } from "../../ui/countIn/cast";
 import type { PieceId } from "../../types/score";
 import { lessonById } from "../curriculum";
 import type { LearnKit } from "../kit";
@@ -24,6 +25,8 @@ export function LearnScreen({
   pro,
   theme,
   countAnimation,
+  character,
+  accessory,
   prepare,
   releaseCanvas,
   restoreSong,
@@ -35,6 +38,8 @@ export function LearnScreen({
   pro: boolean;
   theme: ThemeId;
   countAnimation: boolean;
+  character: CountCharacterId;
+  accessory: "hat" | null;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   restoreSong: () => void;
@@ -104,6 +109,8 @@ export function LearnScreen({
           pro={pro}
           theme={theme}
           countAnimation={countAnimation}
+          character={character}
+          accessory={accessory}
           prepare={prepare}
           releaseCanvas={releaseCanvas}
           session={session}
@@ -123,6 +130,7 @@ export function LearnScreen({
           onPlay={openLesson}
           onClose={onClose}
           onRest={rest}
+          accessory={accessory}
         />
       ) : null}
     </div>
@@ -140,6 +148,8 @@ function PlayLesson({
   pro: boolean;
   theme: ThemeId;
   countAnimation: boolean;
+  character: CountCharacterId;
+  accessory: "hat" | null;
   prepare: (pieces: readonly PieceId[]) => void;
   releaseCanvas: () => void;
   session: ReturnType<LearnKit["session"]["snapshot"]>;

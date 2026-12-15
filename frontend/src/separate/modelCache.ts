@@ -1,6 +1,9 @@
 /** Hugging Face copy of HTDemucs ONNX. Same URL as `demucs-web` `CONSTANTS.DEFAULT_MODEL_URL`. */
-export const MODEL_URL =
+const DEFAULT_MODEL_URL =
   "https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx";
+
+/** Override with VITE_DEMUCS_MODEL_URL when the weights should not come from the default host. */
+export const MODEL_URL = (import.meta.env.VITE_DEMUCS_MODEL_URL as string | undefined)?.trim() || DEFAULT_MODEL_URL;
 export const MODEL_CACHE = "drumtrainner-htdemucs-v1";
 
 export async function cachedModelBytes(): Promise<number> {

@@ -1,8 +1,14 @@
 import type { CountInStyle } from "../train/countIn";
 import { isCountInStyle } from "../train/countIn";
+import type { CountCharacterChoice } from "../ui/countIn/cast";
+import { defaultCountCharacter, isCountCharacterChoice } from "../ui/countIn/cast";
 import type { ThemeId } from "../theme/themes";
 import type { LaneLayoutMode } from "../prefs/uiPrefs";
 import type { VisualMode } from "../types/score";
+import type { FestivityChoice } from "../seasonal/registry";
+import { isFestivityChoice } from "../seasonal/registry";
+import type { RegionChoice } from "../region/region";
+import { isRegionChoice } from "../region/region";
 
 export type ProfileKind = "kid" | "adult";
 
@@ -21,6 +27,12 @@ export type ProfilePrefs = {
   countIn: CountInStyle;
   /** Full-screen character that clicks the sticks. Numbers still show when this is off. */
   countInAnimation: boolean;
+  /** Automático follows the theme. Kids start on the spider when she is registered. */
+  countCharacter: CountCharacterChoice;
+  /** Automático resolves by IP country, then the browser locale. */
+  region: RegionChoice;
+  /** Automático follows the festive calendar for the resolved region. */
+  festivity: FestivityChoice;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -40,6 +52,9 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     lastPresetId: null,
     countIn: "classic",
     countInAnimation: true,
+    countCharacter: defaultCountCharacter(kind),
+    region: "auto",
+    festivity: "auto",
   };
 }
 
@@ -70,6 +85,9 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     lastPresetId: typeof value.lastPresetId === "string" && value.lastPresetId ? value.lastPresetId : null,
     countIn: isCountInStyle(value.countIn) ? value.countIn : base.countIn,
     countInAnimation: typeof value.countInAnimation === "boolean" ? value.countInAnimation : base.countInAnimation,
+    countCharacter: isCountCharacterChoice(value.countCharacter) ? value.countCharacter : base.countCharacter,
+    region: isRegionChoice(value.region) ? value.region : base.region,
+    festivity: isFestivityChoice(value.festivity) ? value.festivity : base.festivity,
   };
 }
 

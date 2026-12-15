@@ -1,33 +1,33 @@
 import type { PieceId } from "../types/score";
 
 /**
- * Alesis Nitro Pro XL, standard GM drum notes.
- * Rim shares the snare, the pedal shares the closed hat, crash 2 shares crash,
- * and the ride bell shares the ride. Those are the lanes the chart actually has.
+ * Alesis Nitro Pro XL factory notes (Nitro module GM layout).
+ * Snare rim, hi-hat pedal, tom rims, crash edge, crash 2, and ride bell/edge
+ * share the chart lanes. Those are every pad and zone on the XL.
  */
 export const ALESIS_NITRO_PRO_XL: Record<PieceId, readonly number[]> = {
   kick: [36],
   snare: [38, 40],
   hihat_closed: [42, 44],
   hihat_open: [46],
-  tom_high: [48],
-  tom_mid: [45],
-  tom_floor: [43],
-  crash: [49, 57],
-  ride: [51, 53],
+  tom_high: [48, 50],
+  tom_mid: [45, 47],
+  tom_floor: [43, 58],
+  crash: [49, 55, 57],
+  ride: [51, 53, 59],
 };
 
-/** Extra GM notes used when the pad was not claimed by the Nitro Pro XL preset. */
+/** GM notes the Nitro preset does not claim, so other kits still map. */
 export const GM_COMPAT_NOTES: Record<PieceId, readonly number[]> = {
   kick: [35],
   snare: [37],
   hihat_closed: [22, 23],
   hihat_open: [26],
-  tom_high: [50],
-  tom_mid: [47],
-  tom_floor: [41, 58],
-  crash: [55, 52],
-  ride: [59],
+  tom_high: [],
+  tom_mid: [],
+  tom_floor: [41],
+  crash: [52],
+  ride: [],
 };
 
 export const MIDI_MAP_STORAGE_KEY = "drumtrainner.midiMap.v1";

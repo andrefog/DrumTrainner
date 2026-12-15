@@ -10,6 +10,9 @@ const isolation = {
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
+/** Cloudflare Pages rejects a single file over 25 MiB. The JSEP/WebGPU wasm is larger, so it stays on the CDN. */
+const MAX_PAGES_FILE = 25 * 1024 * 1024;
+
 const ortDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "node_modules/onnxruntime-web/dist");
 
 /** Serve ONNX Runtime's wasm next to the app so COEP can load it same-origin. The Demucs weights are not copied. */
@@ -32,13 +35,21 @@ function onnxRuntimeAssets(): Plugin {
         createReadStream(file).pipe(res);
       });
     },
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== "asset" || typeof output.source === "string") continue;
+        if (output.source.byteLength > MAX_PAGES_FILE) delete bundle[fileName];
+      }
+    },
     closeBundle() {
       const out = path.resolve("dist/ort");
       if (!existsSync(ortDir)) return;
       mkdirSync(out, { recursive: true });
       for (const name of readdirSync(ortDir)) {
         if (/^ort-wasm-simd-threaded[\w.-]*\.(wasm|mjs)$/.test(name)) {
-          copyFileSync(path.join(ortDir, name), path.join(out, name));
+          const from = path.join(ortDir, name);
+          if (statSync(from).size > MAX_PAGES_FILE) continue;
+          copyFileSync(from, path.join(out, name));
         }
       }
     },

@@ -1,6 +1,13 @@
 import { START_MODES, type StartMode } from "../audio/leadIn";
 import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
 import type { NoteStyle, LaneLayoutMode } from "../prefs/uiPrefs";
+import type { ThemeId } from "../theme/themes";
+import type { CountCharacterChoice } from "./countIn/cast";
+import { CharacterPicker } from "./countIn/CharacterPicker";
+import type { FestivityChoice, FestivityId } from "../seasonal/registry";
+import { SEASONAL_THEMES } from "../seasonal/registry";
+import type { RegionChoice, RegionId } from "../region/region";
+import { REGION_LABEL } from "../region/region";
 import { Modal } from "./Modal";
 
 const STYLES: { id: NoteStyle; label: string }[] = [
@@ -20,6 +27,12 @@ export function SettingsDialog({
   pro,
   countIn,
   countInAnimation,
+  countCharacter,
+  theme,
+  regionChoice,
+  regionLabel,
+  regionAutomatic,
+  festivity,
   volume,
   onHitSound,
   onStartMode,
@@ -31,6 +44,9 @@ export function SettingsDialog({
   onPro,
   onCountIn,
   onCountInAnimation,
+  onCountCharacter,
+  onRegion,
+  onFestivity,
   onVolume,
   onClose,
 }: {
@@ -44,6 +60,12 @@ export function SettingsDialog({
   pro: boolean;
   countIn: CountInStyle;
   countInAnimation: boolean;
+  countCharacter: CountCharacterChoice;
+  theme: ThemeId;
+  regionChoice: RegionChoice;
+  regionLabel: string;
+  regionAutomatic: boolean;
+  festivity: FestivityChoice;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -55,6 +77,9 @@ export function SettingsDialog({
   onPro: (on: boolean) => void;
   onCountIn: (style: CountInStyle) => void;
   onCountInAnimation: (on: boolean) => void;
+  onCountCharacter: (choice: CountCharacterChoice) => void;
+  onRegion: (choice: RegionChoice) => void;
+  onFestivity: (choice: FestivityChoice) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
@@ -77,6 +102,42 @@ export function SettingsDialog({
           <input type="checkbox" checked={countInAnimation} onChange={(event) => onCountInAnimation(event.target.checked)} />
           Animação da contagem
         </label>
+        <CharacterPicker choice={countCharacter} theme={theme} onChange={onCountCharacter} />
+        <div className="choice-row" role="group" aria-label="Região">
+          <span>Região</span>
+          <button type="button" className={`choice${regionChoice === "auto" ? " is-on" : ""}`} aria-pressed={regionChoice === "auto"} onClick={() => onRegion("auto")}>
+            Automático
+          </button>
+          {(Object.keys(REGION_LABEL) as RegionId[]).map((id) => (
+            <button key={id} type="button" className={`choice${regionChoice === id ? " is-on" : ""}`} aria-pressed={regionChoice === id} onClick={() => onRegion(id)}>
+              {REGION_LABEL[id]}
+            </button>
+          ))}
+          <small className="region-hint">
+            {regionLabel}
+            {regionAutomatic ? " · detectado automaticamente" : ""}
+          </small>
+        </div>
+        <div className="choice-row" role="group" aria-label="Decoração de festas">
+          <span>Decoração de festas</span>
+          <button type="button" className={`choice${festivity === "auto" ? " is-on" : ""}`} aria-pressed={festivity === "auto"} onClick={() => onFestivity("auto")}>
+            Automático
+          </button>
+          <button type="button" className={`choice${festivity === "off" ? " is-on" : ""}`} aria-pressed={festivity === "off"} onClick={() => onFestivity("off")}>
+            Desligado
+          </button>
+          {SEASONAL_THEMES.map((themeItem) => (
+            <button
+              key={themeItem.id}
+              type="button"
+              className={`choice${festivity === themeItem.id ? " is-on" : ""}`}
+              aria-pressed={festivity === themeItem.id}
+              onClick={() => onFestivity(themeItem.id as FestivityId)}
+            >
+              {themeItem.label}
+            </button>
+          ))}
+        </div>
         <label className="touch-check">
           <input type="checkbox" checked={colored} onChange={(event) => onColored(event.target.checked)} />
           Notas coloridas

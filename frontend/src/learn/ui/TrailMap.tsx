@@ -1,3 +1,4 @@
+import { SantaHat } from "../../seasonal/SantaHat";
 import { COPY } from "../copy";
 import type { SessionSnapshot } from "../session";
 import { Badge } from "./Badge";
@@ -15,6 +16,7 @@ export function TrailMap({
   onPlay,
   onClose,
   onRest,
+  accessory = null,
 }: {
   model: TrailModel;
   pane: TrailPane;
@@ -23,6 +25,7 @@ export function TrailMap({
   onPlay: (lessonId: string) => void;
   onClose: () => void;
   onRest: () => void;
+  accessory?: "hat" | null;
 }) {
   return (
     <div className="learn-home" data-pane={pane}>
@@ -30,7 +33,10 @@ export function TrailMap({
         <button type="button" className="learn-chip" onClick={onClose}>
           {COPY.trail.close}
         </button>
-        <Mascot mood="idle" />
+        <span className="mascot-wrap">
+          <Mascot mood="idle" />
+          {accessory === "hat" ? <SantaHat /> : null}
+        </span>
         <div className="learn-hello">
           <h1>{COPY.trail.hello(model.name)}</h1>
           <p className="learn-streak" aria-label={COPY.debug.streak(model.streak)}>
@@ -85,7 +91,7 @@ function Path({ model, onPlay }: { model: TrailModel; onPlay: (lessonId: string)
               <button
                 key={node.lessonId}
                 type="button"
-                className={`trail-node${node.lessonId === model.nextLessonId ? " is-next" : ""}`}
+                className={`trail-node kid-card${node.lessonId === model.nextLessonId ? " is-next" : ""}`}
                 disabled={!node.unlocked}
                 data-lesson={node.lessonId}
                 data-unlocked={node.unlocked ? "1" : "0"}
