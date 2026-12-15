@@ -4,6 +4,7 @@ import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
+import type { PieceColors } from "../pieces/colors";
 import { GOOD_MS, PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
 import { liveTimingLabel, timingGauge } from "../judge/scoring";
@@ -24,6 +25,7 @@ import {
   type LoopMarks,
 } from "../train/loop";
 import { clampSpeed } from "../train/speed";
+import type { NoteStyle } from "../prefs/uiPrefs";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
 
 export type HudSnapshot = {
@@ -78,6 +80,12 @@ export class GameEngine {
 
   /** Where Play and Parar e Zerar put the transport. Default trims only dead silence. */
   startMode: StartMode = "silence";
+  /** Fired after debounce for every pad or key hit. The shell uses it to arm extra kit pads. */
+  onPieceHit: ((piece: PieceId) => void) | null = null;
+
+  setPieceListener(listener: ((piece: PieceId) => void) | null) {
+    this.onPieceHit = listener;
+  }
   private firstNoteSec: number | null = null;
   /** True only while the transport is parked on the intro lead-in, not a user pause. */
   private parkedIntro = false;
@@ -143,6 +151,7 @@ export class GameEngine {
         this.midiHitNonce += 1;
         this.emitHud();
       },
+      onPiece: (piece) => this.onPieceHit?.(piece),
       onMap: () => this.emitHud(),
       onLearn: () => this.emitHud(),
     };
@@ -645,6 +654,18 @@ export class GameEngine {
 
   setColoredNotes(v: boolean) {
     this.render.coloredNotes = v;
+  }
+
+  setNoteStyle(style: NoteStyle) {
+    this.render.noteStyle = style;
+  }
+
+  setLanes(lanes: readonly PieceId[]) {
+    this.render.lanes = lanes;
+  }
+
+  setPieceColors(colors: PieceColors) {
+    this.render.colors = colors;
   }
 
   getBpm() {

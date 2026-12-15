@@ -1,5 +1,6 @@
-import { LANE_COLORS, PIECES } from "../pieces/mapping";
-import type { RuntimeNote } from "../types/score";
+import { PIECES } from "../pieces/mapping";
+import type { PieceId, RuntimeNote } from "../types/score";
+import { drawStyledNote } from "./glyphs";
 import { roundRect } from "./helpers";
 import { isDimmed, type Paint } from "./paint";
 
@@ -8,12 +9,14 @@ export function drawRockBand(paint: Paint) {
   const { ctx, w, h, beat, clock, judge, loop } = paint;
   ctx.clearRect(0, 0, w, h);
 
+  const lanes = paint.lanes;
+  const count = lanes.length;
   const hitY = h * 0.82;
   const topY = h * 0.08;
   const roadH = h * 0.92;
-  const maxRoadW = Math.min(w * 0.72, roadH * 1.15);
-  const bottomW = maxRoadW;
-  const topW = maxRoadW * 0.28;
+  const maxRoadW = Math.min(w * 0.9, roadH * 1.35);
+  const bottomW = Math.min(maxRoadW, Math.max(160, 128 * count));
+  const topW = bottomW * (count === 1 ? 0.42 : 0.34);
   const cx = w / 2;
 
   const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -40,13 +43,15 @@ export function drawRockBand(paint: Paint) {
   ctx.fillStyle = roadGrad;
   ctx.fill();
 
-  for (let i = 0; i <= 4; i++) {
-    ctx.beginPath();
-    ctx.strokeStyle = i === 0 || i === 4 ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 2;
-    ctx.moveTo(xAt(topY, i / 4), topY);
-    ctx.lineTo(xAt(hitY + 20, i / 4), hitY + 20);
-    ctx.stroke();
+  if (count > 0) {
+    for (let i = 0; i <= count; i++) {
+      ctx.beginPath();
+      ctx.strokeStyle = i === 0 || i === count ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 2;
+      ctx.moveTo(xAt(topY, i / count), topY);
+      ctx.lineTo(xAt(hitY + 20, i / count), hitY + 20);
+      ctx.stroke();
+    }
   }
 
   const vis = paint.visibleBeats;
@@ -62,29 +67,28 @@ export function drawRockBand(paint: Paint) {
     ctx.stroke();
   }
 
-  if (judge.kickFlash > 0) {
-    ctx.save();
-    ctx.globalAlpha = judge.kickFlash * 0.35;
-    ctx.fillStyle = "#f97316";
-    ctx.fillRect(cx - bottomW / 2, hitY - 10, bottomW, 24);
-    ctx.restore();
-  }
+  if (count === 0) return;
+
+  const slot = new Map<PieceId, number>();
+  lanes.forEach((id, index) => slot.set(id, index));
 
   for (const note of loop.active) {
-    if (note.hit) continue;
+    if (note.hit || !slot.has(note.piece)) continue;
     const y = yForBeat(beat, note.beat, topY, hitY, vis);
     if (y < topY - 20 || y > hitY + 40) continue;
-    drawNote(paint, note, y, xAt, hitY);
+    drawNote(paint, note, y, xAt, hitY, slot.get(note.piece) ?? 0, count);
   }
 
-  for (let lane = 0; lane < 4; lane++) {
-    const x0 = xAt(hitY, lane / 4);
-    const x1 = xAt(hitY, (lane + 1) / 4);
+  for (let lane = 0; lane < count; lane++) {
+    const id = lanes[lane];
+    const x0 = xAt(hitY, lane / count);
+    const x1 = xAt(hitY, (lane + 1) / count);
     const rw = x1 - x0;
-    const pulse = judge.receptorPulse[lane];
+    const pulse = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
+    const color = paint.colors[id];
     ctx.save();
-    ctx.strokeStyle = LANE_COLORS[lane];
-    ctx.fillStyle = LANE_COLORS[lane];
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.globalAlpha = 0.25 + pulse * 0.55;
     ctx.lineWidth = 3 + pulse * 4;
     roundRect(ctx, x0 + rw * 0.12, hitY - 14, rw * 0.76, 28, 8);
@@ -118,56 +122,53 @@ function drawNote(
   y: number,
   xAt: (y: number, laneFrac: number) => number,
   hitY: number,
+  index: number,
+  count: number,
 ) {
   const piece = PIECES[note.piece];
   if (!piece) return;
   const ctx = paint.ctx;
-  const scale = 0.45 + 0.55 * Math.max(0, Math.min(1, (y - 40) / (hitY - 40)));
+  const scale = 0.72 + 0.28 * Math.max(0, Math.min(1, (y - 40) / (hitY - 40)));
+  const x0 = xAt(y, index / count);
+  const x1 = xAt(y, (index + 1) / count);
+  const cx = (x0 + x1) / 2;
+  const laneW = Math.max(12, x1 - x0);
+  const size = Math.min(52, laneW * 0.62) * scale;
   ctx.save();
   if (note.missed) ctx.globalAlpha = 0.35;
   if (isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = 0.16;
+  const color = paint.colors[note.piece];
+  ctx.fillStyle = color;
 
-  if (piece.kind === "kick") {
-    const x0 = xAt(y, 0.05);
-    const x1 = xAt(y, 0.95);
-    ctx.fillStyle = piece.color;
-    ctx.globalAlpha = note.missed ? 0.3 : 0.85;
-    roundRect(ctx, x0, y - 7 * scale, x1 - x0, 14 * scale, 4);
-    ctx.fill();
-  } else {
-    const lane = piece.lane;
-    const x0 = xAt(y, lane / 4);
-    const x1 = xAt(y, (lane + 1) / 4);
-    const cx = (x0 + x1) / 2;
-    const r = (piece.kind.includes("cymbal") ? 14 : 16) * scale;
-    ctx.fillStyle = piece.color;
+  if (!drawStyledNote(ctx, piece, cx, y, size, paint.noteStyle, color)) {
+    const radius = size * 0.38;
     ctx.beginPath();
-    if (piece.kind.includes("cymbal")) {
-      ctx.moveTo(cx, y - r);
-      ctx.lineTo(cx + r, y);
-      ctx.lineTo(cx, y + r * 0.55);
-      ctx.lineTo(cx - r, y);
+    if (piece.kind === "kick") {
+      roundRect(ctx, cx - laneW * 0.28, y - 8 * scale, laneW * 0.56, 16 * scale, 5);
+      ctx.fill();
+    } else if (piece.kind.includes("cymbal")) {
+      ctx.moveTo(cx, y - radius);
+      ctx.lineTo(cx + radius, y);
+      ctx.lineTo(cx, y + radius * 0.55);
+      ctx.lineTo(cx - radius, y);
       ctx.closePath();
+      ctx.fill();
+      if (piece.kind === "cymbal_open") {
+        ctx.strokeStyle = "#fff7a0";
+        ctx.lineWidth = 3 * scale;
+        ctx.beginPath();
+        ctx.arc(cx, y, radius + 5 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     } else {
-      ctx.arc(cx, y, r, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    if (piece.kind === "cymbal_open") {
-      ctx.strokeStyle = "#fff7a0";
-      ctx.lineWidth = 3 * scale;
-      ctx.beginPath();
-      ctx.arc(cx, y, r + 5 * scale, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(cx, y, radius, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
   if (note.missed) {
     ctx.strokeStyle = "#7f1d1d";
     ctx.lineWidth = 2;
-    const cx =
-      piece.kind === "kick"
-        ? (xAt(y, 0) + xAt(y, 1)) / 2
-        : (xAt(y, piece.lane / 4) + xAt(y, (piece.lane + 1) / 4)) / 2;
     ctx.beginPath();
     ctx.moveTo(cx - 8, y - 8);
     ctx.lineTo(cx + 8, y + 8);

@@ -1,4 +1,15 @@
 .editor-shell {
+  --bg0: #0b0f14;
+  --bg1: #121821;
+  --bg2: #1a2330;
+  --line: #2a3648;
+  --text: #e8eef7;
+  --muted: #8b9bb0;
+  --accent: #38bdf8;
+  --panel: rgba(18, 24, 33, 0.92);
+  --perfect: #4ade80;
+  --earlylate: #fbbf24;
+  --miss: #f87171;
   position: fixed;
   inset: 0;
   z-index: 25;
@@ -56,6 +67,19 @@
 
 .editor-toolbar input:not([type="checkbox"]):not([type="range"]),
 .exercise-form input:not([type="checkbox"]):not([type="radio"]) { width: 8.5rem; }
+.editor-shell .btn {
+  background: #1a2330;
+  color: #e8eef7;
+  border-color: #2a3648;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  padding: 6px 12px;
+}
+.editor-shell .btn.primary {
+  background: linear-gradient(180deg, #0ea5e9, #0369a1);
+  border-color: #0284c7;
+  color: #fff;
+}
 .editor-hint { color: var(--muted); font-size: 0.75rem; }
 .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
