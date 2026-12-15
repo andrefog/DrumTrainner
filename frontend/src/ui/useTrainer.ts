@@ -5,6 +5,7 @@ import type { StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "../audio/sync";
 import { GameEngine } from "../engine/GameEngine";
 import { browserChartImport } from "../import/ChartImport";
+import { isSeparateStemAudio } from "../import/playback";
 import { PIECE_ORDER } from "../pieces/mapping";
 import { PRESETS } from "../score/presets";
 import { AudioDesk } from "../separate/AudioDesk";
@@ -45,6 +46,7 @@ export function useTrainer() {
   const [playback, setPlayback] = useState<ScoreAudio | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [separated, setSeparated] = useState(false);
+  const [fullMixReady, setFullMixReady] = useState(false);
   void rev;
   const [audioError, setAudioError] = useState("");
   const [syncNote, setSyncNote] = useState("");
@@ -187,8 +189,10 @@ export function useTrainer() {
     resetRoute();
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
     const audible = scoreHasMixerAudio(playback);
+    const stemPack = isSeparateStemAudio(playback);
     setChart(song);
-    setSeparated(false);
+    setSeparated(stemPack);
+    setFullMixReady(false);
     setActiveStems(null);
     setAudioError("");
     setStemsReady(false);
@@ -199,6 +203,7 @@ export function useTrainer() {
       const has = engine.hasStems();
       setStemsReady(has);
       setActiveStems(has ? engine.loadedStemIds() : null);
+      setFullMixReady(engine.hasFullMix());
       if (err) {
         setAudioError(err);
       } else if (has) {
@@ -242,6 +247,7 @@ export function useTrainer() {
     }
     quietClick();
     setSeparated(true);
+    setFullMixReady(engine.hasFullMix());
     resetRoute();
     setStemsReady(true);
     setActiveStems(engine.loadedStemIds());
@@ -272,6 +278,7 @@ export function useTrainer() {
     setChart(song);
     if (!keepAudio) {
       setSeparated(false);
+      setFullMixReady(false);
       setActiveStems(null);
       setStemsReady(false);
       desk.clearLoadedAudio();
@@ -294,6 +301,7 @@ export function useTrainer() {
     setChart(null);
     setPlayback(null);
     setSeparated(false);
+    setFullMixReady(false);
     setActiveStems(null);
     setStemsReady(false);
     desk.clearLoadedAudio();
@@ -350,6 +358,7 @@ export function useTrainer() {
     editorOpen,
     setEditorOpen,
     separated,
+    fullMixReady,
     audioError,
     syncNote,
     setSyncNote,

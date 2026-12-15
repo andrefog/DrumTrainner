@@ -5,6 +5,7 @@ export type SongIni = {
   delaySec?: number;
   pro?: boolean;
   five?: boolean;
+  charter?: string;
 };
 
 /** Clone Hero `song.ini`. Keys are case-insensitive. `delay` wins over `offset`. */
@@ -25,6 +26,7 @@ export function parseSongIni(text: string): SongIni {
     else if (key === "offset") offset = Number(value);
     else if (key === "pro_drums") ini.pro = truthy(value);
     else if (key === "five_lane_drums") ini.five = truthy(value);
+    else if (key === "charter" || key === "frets") ini.charter = value;
   }
   if (delay != null && Number.isFinite(delay)) ini.delaySec = delay;
   else if (offset != null && Number.isFinite(offset)) ini.delaySec = offset;

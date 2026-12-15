@@ -1,0 +1,44 @@
+/** Chorus Encore hosts. Search is JSON; chart bytes live on the file host. */
+export const ENCHOR_API = "https://api.enchor.us";
+export const ENCHOR_FILES = "https://files.enchor.us";
+export const ENCHOR_SITE = "https://www.enchor.us";
+
+export const ENCHOR_PAGE_SIZE = 20;
+
+/** Body for `POST /search`. Drums only; the text matches name, artist, or charter. */
+export function enchorSearchBody(query: string, page: number): {
+  search: string;
+  instrument: "drums";
+  page: number;
+  per_page: number;
+  source: "api";
+} {
+  return {
+    search: query.trim(),
+    instrument: "drums",
+    page,
+    per_page: ENCHOR_PAGE_SIZE,
+    source: "api",
+  };
+}
+
+/**
+ * Path under the file host. Encoder 0 lives at the root; later encoders use `charts/vN/`.
+ * `_novideo` drops the background video when the chart has one.
+ */
+export function sngPath(md5: string, encoderVersion: number, skipVideo: boolean): string {
+  const version = Number.isInteger(encoderVersion) && encoderVersion > 0 ? `charts/v${encoderVersion}/` : "";
+  return `${version}${md5}${skipVideo ? "_novideo" : ""}.sng`;
+}
+
+export function sngDownloadUrl(md5: string, encoderVersion: number, skipVideo = false): string {
+  return `${ENCHOR_FILES}/${sngPath(md5, encoderVersion, skipVideo)}`;
+}
+
+export function chartPageUrl(md5: string): string {
+  return `${ENCHOR_SITE}/chart/${md5}`;
+}
+
+export function proxyFileUrl(md5: string, encoderVersion: number, skipVideo: boolean): string {
+  return `/enchor-files/${sngPath(md5, encoderVersion, skipVideo)}`;
+}

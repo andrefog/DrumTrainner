@@ -473,6 +473,10 @@ export class GameEngine {
     return this.stems.loadedStemIds();
   }
 
+  hasFullMix(): boolean {
+    return this.stems.hasFullMix();
+  }
+
   async setPlaybackRate(rate: number) {
     const token = ++this.rateToken;
     const next = clampSpeed(rate);

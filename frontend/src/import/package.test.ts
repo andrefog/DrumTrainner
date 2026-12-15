@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { defaultAudioChoice, scoreAudioFromChoice } from "./playback";
+import { defaultAudioChoice, isSeparateStemAudio, scoreAudioFromChoice } from "./playback";
 import { fixtureText } from "./testUtil";
 import { openImport } from "./session";
 
@@ -42,5 +42,29 @@ delay = 0.5
     expect(onlyDrums.backing).toBe("blob:drums");
     expect(onlyDrums.drums).toBeNull();
     expect(scoreAudioFromChoice({}, "none").backing).toBeNull();
+  });
+
+  it("plays isolated .sng stems on their own buses and keeps the full mix for later", () => {
+    expect(defaultAudioChoice(["drums", "mix", "other", "bass", "vocals"])).toBe("stems");
+    const stems = scoreAudioFromChoice(
+      {
+        drums: "blob:drums",
+        mix: "blob:mix",
+        other: "blob:guitar",
+        bass: "blob:bass",
+        vocals: "blob:vox",
+      },
+      "stems",
+    );
+    expect(stems).toEqual({
+      drums: "blob:drums",
+      bass: "blob:bass",
+      vocals: "blob:vox",
+      other: "blob:guitar",
+      backing: "blob:mix",
+    });
+    expect(isSeparateStemAudio(stems)).toBe(true);
+    const mix = scoreAudioFromChoice({ mix: "blob:mix", drums: "blob:drums" }, "mix");
+    expect(isSeparateStemAudio(mix)).toBe(false);
   });
 });

@@ -62,6 +62,7 @@ export default function App() {
     editorOpen,
     setEditorOpen,
     separated,
+    fullMixReady,
     audioError,
     syncNote,
     setSyncNote,
@@ -285,7 +286,14 @@ export default function App() {
           <AudioIcon />
           Áudio
         </button>
-        <span className="pill" title={chart ? chart.title : "Nenhum chart carregado"}>
+        <span
+          className="pill"
+          title={
+            chart
+              ? [chart.artist, chart.title, chart.source?.charter].filter(Boolean).join(" — ")
+              : "Nenhum chart carregado"
+          }
+        >
           Chart: {chart ? (chart.artist ? `${chart.artist} — ${chart.title}` : chart.title) : "nenhum"}
         </span>
         <span className="pill" title={desk.audioPill()}>
@@ -326,7 +334,7 @@ export default function App() {
                 ? "Áudio do chart no relógio. O metrônomo foi desligado."
                 : "Abra Áudio para carregar um arquivo ou separar a bateria"}
         </span>
-        {separated && (
+        {separated && fullMixReady && (
           <label className="stem-toggle">
             <input
               type="checkbox"

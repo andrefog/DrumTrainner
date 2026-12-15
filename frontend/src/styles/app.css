@@ -622,11 +622,45 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 240px;
+  max-height: min(64vh, 680px);
   overflow: auto;
   padding-top: 4px;
   color: var(--text);
 }
+.import-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-panel input[type="search"] {
+  flex: 1;
+  min-width: 12rem;
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.enchor { display: flex; flex-direction: column; gap: 8px; }
+.enchor-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.enchor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.enchor-title { font-size: 0.84rem; }
+.enchor-meta, .enchor-actions, .enchor-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.enchor-meta { color: var(--muted); font-size: 0.75rem; }
+.enchor-stem { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.enchor-stem-separate { color: var(--accent); }
+.enchor-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg1);
+  overflow: hidden;
+}
+.enchor-progress span { display: block; height: 100%; background: var(--accent); }
+.enchor-actions .btn { text-decoration: none; }
 .import-actions {
   display: flex;
   flex-wrap: wrap;

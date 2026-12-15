@@ -1,6 +1,9 @@
 import { unzipSync } from "fflate";
+import { expandSng } from "../sng/expandSng";
 import { LANES, type LaneId, type Song, type SongAudio, type UnmappedNote } from "../song/types";
 import { parseSong } from "../song/validate";
+import { pickAudioFiles, type AudioRole } from "./audioFiles";
+import { ImportError, type NamedBytes } from "./bytes";
 import { parseChart } from "./chart";
 import {
   detectDrumStyle,
@@ -12,21 +15,9 @@ import {
   type DrumStyle,
 } from "./drumMap";
 import { parseMidiBytes, type MidiTrackData, type ParsedMidi } from "./midiFile";
-import type { AudioRole } from "./playback";
 import { parseSongIni, type SongIni } from "./songIni";
 
-export class ImportError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ImportError";
-  }
-}
-
-export type NamedBytes = {
-  name: string;
-  path?: string;
-  data: Uint8Array;
-};
+export { ImportError, type NamedBytes };
 
 export type ImportTrack = {
   index: number;
@@ -61,8 +52,6 @@ export type ImportSession = {
   audio: PackedAudio[];
   build: (trackIndex: number, difficulty: Difficulty) => BuiltImport;
 };
-
-const AUDIO_EXT = new Set(["mp3", "ogg", "wav", "flac", "m4a", "aac", "opus", "webm"]);
 
 export function openImport(files: NamedBytes[]): ImportSession {
   const expanded = expandArchives(files).filter((file) => !isJunk(file));
@@ -190,6 +179,7 @@ function sessionFromChart(
         trackName: "Bateria",
         difficulty,
         unmapped: mapped.unmapped,
+        charter: ini?.charter,
       });
     },
   };
@@ -251,6 +241,7 @@ function sessionFromMidi(
         return decorate(song, [...warnings, ...mapped.warnings], null, fileName, "midi", {
           trackName: track.name,
           unmapped: mapped.unmapped,
+          charter: ini?.charter,
         });
       }
 
@@ -285,7 +276,7 @@ function sessionFromMidi(
         detected.style,
         fileName,
         "chart-midi",
-        { trackName: track.name, difficulty, unmapped: mapped.unmapped },
+        { trackName: track.name, difficulty, unmapped: mapped.unmapped, charter: ini?.charter },
       );
     },
   };
@@ -297,7 +288,7 @@ function decorate(
   drumStyle: DrumStyle | null,
   fileName: string,
   format: NonNullable<Song["source"]>["format"],
-  extra?: { trackName?: string; difficulty?: Difficulty; unmapped?: BuiltImport["unmapped"] },
+  extra?: { trackName?: string; difficulty?: Difficulty; unmapped?: BuiltImport["unmapped"]; charter?: string },
 ): BuiltImport {
   const unique = [...new Set(warnings.filter(Boolean))];
   const parsed = parseSong({
@@ -307,6 +298,7 @@ function decorate(
       fileName,
       trackName: extra?.trackName,
       difficulty: extra?.difficulty,
+      charter: extra?.charter,
       drumStyle: drumStyle ?? undefined,
       warnings: unique,
       unmapped: extra?.unmapped,
@@ -411,44 +403,18 @@ function pickTrack(tracks: ImportTrack[], kind: "gm-midi" | "chart-midi"): numbe
 }
 
 function collectAudio(files: NamedBytes[]): PackedAudio[] {
-  const found: PackedAudio[] = [];
-  for (const file of files) {
-    const ext = extOf(file);
-    if (!AUDIO_EXT.has(ext)) continue;
-    const role = audioRole(stem(baseName(file)));
-    if (!role) continue;
-    found.push({ role, name: baseName(file), data: file.data });
-  }
-  const rank = (name: string) => {
-    const base = stem(name);
-    const exact = base === "song" || base === "drums" || base === "no_drums" || base === "backing" || base === "rhythm";
-    return exact ? 0 : 1;
-  };
-  found.sort((a, b) => rank(a.name) - rank(b.name));
-  const kept: PackedAudio[] = [];
-  const seen = new Set<AudioRole>();
-  for (const file of found) {
-    if (seen.has(file.role)) continue;
-    seen.add(file.role);
-    kept.push(file);
-  }
-  return kept;
-}
-
-function audioRole(base: string): AudioRole | null {
-  if (base === "preview" || base.startsWith("preview")) return null;
-  if (base === "song" || base === "mix" || base === "full" || base === "audio") return "mix";
-  if (base === "drums" || base === "drum" || /^drums[_-]?\d+$/.test(base)) return "drums";
-  if (base === "no_drums" || base === "nodrums" || base === "drumless" || base === "without_drums") return "no_drums";
-  if (base === "backing" || base === "rhythm") return "backing";
-  return null;
+  return pickAudioFiles(files).map(({ file, role }) => ({
+    role,
+    name: baseName(file),
+    data: file.data,
+  }));
 }
 
 function expandArchives(files: NamedBytes[]): NamedBytes[] {
-  const out: NamedBytes[] = [];
+  const flat: NamedBytes[] = [];
   for (const file of files) {
     if (extOf(file) !== "zip") {
-      out.push(file);
+      flat.push(file);
       continue;
     }
     let entries: Record<string, Uint8Array>;
@@ -460,8 +426,13 @@ function expandArchives(files: NamedBytes[]): NamedBytes[] {
     for (const [path, data] of Object.entries(entries)) {
       if (path.endsWith("/")) continue;
       const name = path.split("/").pop() || path;
-      out.push({ name, path, data });
+      flat.push({ name, path, data });
     }
+  }
+  const out: NamedBytes[] = [];
+  for (const file of flat) {
+    if (extOf(file) === "sng") out.push(...expandSng(file));
+    else out.push(file);
   }
   return out;
 }

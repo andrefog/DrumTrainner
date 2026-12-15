@@ -109,6 +109,11 @@ export class StemMixer {
     return MIXER_STEM_IDS.filter((id) => this.buffers.has(id));
   }
 
+  /** Original stereo mix, kept so Mix completo can bypass the stems. */
+  hasFullMix(): boolean {
+    return this.fullMixBuffer != null;
+  }
+
   /**
    * Mono prefix for alignment. The drum stem wins when Demucs has produced one;
    * otherwise the full mix or the single chart file is the raw fallback.
@@ -138,34 +143,26 @@ export class StemMixer {
     }
 
     const entries = stemEntries(audio);
-    const key = entries.map((entry) => `${entry.id}:${entry.url}`).join("|");
-    if (key && key === this.decodedKey && this.buffers.size) return this.hasMixerStems();
+    const fullMixUrl = distinctFullMix(audio, entries);
+    const key = `${entries.map((entry) => `${entry.id}:${entry.url}`).join("|")}|full:${fullMixUrl ?? ""}`;
+    if (key !== "|full:" && key === this.decodedKey && (this.buffers.size || this.fullMixBuffer)) return this.hasMixerStems();
 
     this.dropLoadedAudio();
     if (generation !== this.loadGeneration) return false;
     if (!entries.length) return false;
 
-    const ctx = this.clock.ensure();
     const failures: string[] = [];
-    await Promise.all(
-      entries.map(async ({ id, url }) => {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) {
-            failures.push(`${id}: HTTP ${res.status}`);
-            return;
-          }
-          const raw = await res.arrayBuffer();
-          if (generation !== this.loadGeneration) return;
-          const buf = await ctx.decodeAudioData(raw.slice(0));
-          if (generation !== this.loadGeneration) return;
-          this.buffers.set(id, buf);
-        } catch (err) {
-          const detail = err instanceof Error ? err.message : "falha ao decodificar";
-          failures.push(`${id}: ${detail}`);
-        }
+    await Promise.all([
+      ...entries.map(async ({ id, url }) => {
+        const buf = await this.decodeUrl(url, generation, failures, id);
+        if (buf && generation === this.loadGeneration) this.buffers.set(id, buf);
       }),
-    );
+      (async () => {
+        if (!fullMixUrl) return;
+        const buf = await this.decodeUrl(fullMixUrl, generation, failures, "mix");
+        if (buf && generation === this.loadGeneration) this.fullMixBuffer = buf;
+      })(),
+    ]);
 
     if (generation !== this.loadGeneration) return false;
 
@@ -437,6 +434,30 @@ export class StemMixer {
     return { buffer: cached, stretch: rate };
   }
 
+  private async decodeUrl(
+    url: string,
+    generation: number,
+    failures: string[],
+    label: string,
+  ): Promise<AudioBuffer | null> {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        failures.push(`${label}: HTTP ${res.status}`);
+        return null;
+      }
+      const raw = await res.arrayBuffer();
+      if (generation !== this.loadGeneration) return null;
+      const buf = await this.clock.ensure().decodeAudioData(raw.slice(0));
+      if (generation !== this.loadGeneration) return null;
+      return buf;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "falha ao decodificar";
+      failures.push(`${label}: ${detail}`);
+      return null;
+    }
+  }
+
   private dropLoadedAudio() {
     this.stopSources();
     this.stretched.clear();
@@ -463,6 +484,13 @@ export class StemMixer {
     if (!raw || raw.length <= 1) return null;
     return { ...monoPrefix(raw), kind: "raw" };
   }
+}
+
+/** Backing URL that is not already one of the stem buses. That file is the full mix. */
+function distinctFullMix(audio: ScoreAudio, entries: { url: string }[]): string | null {
+  if (!audio.backing) return null;
+  if (entries.some((entry) => entry.url === audio.backing)) return null;
+  return audio.backing;
 }
 
 function stemEntries(audio: ScoreAudio): { id: StemId; url: string }[] {

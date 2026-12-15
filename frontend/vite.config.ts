@@ -2,6 +2,7 @@ import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, copyFil
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
+import type { ProxyOptions } from "vite";
 import { defineConfig, type Plugin } from "vitest/config";
 
 const isolation = {
@@ -44,6 +45,29 @@ function onnxRuntimeAssets(): Plugin {
   };
 }
 
+/**
+ * Same-origin fallback for Chorus Encore. The page sends COEP `require-corp`, and
+ * api.enchor.us answers with `Cross-Origin-Resource-Policy: same-origin`, which the
+ * browser rejects. The client still tries the public host first.
+ * Set `DRUMTRAINNER_ENCHOR_PROXY=0` to leave the proxy off.
+ */
+function enchorDevProxy(): Record<string, ProxyOptions> {
+  if (process.env.DRUMTRAINNER_ENCHOR_PROXY === "0") return {};
+  const rewrite = (prefix: string) => (path: string) => path.replace(new RegExp(`^${prefix}`), "") || "/";
+  return {
+    "/enchor-api": {
+      target: "https://api.enchor.us",
+      changeOrigin: true,
+      rewrite: rewrite("/enchor-api"),
+    },
+    "/enchor-files": {
+      target: "https://files.enchor.us",
+      changeOrigin: true,
+      rewrite: rewrite("/enchor-files"),
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [react(), onnxRuntimeAssets()],
   test: {
@@ -62,6 +86,7 @@ export default defineConfig({
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
       },
+      ...enchorDevProxy(),
     },
   },
   preview: {
