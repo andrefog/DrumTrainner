@@ -57,10 +57,11 @@ function onnxRuntimeAssets(): Plugin {
 }
 
 /**
- * Same-origin fallback for Chorus Encore. The page sends COEP `require-corp`, and
- * api.enchor.us answers with `Cross-Origin-Resource-Policy: same-origin`, which the
- * browser rejects. The client still tries the public host first.
- * Set `DRUMTRAINNER_ENCHOR_PROXY=0` to leave the proxy off.
+ * Same-origin fallback for Chorus Encore during `vite` dev. Production uses the
+ * Pages Functions at `/enchor-api` and `/enchor-files` (same paths). The page sends
+ * COEP `require-corp`, and api.enchor.us answers with
+ * `Cross-Origin-Resource-Policy: same-origin`, which the browser rejects.
+ * Set `DRUMTRAINNER_ENCHOR_PROXY=0` to leave the dev proxy off.
  */
 function enchorDevProxy(): Record<string, ProxyOptions> {
   if (process.env.DRUMTRAINNER_ENCHOR_PROXY === "0") return {};
@@ -88,17 +89,7 @@ export default defineConfig({
   server: {
     port: 5173,
     headers: isolation,
-    proxy: {
-      "/api": {
-        target: "http://127.0.0.1:8000",
-        changeOrigin: true,
-      },
-      "/storage": {
-        target: "http://127.0.0.1:8000",
-        changeOrigin: true,
-      },
-      ...enchorDevProxy(),
-    },
+    proxy: enchorDevProxy(),
   },
   preview: {
     headers: isolation,

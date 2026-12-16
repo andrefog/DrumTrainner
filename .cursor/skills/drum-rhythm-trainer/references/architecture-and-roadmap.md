@@ -6,7 +6,9 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 
 ## Three-phase roadmap
 
-### Phase 1 — MVP (`mvp-phase1/index.html`)
+### Phase 1 — MVP (removed)
+
+The single-file trainer (`mvp-phase1/index.html` and the root meta-refresh) is gone. The live trainer is the Vite app.
 
 **Goal:** Prove timing, input, judging, and hybrid UI with hand-authored JSON presets.
 
@@ -17,7 +19,11 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 - Web MIDI device selector + live note monitor + keyboard fallback
 - Visual modes: Rock Band 3D | Melodics | Partitura (live switch, music keeps playing)
 
-### Phase 2 — AI engine + Web App (`frontend/` + `backend/`)
+### Phase 2 — AI engine + Web App
+
+**Live app:** `frontend/` on Cloudflare Pages. HTDemucs runs in the browser (`frontend/src/separate/`). Charts come from imports (`.chart`, MIDI, `.sng`, Enchor) or the editor. The browser does **not** estimate BPM from audio and does **not** build notes from a drum stem.
+
+**Still only in `backend/`:** YouTube/upload ingest, `estimate_bpm` (`app/pipeline/analyze.py`), and drum-stem transcription (`app/pipeline/adt_transcribe.py`, fallback `app/pipeline/transcribe.py`), wired by `app/jobs.py`. Keep that tree until those two steps exist in the browser.
 
 **Goal:** Turn any YouTube (or audio) source into a playable JSON score + practice stems.
 
@@ -26,13 +32,13 @@ DrumTrainner is a browser-first drum rhythm trainer aimed at electronic kits (pr
 | Frontend | Vite, React, TypeScript (`frontend/`) — modular port of Phase 1 engine |
 | Backend | Python FastAPI (`backend/app/`) |
 | Download | yt-dlp (URL) or multipart upload |
-| Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install **or** Docker service on `:8091`) |
+| Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install, or the image under `backend/services/demucs/`). The root `docker-compose.yml` was removed. |
 | Analysis | BPM + **multi-band / multi-label** onset transcription from the **drums stem only** → **same JSON score contract** (provisional; see transcription limits below) |
 | Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
 
 Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
 
-When Demucs/torch **and** `SEPARATION_SERVICE_URL` are missing, URL/upload jobs **fail honestly** (PT-BR install hints). They must not auto-load the fixture or invent a fake song score. Fixture remains an explicit button / `source=fixture`.
+When Demucs/torch **and** `SEPARATION_SERVICE_URL` are missing, URL/upload jobs **fail honestly** (PT-BR install hints). They must not auto-load the fixture or invent a fake song score. Fixture is only `source=fixture`. The Vite app no longer calls this API.
 
 ### Phase 3 — Game and training modes
 
@@ -146,16 +152,16 @@ Phase 2 should promote these to real packages/modules without changing the score
 
 ```
 .
-├── mvp-phase1/index.html          # Phase 1 (GitHub Pages)
-├── index.html                     # Pages landing → mvp-phase1/
-├── frontend/                      # Phase 2 Vite React+TS trainer
-│   └── src/{audio,score,judge,input,render,engine,api,components}/
-├── backend/
-│   ├── app/                       # FastAPI + jobs + pipeline
-│   ├── fixtures/                  # sample_score.json + silent stems
+├── frontend/                      # Live Vite React+TS app (Cloudflare Pages root)
+│   ├── functions/                 # Pages Functions: /api/geo, /enchor-api, /enchor-files
+│   └── src/{audio,score,judge,input,render,engine,separate,enchor,editor}/
+├── backend/                       # FastAPI BPM + drum-stem transcription (not deployed)
+│   ├── app/
+│   ├── fixtures/
 │   ├── storage/                   # runtime artifacts (gitignored)
 │   ├── requirements.txt
-│   └── requirements-demucs.txt    # optional heavy Demucs/torch
+│   └── requirements-demucs.txt
+├── docs/DEPLOY.md
 ├── .cursor/skills/drum-rhythm-trainer/
 └── README.md
 ```

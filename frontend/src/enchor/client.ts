@@ -1,5 +1,14 @@
 import { isDrumStemSet, pickAudioFiles } from "../import/audioFiles";
-import { ENCHOR_API, ENCHOR_FILES, enchorSearchBody, proxyFileUrl, sngDownloadUrl, sngPath } from "./links";
+import {
+  ENCHOR_API,
+  ENCHOR_API_PREFIX,
+  ENCHOR_FILES,
+  ENCHOR_FILES_PREFIX,
+  enchorSearchBody,
+  proxyFileUrl,
+  sngDownloadUrl,
+  sngPath,
+} from "./links";
 import { mapEnchorSearch, type DrumChartHit, type EnchorPage } from "./map";
 import { parseSng, SngParseError } from "../sng/parseSng";
 
@@ -25,7 +34,8 @@ type FetchLike = typeof fetch;
 /**
  * Direct call first. api.enchor.us sends `Cross-Origin-Resource-Policy: same-origin`,
  * which a COEP page cannot read — and the browser still prints that failure.
- * When the document is cross-origin isolated, skip that call and use the dev proxy.
+ * When the document is cross-origin isolated, skip that call and use the same-origin
+ * proxy (`/enchor-api`). Vite serves it in dev; Pages Functions serve it in production.
  */
 export async function fetchEnchorJson(path: string, body: unknown, fetchImpl: FetchLike = fetch): Promise<unknown> {
   const init: RequestInit = {
@@ -40,7 +50,7 @@ export async function fetchEnchorJson(path: string, body: unknown, fetchImpl: Fe
     if (direct.kind === "rejected") throw new EnchorError("A busca no Enchor foi recusada. Tente outros termos.", "rejected");
   }
 
-  const proxied = await readJson(() => fetchImpl(`/enchor-api${path}`, init));
+  const proxied = await readJson(() => fetchImpl(`${ENCHOR_API_PREFIX}${path}`, init));
   if (proxied.kind === "ok") return proxied.json;
   if (proxied.kind === "rate") throw new EnchorError(RATE_MESSAGE, "rate");
   throw new EnchorError(BLOCKED_SEARCH, "blocked");
@@ -58,7 +68,8 @@ export async function searchDrumCharts(query: string, page: number, fetchImpl: F
 export type DownloadProgress = { loaded: number; total: number | null };
 
 /**
- * Download a chart package. Tries the public file host first, then the optional dev proxy.
+ * Download a chart package. Tries the public file host first, then `/enchor-files`
+ * (Vite in dev, Pages Functions in production).
  * A chart with video is requested without the video track, then with it if that file is missing.
  */
 export async function downloadChart(
@@ -106,7 +117,7 @@ function downloadAttempts(hit: Pick<DrumChartHit, "md5" | "encoderVersion" | "ha
   for (const path of paths) {
     attempts.push({ url: `${ENCHOR_FILES}/${path}` });
   }
-  for (const path of paths) attempts.push({ url: `/enchor-files/${path}` });
+  for (const path of paths) attempts.push({ url: `${ENCHOR_FILES_PREFIX}/${path}` });
   return attempts;
 }
 

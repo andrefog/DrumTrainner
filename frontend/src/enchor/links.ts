@@ -3,6 +3,14 @@ export const ENCHOR_API = "https://api.enchor.us";
 export const ENCHOR_FILES = "https://files.enchor.us";
 export const ENCHOR_SITE = "https://www.enchor.us";
 
+/**
+ * Same-origin prefixes for both the Vite dev proxy and the Pages Functions.
+ * The page sends COEP `require-corp`, and the public hosts answer with
+ * `Cross-Origin-Resource-Policy: same-origin`, which the browser rejects.
+ */
+export const ENCHOR_API_PREFIX = "/enchor-api";
+export const ENCHOR_FILES_PREFIX = "/enchor-files";
+
 export const ENCHOR_PAGE_SIZE = 20;
 
 /** Body for `POST /search`. Drums only; the text matches name, artist, or charter. */
@@ -40,5 +48,5 @@ export function chartPageUrl(md5: string): string {
 }
 
 export function proxyFileUrl(md5: string, encoderVersion: number, skipVideo: boolean): string {
-  return `/enchor-files/${sngPath(md5, encoderVersion, skipVideo)}`;
+  return `${ENCHOR_FILES_PREFIX}/${sngPath(md5, encoderVersion, skipVideo)}`;
 }
