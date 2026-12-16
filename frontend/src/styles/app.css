@@ -2617,13 +2617,9 @@ html[data-theme="infantil"] {
   cursor: pointer;
 }
 .note-style svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  display: block;
+  flex: none;
 }
-.note-style button.is-on svg { fill: currentColor; }
 [data-theme="escuro"] .note-style,
 [data-theme="claro"] .note-style {
   background: rgba(12, 16, 28, 0.72);

@@ -250,7 +250,7 @@ export function GameScreen({
           {trainer.mode === "melodics" && (trainer.separatePhase === "download" || trainer.separatePhase === "separate") ? (
             <p className="sep-pill lane-sep" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
           ) : null}
-          {visible !== "sheet" ? <NoteStyleSwitch noteStyle={noteStyle} onChange={onNoteStyle} /> : null}
+          {visible !== "sheet" ? <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} /> : null}
           <PlayOverlay
             hud={hud}
             pro={pro}
