@@ -6,7 +6,7 @@ import { useStagePane } from "../layout/useStagePane";
 import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
-import { LANE_ORDER, piecesInScore, visibleLanes } from "../render/laneLayout";
+import { LANE_ORDER, foldOpenHihat, piecesInScore, visibleLanes } from "../render/laneLayout";
 import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
@@ -306,7 +306,8 @@ export function GameScreen({
 
 /** Dock pieces that are not a 2D lane. They stay tappable above the lanes. */
 function extraPieces(lanes: readonly PieceId[]): PieceId[] {
-  const shown = new Set(lanes);
+  const shown = new Set(foldOpenHihat(lanes));
+  shown.add("hihat_open");
   return LANE_ORDER.filter((id) => !shown.has(id));
 }
 
@@ -325,7 +326,7 @@ function LaneRail({
   onToggle: (id: PieceId) => void;
   onEnableAll: () => void;
 }) {
-  const column = lanes.length > 0 ? lanes : LANE_ORDER;
+  const column = foldOpenHihat(lanes.length > 0 ? lanes : LANE_ORDER);
   const extras = lanes.length > 0 ? extraPieces(lanes) : [];
   return (
     <>

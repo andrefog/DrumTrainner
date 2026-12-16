@@ -1,9 +1,10 @@
 import { PIECES } from "../pieces/mapping";
+import { foldOpenHihat } from "./laneLayout";
 import type { PieceId } from "../types/score";
 import { drawStyledNote } from "./glyphs";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
-import { drawPieceShape } from "./noteShape";
+import { drawPieceShape, strokeOpenHatBorder } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { drawHighwayBackdrop } from "./skyDecor";
 import { mixHex, rgba, stagePalette } from "./stageLook";
@@ -31,12 +32,13 @@ export function drawMelodics(paint: Paint) {
   );
 
   if (laneCount === 0) return;
+  const display = foldOpenHihat(lanes);
   const rowOf = new Map<PieceId, number>();
-  lanes.forEach((id, index) => rowOf.set(id, index));
-  const rowH = (h - 20) / laneCount;
+  display.forEach((id, index) => rowOf.set(id, index));
+  const rowH = (h - 20) / display.length;
 
-  for (let i = 0; i < laneCount; i++) {
-    const id = lanes[i];
+  for (let i = 0; i < display.length; i++) {
+    const id = display[i];
     const dim = isDimmed(paint.enabled, id);
     ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.rowAlpha);
     ctx.fillRect(0, 10 + i * rowH, w, rowH);
@@ -61,13 +63,13 @@ export function drawMelodics(paint: Paint) {
     if (note.hit) continue;
     const piece = PIECES[note.piece];
     if (!piece) continue;
-    const row = rowOf.get(note.piece);
+    const row = rowOf.get(note.piece === "hihat_open" ? "hihat_closed" : note.piece);
     if (row == null) continue;
     const ahead = note.beat - beat;
     const x = hitX + ahead * pxPerBeat;
     if (x < -40 || x > w + 40) continue;
     const cy = 10 + row * rowH + rowH / 2;
-    const dimmed = note.ignored || isDimmed(paint.enabled, note.piece);
+    const dimmed = note.ignored || hatDimmed(paint.enabled, note.piece);
     const missed = Boolean(note.missed) && !dimmed;
     const color = dimmed ? mixHex(paint.colors[note.piece], palette.dimToward, 0.25) : paint.colors[note.piece];
     const padH = Math.max(10, Math.min(rowH * 0.62, 28));
@@ -86,6 +88,7 @@ export function drawMelodics(paint: Paint) {
       } else {
         drawStyledNote(ctx, piece, x, cy, Math.min(padH * 0.9, 22), "notation", "#fffaf3");
       }
+      if (note.piece === "hihat_open") strokeOpenHatBorder(ctx, x, cy, padW, padH);
     }
     if (missed) {
       ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
@@ -100,9 +103,11 @@ export function drawMelodics(paint: Paint) {
     ctx.restore();
   }
 
-  for (let row = 0; row < laneCount; row++) {
-    const id = lanes[row];
-    const flash = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
+  for (let row = 0; row < display.length; row++) {
+    const id = display[row];
+    const flash = id === "kick"
+      ? judge.kickFlash
+      : Math.max(judge.pieceFlash[id] ?? 0, id === "hihat_closed" ? (judge.pieceFlash.hihat_open ?? 0) : 0);
     const cy = 10 + row * rowH + rowH / 2;
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
@@ -119,4 +124,9 @@ export function drawMelodics(paint: Paint) {
     ctx.restore();
   }
 
+}
+
+function hatDimmed(enabled: Paint["enabled"], piece: PieceId): boolean {
+  if (isDimmed(enabled, piece)) return true;
+  return piece === "hihat_open" && isDimmed(enabled, "hihat_closed");
 }

@@ -35,6 +35,19 @@ export function piecesInScore(notes: readonly { piece: string }[]): PieceId[] {
  * in place; it does not drop the lane.
  * "kit" keeps every pad of the configured kit.
  */
+/** 2D draws open hi-hat on the closed hi-hat lane. The Chimbal card covers both. */
+export function foldOpenHihat(lanes: readonly PieceId[]): PieceId[] {
+  const folded: PieceId[] = [];
+  const seen = new Set<PieceId>();
+  for (const id of lanes) {
+    const key = id === "hihat_open" ? "hihat_closed" : id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    folded.push(key);
+  }
+  return folded;
+}
+
 export function visibleLanes(args: {
   mode: LaneLayoutMode;
   songPieces: readonly PieceId[];

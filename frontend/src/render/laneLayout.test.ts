@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KIT_PROFILES } from "../input/kitProfile";
-import { piecesInScore, visibleLanes, type LaneLayoutMode } from "./laneLayout";
+import { foldOpenHihat, piecesInScore, visibleLanes, type LaneLayoutMode } from "./laneLayout";
 
 const groove = [
   { piece: "hihat_closed" },
@@ -73,6 +73,11 @@ describe("lane set", () => {
 
   it("drops the extra tom from the Nitro Pro kit", () => {
     expect(lanes("kit", groove, KIT_PROFILES["alesis-nitro-pro"].pieces)).not.toContain("tom_mid");
+  });
+
+  it("folds an open hi-hat lane into the closed hi-hat lane", () => {
+    expect(foldOpenHihat(["kick", "hihat_closed", "hihat_open", "crash"])).toEqual(["kick", "hihat_closed", "crash"]);
+    expect(foldOpenHihat(["hihat_open", "snare"])).toEqual(["hihat_closed", "snare"]);
   });
 
   it("returns no lanes for an empty chart in song mode", () => {

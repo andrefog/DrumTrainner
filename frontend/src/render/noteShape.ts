@@ -45,3 +45,19 @@ export function drawPieceShape(
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
 }
+
+/** Pale ring so an open hi-hat stands out on the shared Chimbal lane. */
+export function strokeOpenHatBorder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) {
+  ctx.save();
+  ctx.strokeStyle = "#fff7a0";
+  ctx.lineWidth = 3;
+  roundRect(ctx, x - width / 2 - 3, y - height / 2 - 3, width + 6, height + 6, 10);
+  ctx.stroke();
+  ctx.restore();
+}
