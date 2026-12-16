@@ -19,7 +19,7 @@ import { useRegion } from "../region/useRegion";
 import { REGION_LABEL } from "../region/region";
 import { resolveFestivity } from "../seasonal/registry";
 import { SeasonalLayer } from "../seasonal/SeasonalLayer";
-import { resolveCountCharacter } from "./countIn/cast";
+import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
 import { GameScreen } from "./GameScreen";
 import { KitPanel } from "./KitPanel";
@@ -57,7 +57,8 @@ export function Shell() {
   const region = useRegion(player?.prefs.region ?? "auto");
   const [today] = useState(() => new Date());
   const festivity = resolveFestivity(player?.prefs.festivity ?? "auto", today, region.region);
-  const character = resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
+  const [infantilCount] = useState(pickCountCharacter);
+  const character = theme === "infantil" ? infantilCount : resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
   const accessory = festivity === "natal" ? "hat" as const : null;
   const subtle = Boolean(player?.prefs.pro);
   const playing = trainer.hud.playing;

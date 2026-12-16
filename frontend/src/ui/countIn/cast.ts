@@ -18,11 +18,24 @@ const metalhead: CastMember = {
   loadSheet: () => import("../../assets/metalhead_sheet.webp").then((mod) => mod.default),
 };
 
+const liz: CastMember = {
+  id: "liz",
+  label: "Liz",
+  aria: "Liz tocando baquetas",
+  loadSheet: () => import("../../assets/liz_sheet.webp").then((mod) => mod.default),
+};
+
 /**
  * Count-in cast. Add a character by appending one entry.
  * `ghostSpider` is Marvel IP — delete that one line (and its module) to drop her.
  */
-export const CAST: readonly CastMember[] = [hedgehog, metalhead, ghostSpider];
+export const CAST: readonly CastMember[] = [hedgehog, metalhead, ghostSpider, liz];
+
+/** Infantil ignores the saved choice and draws one of these each visit. */
+export function pickCountCharacter(random: () => number = Math.random): CountCharacterId {
+  const index = Math.min(CAST.length - 1, Math.floor(random() * CAST.length));
+  return CAST[index]?.id ?? "hedgehog";
+}
 
 /** Automático: hedgehog on Infantil, metalhead on Claro and Escuro. */
 export const COUNT_CHARACTER_BY_THEME: Record<ThemeId, CountCharacterId> = {

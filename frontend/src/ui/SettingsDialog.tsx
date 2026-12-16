@@ -92,7 +92,9 @@ export function SettingsDialog({
           <input type="checkbox" checked={countInAnimation} onChange={(event) => onCountInAnimation(event.target.checked)} />
           Animação da contagem
         </label>
-        <CharacterPicker choice={countCharacter} theme={theme} onChange={onCountCharacter} />
+        {theme === "infantil" ? null : (
+          <CharacterPicker choice={countCharacter} theme={theme} onChange={onCountCharacter} />
+        )}
         <div className="choice-row" role="group" aria-label="Região">
           <span>Região</span>
           <button type="button" className={`choice${regionChoice === "auto" ? " is-on" : ""}`} aria-pressed={regionChoice === "auto"} onClick={() => onRegion("auto")}>

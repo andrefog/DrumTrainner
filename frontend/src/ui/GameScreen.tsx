@@ -11,6 +11,8 @@ import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
+import { useMascotMood } from "./mascot/useMascotMood";
+import { pickPlayMascot } from "./mascot/mood";
 import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
@@ -70,6 +72,11 @@ export function GameScreen({
   const [bars, setBars] = useState<{ start: number; end: number } | null>(null);
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
+  const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
+  const [sessionMascot, setSessionMascot] = useState(() => ({ key: songKey, id: pickPlayMascot() }));
+  if (sessionMascot.key !== songKey) setSessionMascot({ key: songKey, id: pickPlayMascot() });
+  const graded = hud.perfect + hud.good + hud.miss;
+  const expression = useMascotMood(songKey, hud.accuracy, graded, hud.miss);
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
 
@@ -256,7 +263,8 @@ export function GameScreen({
             pro={pro}
             anchor={anchor}
             theme={theme}
-            character={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? character : null}
+            mascot={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? sessionMascot.id : null}
+            expression={expression}
           />
           {hud.countIn ? (
             <CountInOverlay

@@ -1127,11 +1127,17 @@ html[data-theme="infantil"], html[data-theme="infantil"] body {
   z-index: 1;
 }
 .stage-mascot img {
-  width: 600%;
+  width: 100%;
   height: 100%;
   max-width: none;
+  object-fit: contain;
   display: block;
   user-select: none;
+}
+.stage-mascot[data-expression="normal"] .mascot-spark,
+.stage-mascot[data-expression="nervous"] .mascot-spark,
+.stage-mascot[data-expression="frustrated"] .mascot-spark {
+  display: none;
 }
 .play-overlay .timing-gauge {
   width: 84px;
