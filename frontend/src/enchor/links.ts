@@ -13,21 +13,39 @@ export const ENCHOR_FILES_PREFIX = "/enchor-files";
 
 export const ENCHOR_PAGE_SIZE = 20;
 
-/** Body for `POST /search`. Drums only; the text matches name, artist, or charter. */
-export function enchorSearchBody(query: string, page: number): {
+/**
+ * Body for `POST /search`. Same shape the Enchor website sends.
+ * `source: "api"` makes the server fuzzy-match and ignore the drum filter.
+ */
+export type EnchorSearchBody = {
   search: string;
-  instrument: "drums";
-  page: number;
   per_page: number;
-  source: "api";
-} {
+  page: number;
+  instrument: "drums";
+  difficulty: null;
+  drumType: null;
+  drumsReviewed: false;
+  sort: null;
+  source: "website";
+};
+
+export function enchorSearchBody(query: string, page: number): EnchorSearchBody {
   return {
     search: query.trim(),
-    instrument: "drums",
-    page,
     per_page: ENCHOR_PAGE_SIZE,
-    source: "api",
+    page,
+    instrument: "drums",
+    difficulty: null,
+    drumType: null,
+    drumsReviewed: false,
+    sort: null,
+    source: "website",
   };
+}
+
+/** Another page exists when this response filled the page and `found` is larger. */
+export function enchorHasMore(received: number, page: number, total: number): boolean {
+  return received === ENCHOR_PAGE_SIZE && page * ENCHOR_PAGE_SIZE < total;
 }
 
 /**

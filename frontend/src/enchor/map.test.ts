@@ -25,10 +25,14 @@ describe("Enchor search mapping", () => {
   it("asks for drum charts and describes one page of results", () => {
     expect(enchorSearchBody("  birds  ", 2)).toEqual({
       search: "birds",
-      instrument: "drums",
-      page: 2,
       per_page: 20,
-      source: "api",
+      page: 2,
+      instrument: "drums",
+      difficulty: null,
+      drumType: null,
+      drumsReviewed: false,
+      sort: null,
+      source: "website",
     });
     const page = mapEnchorSearch({ found: 7, page: 1, data: [HIT, { name: "sem md5" }] });
     expect(page.total).toBe(7);
@@ -46,6 +50,54 @@ describe("Enchor search mapping", () => {
     expect(hit.pageUrl).toBe("https://www.enchor.us/chart/f8a4f5fbef83f0ea9e50cb063c8bbb2e");
     expect(sngFileName(hit)).toBe("Killswitch Engage - Discordant Nation.sng");
     expect(sngDownloadUrl("abc", 0, false)).toBe("https://files.enchor.us/abc.sng");
+  });
+
+  it("sends every field the Enchor website uses", () => {
+    const body = enchorSearchBody("limp bizkit", 1);
+    expect(body).toEqual({
+      search: "limp bizkit",
+      per_page: 20,
+      page: 1,
+      instrument: "drums",
+      difficulty: null,
+      drumType: null,
+      drumsReviewed: false,
+      sort: null,
+      source: "website",
+    });
+    expect(Object.keys(body)).toEqual([
+      "search",
+      "per_page",
+      "page",
+      "instrument",
+      "difficulty",
+      "drumType",
+      "drumsReviewed",
+      "sort",
+      "source",
+    ]);
+  });
+
+  it("keeps found and pagination, and hides a chart with no drum part", () => {
+    const page = mapEnchorSearch({
+      found: 15,
+      page: 1,
+      data: [HIT, { ...HIT, md5: "b".repeat(32), name: "Sem bateria", diff_drums: -1 }, { name: "sem md5" }],
+    });
+    expect(page.total).toBe(15);
+    expect(page.page).toBe(1);
+    expect(page.received).toBe(3);
+    expect(page.hits.map((hit) => hit.title)).toEqual(["Discordant Nation"]);
+    expect(page.hasMore).toBe(false);
+    const full = mapEnchorSearch({
+      found: 323,
+      page: 1,
+      data: Array.from({ length: 20 }, (_, index) => ({ ...HIT, md5: index.toString(16).padStart(32, "a"), name: `Faixa ${index}` })),
+    });
+    expect(full.total).toBe(323);
+    expect(full.received).toBe(20);
+    expect(full.hits).toHaveLength(20);
+    expect(full.hasMore).toBe(true);
   });
 
   it("refuses a payload that is not a search page", () => {

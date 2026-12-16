@@ -20,14 +20,18 @@ describe("local chart versions", () => {
     expect(editedLabel(charts[0])).toBe("[editado] Sad But True");
     expect(matchingLocalCharts("sad but true", charts).map((chart) => chart.id)).toEqual(["c1"]);
     expect(matchingLocalCharts("Enchor", charts)).toEqual([]);
+    charts = addLocalChart(charts, { identity: songIdentity("Limp Bizkit", "Break Stuff"), title: "Break Stuff", artist: "Limp Bizkit", label: "Break Stuff", song }, "2026-12-14T00:00:00.000Z", "c2");
+    expect(matchingLocalCharts("bizkit", charts).map((chart) => chart.id)).toEqual(["c2"]);
+    expect(matchingLocalCharts("break", charts).map((chart) => chart.id)).toEqual(["c2"]);
 
     charts = renameLocalChart(charts, "c1", "Minha virada");
-    expect(charts[0].label).toBe("Minha virada");
+    const renamed = charts.find((chart) => chart.id === "c1");
+    expect(renamed?.label).toBe("Minha virada");
     expect(matchingLocalCharts("Sad But True", charts)).toHaveLength(1);
-    expect(editedLabel(charts[0])).toBe("[editado] Minha virada");
+    expect(editedLabel(renamed!)).toBe("[editado] Minha virada");
 
     const again = chartsFromJson(chartsToJson(charts));
     expect(again[0].song.notes).toHaveLength(1);
-    expect(removeLocalChart(again, "c1")).toEqual([]);
+    expect(removeLocalChart(again, "c1").map((chart) => chart.id)).toEqual(["c2"]);
   });
 });

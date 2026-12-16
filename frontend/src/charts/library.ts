@@ -1,3 +1,4 @@
+import { rankBySearch } from "../search/rank";
 import { foldTitle } from "../search/titleMatch";
 import type { Song } from "../song/types";
 
@@ -54,14 +55,13 @@ export function removeLocalChart(charts: readonly LocalChart[], id: string): Loc
   return charts.filter((chart) => chart.id !== id);
 }
 
-/** Local edits whose title, artist, or label matches the search the player just typed. */
+/** Local edits ranked against the title, artist, and version label. */
 export function matchingLocalCharts(query: string, charts: readonly LocalChart[]): LocalChart[] {
-  const needle = foldTitle(query).trim();
-  if (!needle) return [];
-  return charts.filter((chart) => {
-    const hay = foldTitle(`${chart.title} ${chart.artist} ${chart.label} ${chart.identity}`);
-    return hay.includes(needle);
-  });
+  if (!query.trim()) return [];
+  return rankBySearch(query, charts, (chart) => ({
+    title: `${chart.title} ${chart.label}`,
+    artist: chart.artist,
+  }));
 }
 
 export function chartsFromJson(raw: string | null): LocalChart[] {

@@ -1,4 +1,4 @@
-import { chartPageUrl, sngDownloadUrl } from "./links";
+import { chartPageUrl, enchorHasMore, sngDownloadUrl } from "./links";
 
 export type DrumDifficultyId = "easy" | "medium" | "hard" | "expert" | "expert+";
 
@@ -23,7 +23,11 @@ export type DrumChartHit = {
 export type EnchorPage = {
   total: number;
   page: number;
+  /** Charts the player can open. Rows with `diff_drums` < 0 are left out. */
   hits: DrumChartHit[];
+  /** Rows in `data`, before the playable filter. Pagination uses this, not `hits.length`. */
+  received: number;
+  hasMore: boolean;
 };
 
 const DIFFICULTY_ORDER: DrumDifficultyId[] = ["easy", "medium", "hard", "expert", "expert+"];
@@ -45,10 +49,15 @@ export function mapEnchorSearch(payload: unknown): EnchorPage {
     const hit = mapHit(item);
     if (hit) hits.push(hit);
   }
+  const total = typeof payload.found === "number" && Number.isFinite(payload.found) ? payload.found : hits.length;
+  const page = typeof payload.page === "number" && Number.isFinite(payload.page) ? payload.page : 1;
+  const received = payload.data.length;
   return {
-    total: typeof payload.found === "number" && Number.isFinite(payload.found) ? payload.found : hits.length,
-    page: typeof payload.page === "number" && Number.isFinite(payload.page) ? payload.page : 1,
+    total,
+    page,
     hits,
+    received,
+    hasMore: enchorHasMore(received, page, total),
   };
 }
 
@@ -67,6 +76,7 @@ export function sngFileName(hit: Pick<DrumChartHit, "artist" | "title">): string
 
 function mapHit(value: unknown): DrumChartHit | null {
   if (!isRecord(value)) return null;
+  if (typeof value.diff_drums === "number" && value.diff_drums < 0) return null;
   const md5 = typeof value.md5 === "string" ? value.md5.trim().toLowerCase() : "";
   if (!/^[a-f0-9]{32}$/.test(md5)) return null;
   const title = text(value.name) || "Sem título";
