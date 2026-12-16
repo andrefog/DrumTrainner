@@ -154,6 +154,7 @@ export function Shell() {
           pro={player?.prefs.pro ?? false}
           laneLayout={player?.prefs.laneLayout ?? "song"}
           noteStyle={ui.noteStyle}
+          onNoteStyle={ui.setNoteStyle}
           sheetForm={ui.sheetForm}
           colors={colors}
           covered={drills || learning != null}
@@ -240,7 +241,6 @@ export function Shell() {
             latency={trainer.latency}
             zoom={trainer.zoom}
             laneLayout={player.prefs.laneLayout}
-            noteStyle={ui.noteStyle}
             colored={trainer.coloredNotes}
             pro={player.prefs.pro}
             countIn={player.prefs.countIn}
@@ -271,7 +271,6 @@ export function Shell() {
               trainer.engine.setZoom(value);
             }}
             onLaneLayout={(mode) => save({ laneLayout: mode })}
-            onNoteStyle={ui.setNoteStyle}
             onColored={(on) => {
               trainer.setColoredNotes(on);
               trainer.engine.setColoredNotes(on);

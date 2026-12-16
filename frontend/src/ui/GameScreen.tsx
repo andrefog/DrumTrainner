@@ -6,14 +6,15 @@ import { useStagePane } from "../layout/useStagePane";
 import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
-import { piecesInScore, visibleLanes } from "../render/laneLayout";
+import { LANE_ORDER, piecesInScore, visibleLanes } from "../render/laneLayout";
 import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
-import type { VisualMode } from "../types/score";
+import type { PieceId, VisualMode } from "../types/score";
 import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
+import { NoteStyleSwitch } from "./NoteStyleSwitch";
 import { PieceFooter } from "./PieceFooter";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
@@ -25,6 +26,7 @@ export function GameScreen({
   pro,
   laneLayout,
   noteStyle,
+  onNoteStyle,
   sheetForm,
   colors,
   covered,
@@ -45,6 +47,7 @@ export function GameScreen({
   pro: boolean;
   laneLayout: LaneLayoutMode;
   noteStyle: NoteStyle;
+  onNoteStyle: (style: NoteStyle) => void;
   sheetForm: SheetFormPref;
   colors: PieceColors;
   covered: boolean;
@@ -144,6 +147,7 @@ export function GameScreen({
   return (
     <div
       className={`play-shell${covered ? " is-covered" : ""}`}
+      data-view={trainer.mode}
       data-separate={trainer.separatePhase}
       data-separate-detail={trainer.separateDetail}
       data-separate-backend={trainer.desk.backend}
@@ -232,9 +236,21 @@ export function GameScreen({
         }
       />
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
-        <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} data-highway={trainer.mode} aria-label="Pista">
+        <section
+          className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`}
+          data-highway={trainer.mode}
+          data-extras={trainer.mode === "melodics" && extraPieces(lanes).length > 0 ? "1" : "0"}
+          aria-label="Pista"
+        >
+          {trainer.mode === "melodics" ? (
+            <LaneRail lanes={lanes} hud={hud} colors={colors} activePieces={activePieces} onToggle={(id) => commitPieces(togglePiece(activePieces, id))} onEnableAll={enableAllPieces} />
+          ) : null}
           <canvas ref={gameRef} className="game-canvas" />
           <canvas ref={upperRef} className="upper-canvas" hidden />
+          {trainer.mode === "melodics" && (trainer.separatePhase === "download" || trainer.separatePhase === "separate") ? (
+            <p className="sep-pill lane-sep" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
+          ) : null}
+          {visible !== "sheet" ? <NoteStyleSwitch noteStyle={noteStyle} onChange={onNoteStyle} /> : null}
           <PlayOverlay
             hud={hud}
             pro={pro}
@@ -270,19 +286,75 @@ export function GameScreen({
         </section>
       </div>
 
-      <div className="dock-anchor">
-        {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
-          <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
-        ) : null}
+      {trainer.mode === "melodics" ? null : (
+        <div className="dock-anchor">
+          {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
+            <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
+          ) : null}
+          <PieceFooter
+            hud={hud}
+            colors={colors}
+            activePieces={activePieces}
+            onToggle={(id) => commitPieces(togglePiece(activePieces, id))}
+            onEnableAll={enableAllPieces}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Dock pieces that are not a 2D lane. They stay tappable above the lanes. */
+function extraPieces(lanes: readonly PieceId[]): PieceId[] {
+  const shown = new Set(lanes);
+  return LANE_ORDER.filter((id) => !shown.has(id));
+}
+
+function LaneRail({
+  lanes,
+  hud,
+  colors,
+  activePieces,
+  onToggle,
+  onEnableAll,
+}: {
+  lanes: readonly PieceId[];
+  hud: Trainer["hud"];
+  colors: PieceColors;
+  activePieces: readonly PieceId[];
+  onToggle: (id: PieceId) => void;
+  onEnableAll: () => void;
+}) {
+  const column = lanes.length > 0 ? lanes : LANE_ORDER;
+  const extras = lanes.length > 0 ? extraPieces(lanes) : [];
+  return (
+    <>
+      {extras.length > 0 ? (
         <PieceFooter
           hud={hud}
           colors={colors}
           activePieces={activePieces}
-          onToggle={(id) => commitPieces(togglePiece(activePieces, id))}
-          onEnableAll={enableAllPieces}
+          slots={extras}
+          orientation="row"
+          showEye={false}
+          className="lane-rail-extra"
+          onToggle={onToggle}
+          onEnableAll={onEnableAll}
+        />
+      ) : null}
+      <div className="lane-rail" data-lanes={column.length}>
+        <PieceFooter
+          hud={hud}
+          colors={colors}
+          activePieces={activePieces}
+          slots={column}
+          orientation="column"
+          showEye
+          onToggle={onToggle}
+          onEnableAll={onEnableAll}
         />
       </div>
-    </div>
+    </>
   );
 }
 

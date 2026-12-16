@@ -1,9 +1,10 @@
 import { PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
-import { drawPieceIcon, drawStyledNote } from "./glyphs";
-import { roundRect } from "./helpers";
+import { drawStyledNote } from "./glyphs";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
+import { drawPieceShape } from "./noteShape";
+import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { drawHighwayBackdrop } from "./skyDecor";
 import { mixHex, rgba, stagePalette } from "./stageLook";
 
@@ -15,7 +16,8 @@ export function drawMelodics(paint: Paint) {
   const lanes = paint.lanes;
   const laneCount = lanes.length;
   const palette = stagePalette(paint.theme);
-  const hitX = w * 0.18;
+  // The piece dock stands outside the canvas, so the hit line can sit near the left edge.
+  const hitX = 28;
 
   drawHighwayBackdrop(
     ctx,
@@ -73,9 +75,17 @@ export function drawMelodics(paint: Paint) {
     ctx.save();
     if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
     else if (missed) ctx.globalAlpha = 0.4;
-    drawGlowPad(ctx, x, cy, padW, padH, color, !dimmed && !missed);
-    if (paint.noteStyle !== "shapes") {
-      drawStyledNote(ctx, piece, x, cy, Math.min(padH * 0.9, 22), paint.noteStyle, "#fffaf3");
+    if (paint.noteStyle === "shapes") {
+      const shape = Math.min(rowH * 0.62, 34);
+      drawPieceShape(ctx, piece.kind, x, cy, shape, Math.min(rowH, 72), color);
+    } else {
+      drawGlowPad(ctx, x, cy, padW, padH, color, !dimmed && !missed);
+      if (paint.noteStyle === "instruments") {
+        const mark = noteIconSize(padW, padH * 1.35, rowH * 0.78);
+        drawDrumPieceIcon(ctx, note.piece, color, x, cy, mark);
+      } else {
+        drawStyledNote(ctx, piece, x, cy, Math.min(padH * 0.9, 22), "notation", "#fffaf3");
+      }
     }
     if (missed) {
       ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
@@ -109,30 +119,4 @@ export function drawMelodics(paint: Paint) {
     ctx.restore();
   }
 
-  for (let i = 0; i < laneCount; i++) {
-    const id = lanes[i];
-    const piece = PIECES[id];
-    const cy = 10 + i * rowH + rowH / 2;
-    ctx.save();
-    const color = paint.colors[id];
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    if (paint.noteStyle === "shapes") {
-      ctx.font = "12px Trebuchet MS, Segoe UI, sans-serif";
-      ctx.fillStyle = "#f8fafc";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(piece.label, 8, cy);
-    } else if (paint.noteStyle === "instruments") {
-      const icon = Math.min(28, rowH * 0.72);
-      ctx.fillStyle = "rgba(8, 12, 20, 0.38)";
-      roundRect(ctx, 22 - icon / 2 - 3, cy - icon / 2 - 3, icon + 6, icon + 6, 8);
-      ctx.fill();
-      ctx.fillStyle = color;
-      drawPieceIcon(ctx, id, 22, cy, icon);
-    } else {
-      drawStyledNote(ctx, piece, 22, cy, Math.min(22, rowH * 0.55), "notation", "#fffaf3");
-    }
-    ctx.restore();
-  }
 }

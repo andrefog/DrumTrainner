@@ -1,6 +1,6 @@
 import { START_MODES, type StartMode } from "../audio/leadIn";
 import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
-import type { NoteStyle, LaneLayoutMode } from "../prefs/uiPrefs";
+import type { LaneLayoutMode } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { CountCharacterChoice } from "./countIn/cast";
 import { CharacterPicker } from "./countIn/CharacterPicker";
@@ -10,19 +10,12 @@ import type { RegionChoice, RegionId } from "../region/region";
 import { REGION_LABEL } from "../region/region";
 import { Modal } from "./Modal";
 
-const STYLES: { id: NoteStyle; label: string }[] = [
-  { id: "instruments", label: "Instrumentos" },
-  { id: "shapes", label: "Formas" },
-  { id: "notation", label: "Notação" },
-];
-
 export function SettingsDialog({
   hitSound,
   startMode,
   latency,
   zoom,
   laneLayout,
-  noteStyle,
   colored,
   pro,
   countIn,
@@ -39,7 +32,6 @@ export function SettingsDialog({
   onLatency,
   onZoom,
   onLaneLayout,
-  onNoteStyle,
   onColored,
   onPro,
   onCountIn,
@@ -55,7 +47,6 @@ export function SettingsDialog({
   latency: number;
   zoom: number;
   laneLayout: LaneLayoutMode;
-  noteStyle: NoteStyle;
   colored: boolean;
   pro: boolean;
   countIn: CountInStyle;
@@ -72,7 +63,6 @@ export function SettingsDialog({
   onLatency: (ms: number) => void;
   onZoom: (value: number) => void;
   onLaneLayout: (mode: LaneLayoutMode) => void;
-  onNoteStyle: (style: NoteStyle) => void;
   onColored: (on: boolean) => void;
   onPro: (on: boolean) => void;
   onCountIn: (style: CountInStyle) => void;
@@ -174,13 +164,6 @@ export function SettingsDialog({
           <button type="button" className={`choice${laneLayout === "kit" ? " is-on" : ""}`} aria-pressed={laneLayout === "kit"} onClick={() => onLaneLayout("kit")}>
             Meu kit
           </button>
-        </div>
-        <div className="choice-row" role="group" aria-label="Estilo das notas">
-          {STYLES.map((style) => (
-            <button key={style.id} type="button" className={`choice${noteStyle === style.id ? " is-on" : ""}`} aria-pressed={noteStyle === style.id} onClick={() => onNoteStyle(style.id)}>
-              {style.label}
-            </button>
-          ))}
         </div>
       </div>
     </Modal>

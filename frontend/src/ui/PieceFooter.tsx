@@ -15,18 +15,30 @@ export function PieceFooter({
   activePieces,
   onToggle,
   onEnableAll,
+  slots = DOCK_SLOTS,
+  orientation = "row",
+  showEye = true,
+  className = "",
 }: {
   hud: HudSnapshot;
   colors: PieceColors;
   activePieces: readonly PieceId[];
   onToggle: (id: PieceId) => void;
   onEnableAll: () => void;
+  /** Pieces to show, in order. Defaults to the full dock. */
+  slots?: readonly PieceId[];
+  /** Row is the bottom dock. Column stands beside the 2D lanes. */
+  orientation?: "row" | "column";
+  /** The eye that turns every piece back on. One dock should own it. */
+  showEye?: boolean;
+  className?: string;
 }) {
   const active = new Set(activePieces);
   const disabledCount = DOCK_SLOTS.reduce((count, id) => count + (active.has(id) ? 0 : 1), 0);
+  const orient = orientation === "column" ? " is-column" : "";
   return (
-    <footer className="piece-dock" data-dock="pieces" data-lanes={DOCK_SLOTS.length}>
-      {disabledCount > 0 ? (
+    <footer className={`piece-dock${orient}${className ? ` ${className}` : ""}`} data-dock="pieces" data-lanes={slots.length} data-orient={orientation}>
+      {showEye && disabledCount > 0 ? (
         <button
           type="button"
           className="dock-eye"
@@ -38,7 +50,7 @@ export function PieceFooter({
           <span className="dock-eye-count">{disabledCount}</span>
         </button>
       ) : null}
-      {DOCK_SLOTS.map((id) => {
+      {slots.map((id) => {
         const piece = PIECES[id];
         const enabled = active.has(id);
         const color = colors[id];

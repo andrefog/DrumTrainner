@@ -1,6 +1,8 @@
 import { PIECES } from "../pieces/mapping";
 import type { PieceId, RuntimeNote } from "../types/score";
 import { drawStyledNote } from "./glyphs";
+import { drawPieceShape } from "./noteShape";
+import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
@@ -214,9 +216,17 @@ function drawNote(
   ctx.save();
   if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
   else if (missed) ctx.globalAlpha = 0.4;
-  drawGlowPad(ctx, cx, y, padW, padH, color, !dimmed && !missed);
-  if (paint.noteStyle !== "shapes") {
-    drawStyledNote(ctx, piece, cx, y, Math.min(padH * 0.92, padW * 0.62), paint.noteStyle, "#fffaf3");
+  if (paint.noteStyle === "shapes") {
+    const shape = Math.min(52, laneW * 0.62) * scale;
+    drawPieceShape(ctx, piece.kind, cx, y, shape, laneW, color);
+  } else {
+    drawGlowPad(ctx, cx, y, padW, padH, color, !dimmed && !missed);
+    if (paint.noteStyle === "instruments") {
+      const mark = noteIconSize(padW, padH * 1.6, laneW * 0.72);
+      drawDrumPieceIcon(ctx, note.piece, color, cx, y, mark);
+    } else {
+      drawStyledNote(ctx, piece, cx, y, Math.min(padH * 0.92, padW * 0.62), "notation", "#fffaf3");
+    }
   }
   if (missed) {
     ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";

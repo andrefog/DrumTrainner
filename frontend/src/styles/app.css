@@ -2493,3 +2493,165 @@ html[data-theme="infantil"] {
   background: #141824;
 }
 
+/* 2D: the dock stands in the lane column and the stage uses the freed bottom space. */
+.highway-pane[data-highway="melodics"] {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 4px;
+}
+.highway-pane[data-highway="melodics"][data-extras="1"] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.highway-pane[data-highway="melodics"] .play-overlay {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  order: 0;
+}
+.highway-pane[data-highway="melodics"] .lane-rail-extra {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 4px 6px 0;
+  padding: 0;
+}
+.highway-pane[data-highway="melodics"] .lane-rail {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+.highway-pane[data-highway="melodics"][data-extras="1"] .lane-rail,
+.highway-pane[data-highway="melodics"][data-extras="1"] .game-canvas {
+  grid-row: 3;
+}
+.highway-pane[data-highway="melodics"] .game-canvas {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: none;
+}
+.piece-dock.is-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 4px;
+  padding: 8px 2px;
+}
+.piece-dock.is-column .piece-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  width: 100%;
+  height: auto;
+  padding: 2px 2px 3px;
+  gap: 0;
+}
+.piece-dock.is-column .piece-art {
+  width: 36px;
+  height: 36px;
+}
+.piece-dock.is-column .piece-btn .name {
+  font-size: 0.62rem;
+  line-height: 1.05;
+}
+.lane-rail-extra.piece-dock {
+  display: flex;
+}
+.lane-rail-extra .piece-btn {
+  flex: 0 0 72px;
+  min-width: 48px;
+  min-height: 48px;
+}
+.lane-rail-extra .piece-art {
+  width: 28px;
+  height: 28px;
+}
+.highway-pane[data-highway="melodics"] .dock-eye {
+  top: 8px;
+  right: 156px;
+  bottom: auto;
+  left: auto;
+}
+.highway-pane[data-highway="melodics"] .lane-sep {
+  position: absolute;
+  top: 10px;
+  right: 210px;
+  left: auto;
+  bottom: auto;
+  z-index: 6;
+  max-width: min(200px, 36%);
+}
+.note-style {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  pointer-events: auto;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.highway-pane[data-highway="rockband"] .note-style,
+.highway-pane[data-highway="melodics"] .note-style {
+  top: 8px;
+  right: 8px;
+}
+.note-style button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.note-style svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.note-style button.is-on svg { fill: currentColor; }
+[data-theme="escuro"] .note-style,
+[data-theme="claro"] .note-style {
+  background: rgba(12, 16, 28, 0.72);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+[data-theme="claro"] .note-style {
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
+  border-color: #d6d3d1;
+}
+.note-style button.is-on {
+  background: #7c3aed;
+  color: #fff;
+}
+[data-theme="infantil"] .note-style {
+  background: #fff;
+  color: #1e1b2e;
+  border: 2px solid #1e1b2e;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 3px 0 #1e1b2e;
+}
+[data-theme="infantil"] .note-style button.is-on {
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+  color: #fff;
+}
+.highway-pane[data-highway="melodics"] .play-overlay {
+  padding-right: 168px;
+}
+[data-theme="infantil"] #app:has(.play-shell[data-view="melodics"]) {
+  padding-bottom: 8px;
+}
+
