@@ -5,7 +5,7 @@ import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
-import { highwayFrame } from "./highwayFrame";
+import { INFANTIL_BED_DROP, highwayFrame } from "./highwayFrame";
 import { drawMelodics } from "./melodics";
 import type { Paint } from "./paint";
 import { drawRockBand } from "./rockBand";
@@ -202,7 +202,8 @@ export class Render {
       return nowhere;
     }
     const origin = this.originOf(game, sky);
-    const frame = highwayFrame(game.clientWidth, game.clientHeight, this.lanes.length);
+    const bed = this.stageTheme === "infantil" ? INFANTIL_BED_DROP : 20;
+    const frame = highwayFrame(game.clientWidth, game.clientHeight, this.lanes.length, bed);
     return {
       topY: origin.y + frame.topY,
       bottomY: origin.y + frame.bedBottom,

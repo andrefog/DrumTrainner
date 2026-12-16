@@ -2336,7 +2336,7 @@ html[data-theme="infantil"] {
   background: linear-gradient(180deg, #8ecbff 0%, #5b8ef2 55%, #3a62d6 100%);
 }
 [data-theme="infantil"] .stage-split[data-pane="both"][data-axis="row"] {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
+  grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr);
   gap: 12px;
 }
 [data-theme="infantil"] .stage-split[data-pane="both"][data-axis="column"] {
@@ -2576,24 +2576,24 @@ html[data-theme="infantil"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 168px;
+  width: 248px;
   pointer-events: none;
 }
 .mascot-stack .stage-mascot {
   position: relative;
   top: 0;
   left: 0;
-  width: 156px;
-  height: 156px;
+  width: 232px;
+  height: 232px;
 }
 .mascot-stack .mascot-halo {
-  left: 10px;
-  top: 10px;
-  width: 136px;
-  height: 136px;
+  left: 16px;
+  top: 16px;
+  width: 200px;
+  height: 200px;
 }
 .mascot-stack .song-progress {
-  width: 132px;
+  width: 180px;
   height: 14px;
   margin-top: -6px;
   border: 2px solid rgba(255, 255, 255, 0.7);
@@ -2606,7 +2606,7 @@ html[data-theme="infantil"] {
 }
 .mascot-stack .score-quiet { color: #fffdf5; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
 [data-theme="infantil"] .play-overlay.is-spread.has-mascot .timing-gauge,
-[data-theme="infantil"] .play-overlay.is-spread.has-mascot .pro-stats { left: 16px; top: 230px; }
+[data-theme="infantil"] .play-overlay.is-spread.has-mascot .pro-stats { left: 16px; top: 340px; }
 
 [data-theme="infantil"] .piece-dock {
   padding: 6px 2px 2px;

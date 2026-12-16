@@ -7,7 +7,7 @@ import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
-import { highwayFrame, trackPad, type Point } from "./highwayFrame";
+import { INFANTIL_BED_DROP, highwayFrame, trackPad, type Point } from "./highwayFrame";
 import { drawHighwayBackdrop, prefersReducedMotion } from "./skyDecor";
 import { darkenHex, mixHex, rgba, stagePalette, type StagePalette } from "./stageLook";
 
@@ -18,9 +18,9 @@ export function drawRockBand(paint: Paint) {
 
   const lanes = paint.lanes;
   const count = lanes.length;
-  const frame = highwayFrame(w, h, count);
-  const { topY, hitY, bedBottom, xAt } = frame;
   const palette = stagePalette(paint.theme);
+  const frame = highwayFrame(w, h, count, palette.decor ? INFANTIL_BED_DROP : 20);
+  const { topY, hitY, bedBottom, xAt } = frame;
 
   if (!paint.stageSky) {
     drawHighwayBackdrop(
@@ -208,12 +208,12 @@ function twinkleLane(
   for (let i = 0; i < 3; i++) {
     const along = 0.18 + i * 0.22;
     const y = topY + (bottomY - topY) * along;
-    const mid = (lane + 0.5) / count;
-    const x = xAt(y, mid);
+    const side = i % 2 === 0 ? 0.28 : 0.72;
+    const x = xAt(y, (lane + side) / count);
     const phase = still ? 0.65 : 0.5 + 0.5 * Math.sin(time * (1.1 + i * 0.37) + lane * 1.7 + i);
-    ctx.globalAlpha = 0.35 + phase * 0.65;
+    ctx.globalAlpha = 0.55 + phase * 0.45;
     ctx.fillStyle = "#fff6c2";
-    const r = 3.2 + phase * 2.2;
+    const r = 9 + phase * 5;
     ctx.beginPath();
     ctx.moveTo(x, y - r);
     ctx.lineTo(x + r * 0.35, y - r * 0.35);
@@ -240,18 +240,19 @@ function drawTrackPad(
   pulse: number,
 ) {
   const pad = trackPad(frame, lane, count, pulse);
-  const radius = 10;
+  const faceH = Math.max(12, pad.nearY - pad.farY);
+  const radius = Math.min(18, faceH * 0.42);
   ctx.save();
   ctx.globalAlpha = dim ? 0.42 : 1;
-  traceRoundedPolygon(ctx, [pad.nearLeft, pad.nearRight, pad.lipRight, pad.lipLeft], radius * 0.7);
-  ctx.fillStyle = darkenHex(color, 0.34);
+  traceRoundedPolygon(ctx, [pad.nearLeft, pad.nearRight, pad.lipRight, pad.lipLeft], radius * 0.65);
+  ctx.fillStyle = darkenHex(color, 0.46);
   ctx.fill();
 
   traceRoundedPolygon(ctx, [pad.farLeft, pad.farRight, pad.nearRight, pad.nearLeft], radius);
   const face = ctx.createLinearGradient(0, pad.farY, 0, pad.nearY);
-  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.2 : 0.62));
-  face.addColorStop(0.42, color);
-  face.addColorStop(1, darkenHex(color, 0.12));
+  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.18 : 0.48));
+  face.addColorStop(0.38, color);
+  face.addColorStop(1, darkenHex(color, 0.16));
   ctx.fillStyle = face;
   ctx.fill();
 

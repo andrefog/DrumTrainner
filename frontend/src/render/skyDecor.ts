@@ -106,29 +106,35 @@ function paintMark(ctx: CanvasRenderingContext2D, mark: SkyMark, x: number, y: n
     ctx.fillStyle = "rgba(255, 244, 186, 0.92)";
     fillStar(ctx, x, y, 7 * s);
   } else if (mark.kind === "cloud") {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-    fillBlob(ctx, x, y, 28 * s, 16 * s);
-    fillBlob(ctx, x + 26 * s, y - 8 * s, 34 * s, 20 * s);
-    fillBlob(ctx, x + 52 * s, y + 2 * s, 24 * s, 14 * s);
+    paintCloud(ctx, x, y, s);
   } else {
     const ink = ["#f472b6", "#facc15", "#38bdf8", "#c084fc"][Math.abs(Math.round(x + y)) % 4];
     ctx.fillStyle = ink;
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.ellipse(x, y + 7 * s, 6 * s, 4 * s, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 16 * s, 13 * s, 9 * s, -0.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(x + 5 * s, y + 5 * s);
-    ctx.lineTo(x + 5 * s, y - 10 * s);
+    ctx.moveTo(x + 11 * s, y + 12 * s);
+    ctx.lineTo(x + 11 * s, y - 22 * s);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + 11 * s, y - 16 * s);
+    ctx.quadraticCurveTo(x + 22 * s, y - 20 * s, x + 18 * s, y - 6 * s);
     ctx.stroke();
   }
   ctx.restore();
 }
 
-function fillBlob(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
+/** One filled silhouette, so the puffs read as a single cloud instead of separate ovals. */
+function paintCloud(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) {
+  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
   ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 4 * scale, 34 * scale, 16 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 18 * scale, y - 8 * scale, 22 * scale, 18 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 40 * scale, y - 4 * scale, 26 * scale, 20 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 62 * scale, y + 2 * scale, 20 * scale, 15 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 

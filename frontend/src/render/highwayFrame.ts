@@ -9,7 +9,10 @@ export type HighwayFrame = {
   xAt: (y: number, laneFrac: number) => number;
 };
 
-export function highwayFrame(width: number, height: number, count: number): HighwayFrame {
+/** Extra lane below the hit line on Infantil, so a chunky key can sit on the track. */
+export const INFANTIL_BED_DROP = 64;
+
+export function highwayFrame(width: number, height: number, count: number, bedDrop = 20): HighwayFrame {
   const hitY = height * 0.82;
   const topY = height * 0.08;
   const cap = width * 0.92;
@@ -17,7 +20,7 @@ export function highwayFrame(width: number, height: number, count: number): High
   const bottomW = Math.min(cap, Math.max(width * 0.8, Math.min(cap, byCount)));
   const topW = bottomW * (count === 1 ? 0.42 : 0.34);
   const center = width / 2;
-  const bedBottom = hitY + 20;
+  const bedBottom = hitY + bedDrop;
   const xAt = (y: number, laneFrac: number) => {
     const along = (y - topY) / (hitY - topY);
     const half = topW / 2 + along * ((bottomW - topW) / 2);
@@ -48,19 +51,18 @@ export type TrackPad = {
  */
 export function trackPad(frame: HighwayFrame, lane: number, count: number, pulse: number): TrackPad {
   const laneW = frame.xAt(frame.hitY, (lane + 1) / count) - frame.xAt(frame.hitY, lane / count);
-  const depth = Math.min(42, Math.max(28, laneW * 0.18));
-  const sink = Math.min(1, Math.max(0, pulse)) * 8;
-  let farY = frame.hitY - depth + sink * 0.7;
-  let nearY = frame.hitY + 4 + sink * 0.25;
-  const floorY = frame.bedBottom - 2;
-  let lip = 12;
+  const face = Math.min(58, Math.max(38, laneW * 0.26));
+  const lip = Math.min(22, Math.max(16, face * 0.4));
+  const sink = Math.min(1, Math.max(0, pulse)) * 10;
+  let farY = frame.hitY - face * 0.58 + sink * 0.65;
+  let nearY = frame.hitY + face * 0.42 + sink * 0.2;
+  const floorY = frame.bedBottom - 3;
   if (nearY + lip > floorY) {
     const overflow = nearY + lip - floorY;
     nearY -= overflow;
-    farY -= overflow * 0.35;
-    lip = Math.max(6, floorY - nearY);
+    farY -= overflow;
   }
-  const lipY = nearY + lip;
+  const lipY = Math.min(floorY, nearY + lip);
   const corner = (y: number, side: number): Point => ({
     x: frame.xAt(y, (lane + (side < 0 ? PAD_INSET : 1 - PAD_INSET)) / count),
     y,
