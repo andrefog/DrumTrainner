@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { seasonalById, type FestivityId } from "./registry";
+import { FESTIVITIES_ENABLED, seasonalById, type FestivityId } from "./registry";
 import type { DecorProps } from "./types";
 import "./seasonal.css";
 
 export function SeasonalLayer({ id, subtle, still }: { id: FestivityId | null; subtle: boolean; still: boolean }) {
-  const decor = useFestiveDecor(id);
-  if (!id || !decor) return null;
+  const decor = useFestiveDecor(FESTIVITIES_ENABLED ? id : null);
+  if (!FESTIVITIES_ENABLED || !id || !decor) return null;
   return decor({ subtle, still });
 }
 

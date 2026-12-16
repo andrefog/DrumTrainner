@@ -15,9 +15,8 @@ import type { ThemeId } from "../theme/themes";
 import type { VisualMode } from "../types/score";
 import { filesToNamed } from "../import/ChartImport";
 import { useProfiles } from "../profiles/useProfiles";
-import { useRegion } from "../region/useRegion";
 import { REGION_LABEL } from "../region/region";
-import { resolveFestivity } from "../seasonal/registry";
+import { activeFestivity } from "../seasonal/registry";
 import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
@@ -54,9 +53,8 @@ export function Shell() {
   const applied = useRef<string | null>(null);
   const player = profiles.active;
   const theme: ThemeId = player?.prefs.theme ?? "infantil";
-  const region = useRegion(player?.prefs.region ?? "auto");
-  const [today] = useState(() => new Date());
-  const festivity = resolveFestivity(player?.prefs.festivity ?? "auto", today, region.region);
+  // Region detection only chose the festive calendar. It stays off with activeFestivity.
+  const festivity = activeFestivity(player?.prefs.festivity ?? "auto", new Date(), "outro");
   const [infantilCount] = useState(pickCountCharacter);
   const character = theme === "infantil" ? infantilCount : resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
   const accessory = festivity === "natal" ? "hat" as const : null;
@@ -249,8 +247,8 @@ export function Shell() {
             countCharacter={player.prefs.countCharacter}
             theme={theme}
             regionChoice={player.prefs.region}
-            regionLabel={REGION_LABEL[region.region]}
-            regionAutomatic={region.automatic}
+            regionLabel={player.prefs.region === "auto" ? "Automático" : REGION_LABEL[player.prefs.region]}
+            regionAutomatic={false}
             festivity={player.prefs.festivity}
             volume={player.prefs.volume}
             onHitSound={(on) => {
