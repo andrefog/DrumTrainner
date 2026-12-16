@@ -6,7 +6,7 @@ import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
-import { drawHighwayBackdrop } from "./skyDecor";
+import { drawHighwayBackdrop, prefersReducedMotion } from "./skyDecor";
 import { darkenHex, mixHex, rgba, stagePalette, type StagePalette } from "./stageLook";
 
 /** Rock Band–style highway. Drawing only — the clock stays in AudioContext. */
@@ -40,6 +40,7 @@ export function drawRockBand(paint: Paint) {
     (y) => ({ left: xAt(y, 0), right: xAt(y, 1) }),
     topY,
     bedBottom,
+    clock.now(),
   );
 
   if (palette.roadVeil) {
@@ -65,6 +66,9 @@ export function drawRockBand(paint: Paint) {
       ctx.closePath();
       ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.laneAlpha);
       ctx.fill();
+      if (palette.decor && !dim) {
+        twinkleLane(ctx, xAt, topY, bedBottom, lane, count, clock.now());
+      }
     }
 
     ctx.lineWidth = 1.25;
@@ -112,8 +116,8 @@ export function drawRockBand(paint: Paint) {
     const pulse = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    const padW = Math.max(16, rw * 0.72);
-    const padH = 22;
+    const padW = Math.max(22, rw * 0.78);
+    const padH = 30;
     drawArcadeKey(ctx, x0 + (rw - padW) / 2, hitY - padH / 2, padW, padH, color, dim, pulse);
   }
 }
@@ -136,6 +140,36 @@ function fadeHorizon(ctx: CanvasRenderingContext2D, w: number, topY: number, hit
  * Arcade key on the hit line. The face stays centered on `y` so notes still meet it.
  * The base is a 5px-deep darkened slab. Glow is one shadow on the face, not on every note.
  */
+function twinkleLane(
+  ctx: CanvasRenderingContext2D,
+  xAt: (y: number, laneFrac: number) => number,
+  topY: number,
+  bottomY: number,
+  lane: number,
+  count: number,
+  time: number,
+) {
+  const still = prefersReducedMotion();
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    const along = 0.18 + i * 0.22;
+    const y = topY + (bottomY - topY) * along;
+    const mid = (lane + 0.5) / count;
+    const x = xAt(y, mid);
+    const phase = still ? 0.65 : 0.5 + 0.5 * Math.sin(time * (1.1 + i * 0.37) + lane * 1.7 + i);
+    ctx.globalAlpha = 0.12 + phase * 0.45;
+    ctx.fillStyle = "rgba(255, 248, 210, 0.95)";
+    ctx.beginPath();
+    ctx.arc(x, y, 1.6 + phase * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Arcade key on the hit line. The face stays centered on `y` so notes still meet it.
+ * A hit sinks the face onto the darker base, then the flash decay lifts it back.
+ */
 function drawArcadeKey(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -146,41 +180,34 @@ function drawArcadeKey(
   dim: boolean,
   pulse: number,
 ) {
-  const radius = Math.min(10, h / 2, w / 2);
+  const radius = Math.min(12, h / 2, w / 2);
+  const depth = 7;
+  const sink = pulse * depth;
+  const faceY = y + sink;
   ctx.save();
   ctx.shadowBlur = 0;
   ctx.globalAlpha = dim ? 0.42 : 1;
-  ctx.fillStyle = darkenHex(color, 0.35);
-  roundRect(ctx, x, y + 5, w, h, radius);
+  ctx.fillStyle = darkenHex(color, 0.48);
+  roundRect(ctx, x, y + depth, w, h, radius);
   ctx.fill();
 
-  const face = ctx.createLinearGradient(0, y, 0, y + h);
-  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.1 : 0.42));
-  face.addColorStop(1, color);
+  const face = ctx.createLinearGradient(0, faceY, 0, faceY + h);
+  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.12 : 0.5));
+  face.addColorStop(0.45, color);
+  face.addColorStop(1, darkenHex(color, 0.18));
   ctx.fillStyle = face;
   if (!dim) {
     ctx.shadowColor = color;
-    ctx.shadowBlur = 14 + pulse * 6;
+    ctx.shadowBlur = 12 + pulse * 4;
   }
-  roundRect(ctx, x, y, w, h, radius);
+  roundRect(ctx, x, faceY, w, h, radius);
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  ctx.strokeStyle = "rgba(255,255,255,0.45)";
-  ctx.lineWidth = 1.5;
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
   ctx.beginPath();
-  ctx.moveTo(x + radius, y + 1.5);
-  ctx.lineTo(x + w - radius, y + 1.5);
-  ctx.stroke();
-
-  if (pulse > 0.2 && !dim) {
-    ctx.globalAlpha = pulse * 0.7;
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(x + w / 2, y + h / 2, 10 + pulse * 8, 0, Math.PI * 2);
-    ctx.stroke();
-  }
+  ctx.ellipse(x + w * 0.32, faceY + h * 0.28, Math.max(3, w * 0.08), Math.max(2, h * 0.12), 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 

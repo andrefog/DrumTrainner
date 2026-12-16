@@ -32,31 +32,47 @@ export function PlayOverlay({
   });
   const showMascot = mascot != null;
   const playful = theme === "infantil";
+  const stackHud = showMascot && playful;
   const needle = ((hud.timingGauge + 1) / 2) * 76;
   const wordKey = feedback.word ? `${feedback.word}-${hud.perfect}-${hud.good}-${hud.miss}` : "idle";
   return (
     <div className={`play-overlay is-${anchor}${playful ? " is-playful" : ""}${showMascot ? " has-mascot" : ""}`} aria-live="polite">
-      {showMascot ? <StageMascot id={mascot} expression={expression} /> : null}
+      {stackHud ? (
+        <div className="mascot-stack">
+          <StageMascot id={mascot} expression={expression} />
+          <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+            <span style={{ width: `${meter}%` }} />
+          </span>
+          <span className="combo-play">{hud.combo}x COMBO!</span>
+          <span className="score-quiet">{formatHudScore(hud.score)}</span>
+        </div>
+      ) : showMascot ? (
+        <StageMascot id={mascot} expression={expression} />
+      ) : null}
+      {stackHud && !pro ? null : (
       <div className="combo-card">
-        {playful ? (
+        {stackHud ? null : playful ? (
           <span className="combo-play">{hud.combo}x COMBO!</span>
         ) : (
           <span className="score-num">{formatHudScore(hud.score)}</span>
         )}
-        {playful ? (
+        {stackHud ? null : playful ? (
           <span className="score-quiet">{formatHudScore(hud.score)}</span>
         ) : (
           <span className="combo-sub">{hud.combo}×</span>
         )}
-        <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
-          <span style={{ width: `${meter}%` }} />
-        </span>
+        {stackHud ? null : (
+          <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+            <span style={{ width: `${meter}%` }} />
+          </span>
+        )}
         {pro ? (
           <span className="combo-meta">
             {hud.mult}× · {formatHudScore(hud.score)}
           </span>
         ) : null}
       </div>
+      )}
       <div key={wordKey} className={`judgment-pop ${feedback.tone}${feedback.word ? "" : " is-idle"}`}>
         {feedback.offset ? <span className="hit-offset">{feedback.offset}</span> : null}
         {feedback.word ? <span className="hit-word">{feedback.word}</span> : null}
