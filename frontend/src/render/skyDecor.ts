@@ -44,6 +44,7 @@ export function drawHighwayBackdrop(
 ) {
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, palette.skyTop);
+  if (palette.skyMid) sky.addColorStop(0.55, palette.skyMid);
   sky.addColorStop(1, palette.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);

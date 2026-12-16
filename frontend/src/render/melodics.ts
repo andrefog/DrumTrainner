@@ -36,7 +36,7 @@ export function drawMelodics(paint: Paint) {
   for (let i = 0; i < laneCount; i++) {
     const id = lanes[i];
     const dim = isDimmed(paint.enabled, id);
-    ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.laneAlpha);
+    ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.rowAlpha);
     ctx.fillRect(0, 10 + i * rowH, w, rowH);
     ctx.strokeStyle = palette.grid;
     ctx.beginPath();

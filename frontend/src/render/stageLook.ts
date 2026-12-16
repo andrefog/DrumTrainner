@@ -3,11 +3,16 @@ import type { ThemeId } from "../theme/themes";
 /** Colors for the highway sky and lane tints. Drawing only. */
 export type StagePalette = {
   skyTop: string;
+  /** Optional middle stop so a three-color sky can match the stage frame. */
+  skyMid: string | null;
   skyBottom: string;
-  /** Soft wash behind the lanes on Dark and Claro. Infantil leaves the sky open. */
+  /** Soft wash behind the lanes on Claro. Dark and Infantil leave the sky open. */
   roadVeil: string | null;
+  /** 3D lane wash. Kept faint so the glow stays on the notes and the hit pads. */
   laneAlpha: number;
   dimLaneAlpha: number;
+  /** 2D row wash. Stronger than the 3D veil so each row still reads. */
+  rowAlpha: number;
   grid: string;
   barLine: string;
   edge: string;
@@ -18,38 +23,44 @@ export type StagePalette = {
 
 const PALETTES: Record<ThemeId, StagePalette> = {
   escuro: {
-    skyTop: "#141b2b",
-    skyBottom: "#1c2638",
-    roadVeil: "rgba(7, 10, 18, 0.55)",
-    laneAlpha: 0.24,
-    dimLaneAlpha: 0.07,
-    grid: "rgba(255,255,255,0.08)",
-    barLine: "rgba(125, 211, 252, 0.32)",
-    edge: "rgba(255,255,255,0.2)",
+    skyTop: "#121826",
+    skyMid: "#161c2c",
+    skyBottom: "#1b2436",
+    roadVeil: null,
+    laneAlpha: 0.08,
+    dimLaneAlpha: 0.03,
+    rowAlpha: 0.22,
+    grid: "rgba(255,255,255,0.16)",
+    barLine: "rgba(125, 211, 252, 0.28)",
+    edge: "rgba(255,255,255,0.16)",
     decor: false,
     dimToward: "#9aa3b5",
   },
   claro: {
     skyTop: "#66758a",
+    skyMid: null,
     skyBottom: "#46556a",
-    roadVeil: "rgba(28, 39, 54, 0.34)",
-    laneAlpha: 0.3,
-    dimLaneAlpha: 0.1,
+    roadVeil: "rgba(28, 39, 54, 0.22)",
+    laneAlpha: 0.12,
+    dimLaneAlpha: 0.04,
+    rowAlpha: 0.26,
     grid: "rgba(255,255,255,0.16)",
     barLine: "rgba(224, 242, 254, 0.42)",
-    edge: "rgba(255,255,255,0.32)",
+    edge: "rgba(255,255,255,0.22)",
     decor: false,
     dimToward: "#d5dbe3",
   },
   infantil: {
-    skyTop: "#6a5bff",
-    skyBottom: "#3c86ff",
+    skyTop: "#5B7CFA",
+    skyMid: "#8668EB",
+    skyBottom: "#B89CFF",
     roadVeil: null,
-    laneAlpha: 0.36,
-    dimLaneAlpha: 0.1,
-    grid: "rgba(255,255,255,0.18)",
-    barLine: "rgba(255, 241, 168, 0.4)",
-    edge: "rgba(255,255,255,0.4)",
+    laneAlpha: 0.09,
+    dimLaneAlpha: 0.03,
+    rowAlpha: 0.28,
+    grid: "rgba(255,255,255,0.16)",
+    barLine: "rgba(255, 241, 168, 0.35)",
+    edge: "rgba(255,255,255,0.16)",
     decor: true,
     dimToward: "#ddd6f0",
   },
@@ -71,6 +82,11 @@ export function rgba(hex: string, alpha: number): string {
   const a = Math.min(1, Math.max(0, alpha));
   if (!rgb) return `rgba(148, 163, 184, ${a})`;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${a})`;
+}
+
+/** Darken a piece color. `amount` 0.35 is about 35% less brightness. */
+export function darkenHex(hex: string, amount = 0.35): string {
+  return mixHex(hex, "#000000", amount);
 }
 
 /** Mix `hex` toward `toward`. `amount` 0 keeps `hex`; 1 is `toward`. */

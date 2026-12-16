@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decorationClearsHud, decorationClearsRoad, markClearsRoad, mixHex, rgba, stagePalette } from "./stageLook";
+import { darkenHex, decorationClearsHud, decorationClearsRoad, markClearsRoad, mixHex, rgba, stagePalette } from "./stageLook";
 
 describe("stage look", () => {
   it("gives each theme its own sky and keeps Infantil as the decorated one", () => {
@@ -8,6 +8,12 @@ describe("stage look", () => {
     expect(stagePalette("infantil").decor).toBe(true);
     expect(stagePalette("claro").skyTop).not.toBe(stagePalette("escuro").skyTop);
     expect(stagePalette("infantil").roadVeil).toBeNull();
+    expect(stagePalette("escuro").laneAlpha).toBeGreaterThanOrEqual(0.06);
+    expect(stagePalette("escuro").laneAlpha).toBeLessThanOrEqual(0.12);
+    expect(stagePalette("infantil").laneAlpha).toBeGreaterThanOrEqual(0.06);
+    expect(stagePalette("infantil").laneAlpha).toBeLessThanOrEqual(0.12);
+    expect(stagePalette("infantil").skyTop).toBe("#5B7CFA");
+    expect(darkenHex("#ff0000", 0.35)).toBe(mixHex("#ff0000", "#000000", 0.35));
   });
 
   it("mixes a faded note toward the sky neutral", () => {
