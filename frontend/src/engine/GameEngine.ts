@@ -28,6 +28,7 @@ import { loopShouldRestart, songShouldFinish } from "./sessionWatch";
 import { activeLoopSpan, emptyLoop, positionInPattern, type LoopMarks } from "../train/loop";
 import { clampSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
+import type { ThemeId } from "../theme/themes";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
 
 export type { HudSnapshot };
@@ -764,6 +765,11 @@ export class GameEngine {
 
   setNoteStyle(style: NoteStyle) {
     this.render.noteStyle = style;
+  }
+
+  /** Highway colors only. Does not move notes or change judgment. */
+  setStageTheme(theme: ThemeId) {
+    this.render.stageTheme = theme;
   }
 
   setLanes(lanes: readonly PieceId[]) {

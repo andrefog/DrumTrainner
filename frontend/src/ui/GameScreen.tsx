@@ -74,6 +74,10 @@ export function GameScreen({
     engine.setNoteStyle(noteStyle);
   }, [engine, noteStyle]);
 
+  useLayoutEffect(() => {
+    engine.setStageTheme(theme);
+  }, [engine, theme]);
+
   useEffect(() => {
     onProfile(profileId ?? "generic");
   }, [onProfile, profileId]);
@@ -228,10 +232,16 @@ export function GameScreen({
         }
       />
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
-        <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
+        <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} data-highway={trainer.mode} aria-label="Pista">
           <canvas ref={gameRef} className="game-canvas" />
           <canvas ref={upperRef} className="upper-canvas" hidden />
-          <PlayOverlay hud={hud} pro={pro} anchor={anchor} />
+          <PlayOverlay
+            hud={hud}
+            pro={pro}
+            anchor={anchor}
+            theme={theme}
+            character={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? character : null}
+          />
           {hud.countIn ? (
             <CountInOverlay
               view={hud.countIn}

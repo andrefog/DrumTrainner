@@ -3,6 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import type { PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
+import type { ThemeId } from "../theme/themes";
 import type { PieceId } from "../types/score";
 
 export type Paint = {
@@ -20,6 +21,8 @@ export type Paint = {
   /** Pieces on screen, left to right. Empty until the shell publishes a layout. */
   lanes: readonly PieceId[];
   colors: PieceColors;
+  /** Visual theme for the highway sky and lane tints. */
+  theme: ThemeId;
 };
 
 /** Notes of a piece the drummer turned off. Still drawn, never scored. */
