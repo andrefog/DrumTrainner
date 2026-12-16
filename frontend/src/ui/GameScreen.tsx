@@ -161,7 +161,15 @@ export function GameScreen({
   }
 
   return (
-    <div className={`play-shell${covered ? " is-covered" : ""}`} inert={covered ? true : undefined}>
+    <div
+      className={`play-shell${covered ? " is-covered" : ""}`}
+      data-separate={trainer.separatePhase}
+      data-separate-detail={trainer.separateDetail}
+      data-separate-backend={trainer.desk.backend}
+      data-separate-hint={trainer.separateHint}
+      data-audio-error={trainer.audioError}
+      inert={covered ? true : undefined}
+    >
       <header className="play-top">
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
@@ -195,16 +203,14 @@ export function GameScreen({
           </KidRoundButton>
         ) : null}
         <h1 className="song-title" title={title}>
-          {title}
+          <span className="song-name">{title}</span>
           {trainer.chart ? (
             <button type="button" className="pencil" aria-label="Editar chart" title="Editar chart" onClick={trainer.openEditor}>
               <PencilIcon />
             </button>
           ) : null}
         </h1>
-        {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
-          <span className="sep-chip" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</span>
-        ) : null}
+        <div className="play-tools">
         <div className="track-anchor" ref={trackAnchor}>
           <TransportBar
             loop={trainer.loop}
@@ -278,7 +284,11 @@ export function GameScreen({
             </button>
           ))}
         </div>
+        </div>
       </header>
+      {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
+        <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
+      ) : null}
 
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
         <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
