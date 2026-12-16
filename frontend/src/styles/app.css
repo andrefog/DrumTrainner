@@ -1670,55 +1670,76 @@ html[data-theme="infantil"] {
   .track-pop { right: auto; left: 0; }
 }
 
-/* Stage 1 play header: three touch zones. Icon buttons stay 48px; Play is the largest. */
+/* Stage 1 play header. One row on landscape and desktop; the transport sits on the screen center. */
 .play-top {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 12px;
-  min-height: 64px;
+  justify-content: space-between;
+  gap: 8px;
+  position: relative;
+  min-height: 96px;
 }
 .top-left,
 .top-center,
 .top-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
-.top-left { flex: 1 1 360px; }
-.top-center { flex: 0 0 auto; flex-wrap: wrap; justify-content: center; }
-.top-right { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+.top-left {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  max-width: calc(50% - 146px);
+}
+.top-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  gap: 4px;
+  flex-wrap: nowrap;
+  z-index: 2;
+}
+.top-right { flex: 0 0 auto; justify-content: flex-end; margin-left: auto; gap: 4px; }
 .top-left .round-btn,
 .top-center .round-btn,
 .top-right .round-btn { flex: 0 0 auto; }
 
-.song-pill {
-  flex: 1 1 220px;
-  min-width: 140px;
+.song-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
   max-width: 100%;
-  min-height: 48px;
+}
+.song-pill {
   display: flex;
   align-items: center;
+  width: max-content;
+  max-width: 100%;
+  min-height: 44px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--control);
   color: var(--text);
   box-shadow: 0 3px 0 color-mix(in srgb, var(--line) 75%, #000);
-  overflow: hidden;
 }
 .song-pill-main {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 48px;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 14px;
+  gap: 6px;
+  padding: 0 4px 0 8px;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 0.9rem;
   font-weight: 800;
   text-align: left;
   cursor: pointer;
@@ -1747,8 +1768,9 @@ html[data-theme="infantil"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 48px;
-  padding: 0 14px 0 10px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 12px 0 8px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--control);
@@ -1784,8 +1806,12 @@ html[data-theme="infantil"] {
   pointer-events: none;
 }
 .transport-error {
-  flex: 1 0 100%;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
   margin: 0;
+  white-space: nowrap;
   color: #c2410c;
   font-size: 0.85rem;
   font-weight: 700;
@@ -1796,14 +1822,14 @@ html[data-theme="infantil"] {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 48px;
+  height: 44px;
   border-radius: 999px;
   border: 2px solid var(--line);
   background: var(--control);
   color: var(--text);
 }
 .bpm-step > button {
-  width: 48px;
+  width: 44px;
   height: 44px;
   border: 0;
   border-radius: 999px;
@@ -1816,7 +1842,7 @@ html[data-theme="infantil"] {
   cursor: pointer;
 }
 .bpm-step input {
-  width: 3.5rem;
+  width: 44px;
   height: 44px;
   border: 0;
   background: transparent;
@@ -1866,7 +1892,7 @@ html[data-theme="infantil"] {
 .view-switch button {
   min-width: 44px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -1963,13 +1989,13 @@ html[data-theme="infantil"] {
 
 #app .play-top .round-btn,
 #app[data-pro="off"] .play-top .round-btn {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
 }
 #app .play-top .play-btn,
 #app[data-pro="off"] .play-top .play-btn {
-  width: 68px;
-  height: 68px;
+  width: 52px;
+  height: 52px;
 }
 #app .play-top .round-btn.is-on {
   background: #157a3e;
@@ -1992,14 +2018,16 @@ html[data-theme="infantil"] {
   outline-offset: 2px;
 }
 
-@media (max-width: 1400px) {
-  .top-left { flex-basis: 100%; }
-  .top-center, .top-right { flex: 1 1 auto; justify-content: flex-start; }
-}
-@media (max-width: 980px) {
-  .top-left,
-  .top-center,
-  .top-right { flex-basis: 100%; justify-content: flex-start; }
+@media (max-width: 900px) {
+  .play-top { flex-wrap: wrap; min-height: 0; row-gap: 8px; }
+  .top-left { flex-basis: 100%; max-width: none; }
+  .top-center {
+    position: static;
+    transform: none;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .top-right { flex-basis: 100%; justify-content: flex-start; margin-left: 0; }
   .mixer-anchor { position: static; }
   .mixer-pop {
     position: fixed;

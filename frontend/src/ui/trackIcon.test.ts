@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { iconForMixRow } from "./trackIcon";
 
 describe("mixer row icons", () => {
-  it("uses the stem id when the label is only a display name", () => {
-    expect(iconForMixRow({ id: "other", label: "Guitarra", stem: "other" })).toBe("other");
+  it("matches the printed name, and keeps the waveform for the full mix only", () => {
+    expect(iconForMixRow({ id: "other", label: "Guitarra", stem: "other" })).toBe("guitar");
     expect(iconForMixRow({ id: "song", label: "Música", stem: "other" })).toBe("other");
     expect(iconForMixRow({ id: "song", label: "Música", stem: null })).toBe("other");
     expect(iconForMixRow({ id: "vocals", label: "Voz", stem: "vocals" })).toBe("vocals");

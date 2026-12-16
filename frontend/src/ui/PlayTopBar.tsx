@@ -69,23 +69,25 @@ export function PlayTopBar({
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
         </button>
-        <div className="song-pill">
-          <button type="button" className="song-pill-main" title={title} onClick={onMenu}>
-            <NoteIcon size={20} />
-            <span>{title}</span>
-          </button>
-          {canEdit ? (
-            <button type="button" className="song-edit" aria-label="Editar chart" title="Editar chart" onClick={onEdit}>
-              <PencilIcon />
+        <div className="song-stack">
+          <div className="song-pill">
+            <button type="button" className="song-pill-main" title={title} onClick={onMenu}>
+              <NoteIcon size={18} />
+              <span>{title}</span>
+            </button>
+            {canEdit ? (
+              <button type="button" className="song-edit" aria-label="Editar chart" title="Editar chart" onClick={onEdit}>
+                <PencilIcon />
+              </button>
+            ) : null}
+          </div>
+          {learnLabel ? (
+            <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
+              <StarIcon />
+              <span>Aprender</span>
             </button>
           ) : null}
         </div>
-        {learnLabel ? (
-          <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
-            <StarIcon />
-            <span>Aprender</span>
-          </button>
-        ) : null}
       </div>
       <div className="top-center">
         <button type="button" className="round-btn play-btn" data-tone="red" aria-label={playLabel} title={playLabel} onClick={onPlay}>
