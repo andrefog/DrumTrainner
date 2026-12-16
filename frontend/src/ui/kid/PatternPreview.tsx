@@ -1,6 +1,6 @@
 import { PIECES } from "../../pieces/mapping";
 import type { Note } from "../../types/score";
-import { PieceIcon } from "../PieceIcon";
+import { DrumPieceIcon } from "../DrumPieceIcon";
 
 /** First bar of an exercise, drawn with the piece icons. */
 export function PatternPreview({ notes }: { notes: readonly Note[] }) {
@@ -8,8 +8,8 @@ export function PatternPreview({ notes }: { notes: readonly Note[] }) {
   return (
     <span className="pattern-preview" aria-hidden="true">
       {shown.map((note, index) => (
-        <span key={`${note.piece}-${note.t}-${index}`} style={{ color: PIECES[note.piece].color }}>
-          <PieceIcon id={note.piece} size={18} />
+        <span key={`${note.piece}-${note.t}-${index}`}>
+          <DrumPieceIcon piece={note.piece} color={PIECES[note.piece].color} size={18} decorative />
         </span>
       ))}
     </span>

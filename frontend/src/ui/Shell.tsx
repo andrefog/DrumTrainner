@@ -337,8 +337,9 @@ export function Shell() {
           <Modal title="Kit" onClose={() => setKit(false)}>
             <KitPanel
               active={trainer.activePieces}
+              colors={colors}
               warning={trainer.kitWarning}
-              onChange={trainer.applyPieces}
+              onChange={trainer.commitPieces}
               onDismiss={() => trainer.setKitWarning(false)}
             />
           </Modal>

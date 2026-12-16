@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { barsToSeconds } from "../train/passage";
+import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
-import { hintForPiece } from "../input/bindings";
 import { useStagePane } from "../layout/useStagePane";
 import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
@@ -10,7 +10,7 @@ import { piecesInScore, visibleLanes } from "../render/laneLayout";
 import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
-import type { PieceId, VisualMode } from "../types/score";
+import type { VisualMode } from "../types/score";
 import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
@@ -62,19 +62,13 @@ export function GameScreen({
   onGuide: (on: boolean) => void;
   onMode: (mode: VisualMode) => void;
 }) {
-  const { engine, hud, gameRef, upperRef, activePieces, applyPieces } = trainer;
+  const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
   const stage = useStagePane();
   const [bars, setBars] = useState<{ start: number; end: number } | null>(null);
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
-  const book = engine.input.bindings.book;
-  const hints = useMemo(() => {
-    const next: Partial<Record<PieceId, string>> = {};
-    for (const id of activePieces) next[id] = hintForPiece(book, id, engine.input.lastKind);
-    return next;
-  }, [activePieces, book, engine.input.lastKind]);
 
   useEffect(() => {
     engine.setNoteStyle(noteStyle);
@@ -86,25 +80,25 @@ export function GameScreen({
 
   useEffect(() => {
     engine.setPieceListener((piece) => {
-      if (!profileId) return;
+      if (!profileId || pieceHeld(piece)) return;
       const next = enableExtraPiece(activePieces, KIT_PROFILES[profileId], piece);
       if (next) applyPieces(next);
     });
     return () => engine.setPieceListener(null);
-  }, [engine, profileId, activePieces, applyPieces]);
+  }, [engine, profileId, activePieces, applyPieces, pieceHeld]);
 
   useEffect(() => {
     if (!device || device.id === seenDevice.current) return;
     seenDevice.current = device.id;
     if (!profileId) return;
-    applyPieces(initialPieces(KIT_PROFILES[profileId]));
-  }, [device, profileId, applyPieces]);
+    adoptPieces(initialPieces(KIT_PROFILES[profileId]));
+  }, [device, profileId, adoptPieces]);
 
   const kitPieces = KIT_PROFILES[profileId ?? "generic"].pieces;
   const songNotes = engine.loop.score?.notes;
   const lanes = useMemo(
-    () => visibleLanes({ mode: laneLayout, songPieces: piecesInScore(songNotes ?? []), kitPieces, enabled: activePieces }),
-    [laneLayout, songNotes, kitPieces, activePieces],
+    () => visibleLanes({ mode: laneLayout, songPieces: piecesInScore(songNotes ?? []), kitPieces }),
+    [laneLayout, songNotes, kitPieces],
   );
   useLayoutEffect(() => {
     engine.setLanes(lanes);
@@ -233,10 +227,6 @@ export function GameScreen({
           </MixerPopover>
         }
       />
-      {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
-        <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
-      ) : null}
-
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
         <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
           <canvas ref={gameRef} className="game-canvas" />
@@ -261,6 +251,7 @@ export function GameScreen({
             looping={!engine.loop.once}
             clock={engine.clock}
             selection={bars}
+            enabledPieces={activePieces}
             onForm={onSheetForm}
             onSelect={onBars}
             collapseLabel={scoreOpen ? "Ocultar partitura" : "Mostrar partitura"}
@@ -269,7 +260,18 @@ export function GameScreen({
         </section>
       </div>
 
-      <PieceFooter hud={hud} lanes={lanes} colors={colors} activePieces={activePieces} hints={hints} onHit={(id) => engine.input.emit(id, 110)} />
+      <div className="dock-anchor">
+        {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
+          <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
+        ) : null}
+        <PieceFooter
+          hud={hud}
+          colors={colors}
+          activePieces={activePieces}
+          onToggle={(id) => commitPieces(togglePiece(activePieces, id))}
+          onEnableAll={enableAllPieces}
+        />
+      </div>
     </div>
   );
 }

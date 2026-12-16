@@ -22,6 +22,9 @@ export type Paint = {
   colors: PieceColors;
 };
 
+/** Notes of a piece the drummer turned off. Still drawn, never scored. */
+export const DISABLED_NOTE_ALPHA = 0.42;
+
 export function isDimmed(enabled: ReadonlySet<PieceId> | null, piece: string): boolean {
   return enabled != null && !enabled.has(piece as PieceId);
 }

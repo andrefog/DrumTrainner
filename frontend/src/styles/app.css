@@ -2042,3 +2042,134 @@ html[data-theme="infantil"] {
   #app .play-top .round-btn.is-metro.is-on { animation: none; }
 }
 
+/* Stage 2 piece dock. Nine fixed slots, tinted from --piece-color. */
+.dock-anchor {
+  position: relative;
+  z-index: 8;
+}
+.dock-anchor > .sep-pill {
+  position: absolute;
+  left: 12px;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 8px);
+  z-index: 3;
+  max-width: min(240px, 42%);
+}
+.piece-dock {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 0 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.piece-dock .piece-btn {
+  position: relative;
+  min-width: 0;
+  width: auto;
+  flex: none;
+  min-height: 72px;
+  border: 3px solid var(--piece-color, var(--line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--piece-color, var(--control)) 18%, var(--control));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--piece-color, transparent) 28%, transparent),
+    0 0 14px color-mix(in srgb, var(--piece-color, transparent) 45%, transparent);
+  color: var(--text);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px 4px;
+  touch-action: manipulation;
+}
+.piece-dock .piece-btn .name {
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.05;
+  max-height: 2.15em;
+  white-space: normal;
+  overflow: hidden;
+  text-align: center;
+}
+.piece-dock .piece-art { display: block; width: 40px; height: 40px; }
+.piece-dock .piece-btn.flash {
+  filter: brightness(1.18);
+  box-shadow: 0 0 16px var(--piece-color, transparent);
+}
+.piece-dock .piece-btn.is-off {
+  filter: grayscale(0.82);
+  background: color-mix(in srgb, var(--text) 7%, var(--control));
+  border-color: color-mix(in srgb, var(--piece-color, var(--line)) 28%, var(--line));
+  box-shadow: none;
+}
+.piece-dock .piece-btn.is-off .piece-art,
+.piece-dock .piece-btn.is-off .name {
+  opacity: 0.5;
+}
+.piece-dock .piece-btn.is-off.flash {
+  filter: grayscale(0.82) brightness(1.12);
+}
+.dock-mute {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.dock-eye {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 12px;
+  z-index: 4;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 2px solid var(--line);
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  touch-action: manipulation;
+}
+.dock-eye::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.dock-eye-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+}
+.sheet-note.is-off { opacity: 0.42; }
+.piece-dock .piece-btn:focus-visible,
+.dock-eye:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
