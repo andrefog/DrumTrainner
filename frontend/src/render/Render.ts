@@ -5,10 +5,13 @@ import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
+import { highwayFrame } from "./highwayFrame";
 import { drawMelodics } from "./melodics";
 import type { Paint } from "./paint";
 import { drawRockBand } from "./rockBand";
+import { drawHighwayBackdrop } from "./skyDecor";
 import { drawUpperStaff } from "./staffDraw";
+import { stagePalette } from "./stageLook";
 import type { RenderSoftHud } from "./soft";
 
 export type { RenderSoftHud } from "./soft";
@@ -30,6 +33,9 @@ export class Render {
   ctx: CanvasRenderingContext2D | null = null;
   upper: HTMLCanvasElement | null = null;
   uctx: CanvasRenderingContext2D | null = null;
+  /** One Infantil sky behind the highway and the score. Null on other themes. */
+  sky: HTMLCanvasElement | null = null;
+  skyCtx: CanvasRenderingContext2D | null = null;
   soft: RenderSoftHud = {};
 
   private _cssW = 0;
@@ -54,6 +60,21 @@ export class Render {
     this._ro = new ResizeObserver(() => this._resize());
     this._ro.observe(gameCanvas);
     this._ro.observe(upperCanvas);
+    if (this.sky) this._ro.observe(this.sky);
+  }
+
+  /** Infantil stage sky. The highway canvas stays clear so this drawing shows through. */
+  attachSky(canvas: HTMLCanvasElement) {
+    this.sky = canvas;
+    this.skyCtx = canvas.getContext("2d");
+    this._ro?.observe(canvas);
+    this._resize();
+  }
+
+  detachSky() {
+    if (this.sky && this._ro) this._ro.unobserve(this.sky);
+    this.sky = null;
+    this.skyCtx = null;
   }
 
   detach() {
@@ -99,6 +120,7 @@ export class Render {
     if (this.clock.playing && !this.clock.paused) this.judge.scanMisses();
     this.judge.updateVisuals(dt);
     this.refreshSoft(beat);
+    this.drawStageSky();
     if (this.mode === "staff" || this._cssW < 2 || this._cssH < 2) return;
 
     const paint = this.paint(beat);
@@ -126,7 +148,91 @@ export class Render {
       lanes: this.lanes,
       colors: this.colors,
       theme: this.stageTheme,
+      stageSky: this.stageTheme === "infantil" && this.skyLive(),
     };
+  }
+
+  /** One sky for the whole Infantil stage. The highway does not paint a second one. */
+  private drawStageSky() {
+    if (this.stageTheme !== "infantil" || !this.sky || !this.skyCtx || !this.skyLive()) return;
+    const size = this.fit(this.sky, this.skyCtx);
+    if (!size) return;
+    const road = this.stageRoad(size.h);
+    drawHighwayBackdrop(
+      this.skyCtx,
+      size.w,
+      size.h,
+      stagePalette("infantil"),
+      road.at,
+      road.topY,
+      road.bottomY,
+      this.clock.now(),
+    );
+  }
+
+  private skyLive(): boolean {
+    return Boolean(this.sky?.offsetParent && this.sky.clientWidth >= 2 && this.sky.clientHeight >= 2);
+  }
+
+  /**
+   * Road edges in stage-sky pixels, so clouds stay off the 3D lanes
+   * and still drift through the score column.
+   */
+  private stageRoad(height: number): {
+    topY: number;
+    bottomY: number;
+    at: (y: number) => { left: number; right: number };
+  } {
+    const nowhere = {
+      topY: 0,
+      bottomY: height,
+      at: () => ({ left: Number.POSITIVE_INFINITY, right: Number.NEGATIVE_INFINITY }),
+    };
+    const game = this.canvas;
+    const sky = this.sky;
+    if (!game || !sky || !game.offsetParent || this.mode === "staff" || this.mode === "melodics") {
+      if (this.mode === "melodics" && game?.offsetParent && sky) {
+        const origin = this.originOf(game, sky);
+        return {
+          topY: origin.y,
+          bottomY: origin.y + game.clientHeight,
+          at: () => ({ left: origin.x, right: origin.x + game.clientWidth }),
+        };
+      }
+      return nowhere;
+    }
+    const origin = this.originOf(game, sky);
+    const frame = highwayFrame(game.clientWidth, game.clientHeight, this.lanes.length);
+    return {
+      topY: origin.y + frame.topY,
+      bottomY: origin.y + frame.bedBottom,
+      at: (y) => {
+        const edgeY = y - origin.y;
+        return { left: origin.x + frame.xAt(edgeY, 0), right: origin.x + frame.xAt(edgeY, 1) };
+      },
+    };
+  }
+
+  private originOf(child: HTMLElement, parent: HTMLElement): { x: number; y: number } {
+    const childBox = child.getBoundingClientRect();
+    const parentBox = parent.getBoundingClientRect();
+    return { x: childBox.left - parentBox.left, y: childBox.top - parentBox.top };
+  }
+
+  private fit(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): { w: number; h: number } | null {
+    if (!canvas.offsetParent) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w < 2 || h < 2) return null;
+    const bufferW = Math.max(1, Math.floor(w * dpr));
+    const bufferH = Math.max(1, Math.floor(h * dpr));
+    if (canvas.width !== bufferW || canvas.height !== bufferH) {
+      canvas.width = bufferW;
+      canvas.height = bufferH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w, h };
   }
 
   private refreshSoft(beat: number) {

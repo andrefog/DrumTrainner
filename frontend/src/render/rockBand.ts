@@ -7,6 +7,7 @@ import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
+import { highwayFrame, trackPad, type Point } from "./highwayFrame";
 import { drawHighwayBackdrop, prefersReducedMotion } from "./skyDecor";
 import { darkenHex, mixHex, rgba, stagePalette, type StagePalette } from "./stageLook";
 
@@ -17,39 +18,29 @@ export function drawRockBand(paint: Paint) {
 
   const lanes = paint.lanes;
   const count = lanes.length;
-  const hitY = h * 0.82;
-  const topY = h * 0.08;
-  const cap = w * 0.92;
-  const byCount = Math.max(160, 128 * count);
-  const bottomW = Math.min(cap, Math.max(w * 0.8, Math.min(cap, byCount)));
-  const topW = bottomW * (count === 1 ? 0.42 : 0.34);
-  const cx = w / 2;
+  const frame = highwayFrame(w, h, count);
+  const { topY, hitY, bedBottom, xAt } = frame;
   const palette = stagePalette(paint.theme);
-  const bedBottom = hitY + 20;
 
-  const xAt = (y: number, laneFrac: number) => {
-    const t = (y - topY) / (hitY - topY);
-    const half = topW / 2 + t * ((bottomW - topW) / 2);
-    return cx - half + laneFrac * (half * 2);
-  };
-
-  drawHighwayBackdrop(
-    ctx,
-    w,
-    h,
-    palette,
-    (y) => ({ left: xAt(y, 0), right: xAt(y, 1) }),
-    topY,
-    bedBottom,
-    clock.now(),
-  );
+  if (!paint.stageSky) {
+    drawHighwayBackdrop(
+      ctx,
+      w,
+      h,
+      palette,
+      (y) => ({ left: xAt(y, 0), right: xAt(y, 1) }),
+      topY,
+      bedBottom,
+      clock.now(),
+    );
+  }
 
   if (palette.roadVeil) {
     ctx.beginPath();
-    ctx.moveTo(cx - topW / 2, topY);
-    ctx.lineTo(cx + topW / 2, topY);
-    ctx.lineTo(cx + bottomW / 2, bedBottom);
-    ctx.lineTo(cx - bottomW / 2, bedBottom);
+    ctx.moveTo(xAt(topY, 0), topY);
+    ctx.lineTo(xAt(topY, 1), topY);
+    ctx.lineTo(xAt(bedBottom, 1), bedBottom);
+    ctx.lineTo(xAt(bedBottom, 0), bedBottom);
     ctx.closePath();
     ctx.fillStyle = palette.roadVeil;
     ctx.fill();
@@ -113,7 +104,7 @@ export function drawRockBand(paint: Paint) {
     drawNote(paint, note, y, xAt, hitY, slot.get(laneId) ?? 0, count);
   }
 
-  fadeHorizon(ctx, w, topY, hitY, palette);
+  if (!paint.stageSky) fadeHorizon(ctx, w, topY, hitY, palette);
   if (palette.decor) drawHighwayCurbs(ctx, xAt, topY, bedBottom, w);
 
   for (let lane = 0; lane < count; lane++) {
@@ -129,8 +120,11 @@ export function drawRockBand(paint: Paint) {
         );
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    const key = arcadeKeySize(rw);
-    drawArcadeKey(ctx, x0 + (rw - key.width) / 2, hitY - key.height / 2, key.width, key.height, color, dim, pulse);
+    if (palette.decor) drawTrackPad(ctx, frame, lane, count, color, dim, pulse);
+    else {
+      const key = arcadeKeySize(rw);
+      drawArcadeKey(ctx, x0 + (rw - key.width) / 2, hitY - key.height / 2, key.width, key.height, color, dim, pulse);
+    }
   }
 }
 
@@ -235,8 +229,68 @@ function twinkleLane(
   ctx.restore();
 }
 
+/** Infantil key lying on the lane. The sides follow that lane's perspective. */
+function drawTrackPad(
+  ctx: CanvasRenderingContext2D,
+  frame: ReturnType<typeof highwayFrame>,
+  lane: number,
+  count: number,
+  color: string,
+  dim: boolean,
+  pulse: number,
+) {
+  const pad = trackPad(frame, lane, count, pulse);
+  const radius = 10;
+  ctx.save();
+  ctx.globalAlpha = dim ? 0.42 : 1;
+  traceRoundedPolygon(ctx, [pad.nearLeft, pad.nearRight, pad.lipRight, pad.lipLeft], radius * 0.7);
+  ctx.fillStyle = darkenHex(color, 0.34);
+  ctx.fill();
+
+  traceRoundedPolygon(ctx, [pad.farLeft, pad.farRight, pad.nearRight, pad.nearLeft], radius);
+  const face = ctx.createLinearGradient(0, pad.farY, 0, pad.nearY);
+  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.2 : 0.62));
+  face.addColorStop(0.42, color);
+  face.addColorStop(1, darkenHex(color, 0.12));
+  ctx.fillStyle = face;
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  const glossX = pad.farLeft.x + (pad.farRight.x - pad.farLeft.x) * 0.32;
+  const glossY = pad.farY + (pad.nearY - pad.farY) * 0.38;
+  ctx.beginPath();
+  ctx.ellipse(glossX, glossY, 7, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function traceRoundedPolygon(ctx: CanvasRenderingContext2D, points: Point[], radius: number) {
+  const count = points.length;
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const prev = points[(i - 1 + count) % count]!;
+    const curr = points[i]!;
+    const next = points[(i + 1) % count]!;
+    const inX = curr.x - prev.x;
+    const inY = curr.y - prev.y;
+    const outX = next.x - curr.x;
+    const outY = next.y - curr.y;
+    const inLen = Math.hypot(inX, inY) || 1;
+    const outLen = Math.hypot(outX, outY) || 1;
+    const reach = Math.min(radius, inLen / 2, outLen / 2);
+    const startX = curr.x - (inX / inLen) * reach;
+    const startY = curr.y - (inY / inLen) * reach;
+    const endX = curr.x + (outX / outLen) * reach;
+    const endY = curr.y + (outY / outLen) * reach;
+    if (i === 0) ctx.moveTo(startX, startY);
+    else ctx.lineTo(startX, startY);
+    ctx.quadraticCurveTo(curr.x, curr.y, endX, endY);
+  }
+  ctx.closePath();
+}
+
 /**
- * Square hit key. A wide lane only centers it; the key does not stretch with the lane.
+ * Square hit key for Claro and Escuro. A wide lane only centers it.
  * A narrow lane shrinks it so it still fits.
  */
 function arcadeKeySize(laneWidth: number): { width: number; height: number } {

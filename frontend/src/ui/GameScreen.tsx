@@ -83,8 +83,16 @@ export function GameScreen({
     engine.setNoteStyle(noteStyle);
   }, [engine, noteStyle]);
 
+  const skyRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     engine.setStageTheme(theme);
+    const sky = skyRef.current;
+    if (theme !== "infantil" || !sky) {
+      engine.render.detachSky();
+      return;
+    }
+    engine.render.attachSky(sky);
+    return () => engine.render.detachSky();
   }, [engine, theme]);
 
   useEffect(() => {
@@ -242,6 +250,7 @@ export function GameScreen({
         }
       />
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
+        {theme === "infantil" ? <canvas ref={skyRef} className="stage-sky" aria-hidden="true" /> : null}
         <section
           className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`}
           data-highway={trainer.mode}

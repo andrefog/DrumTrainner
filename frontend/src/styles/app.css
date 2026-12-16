@@ -2351,6 +2351,21 @@ html[data-theme="infantil"] {
   border-radius: 0;
   box-shadow: none;
 }
+.stage-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+[data-theme="infantil"] .highway-pane,
+[data-theme="infantil"] .sheet-pane {
+  z-index: 1;
+}
+[data-theme="infantil"] .stage-split[data-pane="sheet"] {
+  padding: 14px;
+}
 [data-theme="infantil"] .stage-split[data-pane="both"] .sheet-pane {
   position: relative;
   inset: auto;
@@ -2359,8 +2374,6 @@ html[data-theme="infantil"] {
   margin: 12px 12px 12px 0;
   border-radius: 22px;
   overflow: hidden;
-  background: #fff;
-  box-shadow: 0 10px 28px rgba(16, 36, 63, 0.18);
 }
 [data-theme="infantil"] .stage-split[data-pane="both"][data-axis="column"] .sheet-pane {
   margin: 0;
@@ -2374,9 +2387,11 @@ html[data-theme="infantil"] {
   border-radius: 28px;
 }
 [data-theme="infantil"] .sheet-pane {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 0;
-  box-shadow: none;
+  box-shadow: 0 10px 28px rgba(16, 36, 63, 0.16);
 }
 [data-theme="infantil"] .sheet-pane .sheet {
   background: transparent;

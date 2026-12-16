@@ -20,16 +20,18 @@ export function drawMelodics(paint: Paint) {
   // The piece dock stands outside the canvas, so the hit line can sit near the left edge.
   const hitX = 28;
 
-  drawHighwayBackdrop(
-    ctx,
-    w,
-    h,
-    // Rows cover the whole stage, so sky marks would sit on the lanes.
-    { ...palette, decor: false },
-    () => ({ left: 0, right: w }),
-    0,
-    h,
-  );
+  if (!paint.stageSky) {
+    drawHighwayBackdrop(
+      ctx,
+      w,
+      h,
+      // Rows cover the highway, so sky marks would sit on the lanes.
+      { ...palette, decor: false },
+      () => ({ left: 0, right: w }),
+      0,
+      h,
+    );
+  }
 
   if (laneCount === 0) return;
   const display = foldOpenHihat(lanes);
