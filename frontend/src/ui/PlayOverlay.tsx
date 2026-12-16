@@ -1,8 +1,8 @@
 import type { HudSnapshot } from "../engine/GameEngine";
 import type { ThemeId } from "../theme/themes";
 import { playMascotArt, playMascotLabel } from "./mascot/art";
-import type { MascotExpression, PlayMascotId } from "./mascot/mood";
-import { formatHudScore, hudFeedback, songProgressRatio } from "./hudFeedback";
+import { meterZone, type MascotExpression, type PlayMascotId } from "./mascot/mood";
+import { formatHudScore, hudFeedback } from "./hudFeedback";
 
 export function PlayOverlay({
   hud,
@@ -11,14 +11,17 @@ export function PlayOverlay({
   theme,
   mascot,
   expression,
+  meter,
 }: {
   hud: HudSnapshot;
   pro: boolean;
   anchor: "spread" | "left" | "right";
   theme: ThemeId;
-  /** Infantil play mascot. Null hides it. The face follows the song. */
+  /** Infantil play mascot. Null hides it. The face follows the meter. */
   mascot: PlayMascotId | null;
   expression: MascotExpression;
+  /** Same 0–100 meter as the mascot face. Fills the combo bar. */
+  meter: number;
 }) {
   const feedback = hudFeedback({
     judgment: hud.judgment,
@@ -29,7 +32,6 @@ export function PlayOverlay({
   });
   const showMascot = mascot != null;
   const playful = theme === "infantil";
-  const progress = Math.round(songProgressRatio(hud.positionSec, hud.durationSec) * 100);
   const needle = ((hud.timingGauge + 1) / 2) * 76;
   const wordKey = feedback.word ? `${feedback.word}-${hud.perfect}-${hud.good}-${hud.miss}` : "idle";
   return (
@@ -46,8 +48,8 @@ export function PlayOverlay({
         ) : (
           <span className="combo-sub">{hud.combo}×</span>
         )}
-        <span className="song-progress" aria-hidden="true">
-          <span style={{ width: `${progress}%` }} />
+        <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+          <span style={{ width: `${meter}%` }} />
         </span>
         {pro ? (
           <span className="combo-meta">

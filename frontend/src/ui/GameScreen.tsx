@@ -75,8 +75,7 @@ export function GameScreen({
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
   const [sessionMascot, setSessionMascot] = useState(() => ({ key: songKey, id: pickPlayMascot() }));
   if (sessionMascot.key !== songKey) setSessionMascot({ key: songKey, id: pickPlayMascot() });
-  const graded = hud.perfect + hud.good + hud.miss;
-  const expression = useMascotMood(songKey, hud.accuracy, graded, hud.miss);
+  const mood = useMascotMood(songKey, hud.perfect + hud.good, hud.miss);
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
 
@@ -264,7 +263,8 @@ export function GameScreen({
             anchor={anchor}
             theme={theme}
             mascot={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? sessionMascot.id : null}
-            expression={expression}
+            expression={mood.expression}
+            meter={mood.meter}
           />
           {hud.countIn ? (
             <CountInOverlay
