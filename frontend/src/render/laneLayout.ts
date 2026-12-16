@@ -31,20 +31,19 @@ export function piecesInScore(notes: readonly { piece: string }[]): PieceId[] {
 
 /**
  * Lanes to draw.
- * "song" keeps only pieces the chart uses that the piece filter still allows.
- * "kit" keeps every pad of the configured kit, even when a piece is filtered off.
+ * "song" keeps every piece the chart uses. Turning a piece off fades its notes
+ * in place; it does not drop the lane.
+ * "kit" keeps every pad of the configured kit.
  */
 export function visibleLanes(args: {
   mode: LaneLayoutMode;
   songPieces: readonly PieceId[];
   kitPieces: readonly PieceId[];
-  enabled: readonly PieceId[];
 }): PieceId[] {
   if (args.mode === "kit") {
     const kit = new Set(args.kitPieces);
     return LANE_ORDER.filter((id) => kit.has(id));
   }
   const used = new Set(args.songPieces);
-  const enabled = new Set(args.enabled);
-  return LANE_ORDER.filter((id) => used.has(id) && enabled.has(id));
+  return LANE_ORDER.filter((id) => used.has(id));
 }

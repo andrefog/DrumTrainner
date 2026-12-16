@@ -28,6 +28,8 @@ type Props = {
   form: SheetForm;
   colored: boolean;
   colors: PieceColors;
+  /** Pieces that still score. Notes outside this list are drawn faded. */
+  enabledPieces: readonly string[];
   looping: boolean;
   clock: Clock;
   selection: { start: number; end: number } | null;
@@ -37,8 +39,9 @@ type Props = {
   onCollapse: () => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, looping, clock, selection, collapseLabel, onForm, onSelect, onCollapse }: Props) {
+export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, onForm, onSelect, onCollapse }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
+  const enabled = useMemo(() => new Set(enabledPieces), [enabledPieces]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
   const captions = useMemo(() => sectionCaptions(layout.measures), [layout]);
   const beats = score?.timeSignature[0] || 4;
@@ -155,6 +158,7 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
                     beats={beats}
                     colored={colored}
                     colors={colors}
+                    enabled={enabled}
                     clef={column === 0}
                   />
                   </div>
@@ -176,6 +180,7 @@ function Measure({
   beats,
   colored,
   colors,
+  enabled,
   clef,
 }: {
   measure: SheetMeasure;
@@ -184,6 +189,7 @@ function Measure({
   caption: string | null;
   beats: number;
   colored: boolean;
+  enabled: ReadonlySet<string>;
   clef: boolean;
 }) {
   const ink = "var(--sheet-ink)";
@@ -220,6 +226,7 @@ function Measure({
             t={note.t}
             beats={beats}
             color={colored ? (colors[note.piece as PieceId] ?? DEFAULT_COLORS[note.piece as PieceId] ?? ink) : ink}
+            dimmed={!enabled.has(note.piece)}
           />
         ))
       )}
@@ -257,7 +264,7 @@ function Bracket({ measure }: { measure: SheetMeasure }) {
   );
 }
 
-function SheetNoteGlyph({ piece, t, beats, color }: { piece: string; t: number; beats: number; color: string }) {
+function SheetNoteGlyph({ piece, t, beats, color, dimmed }: { piece: string; t: number; beats: number; color: string; dimmed: boolean }) {
   const step = SHEET_STEP[piece] ?? 2;
   const left = 26;
   const right = SHEET_MEASURE_W - 16;
@@ -269,7 +276,7 @@ function SheetNoteGlyph({ piece, t, beats, color }: { piece: string; t: number; 
   const stemX = x + (stemDown ? -6 : 6);
   const stemY = y + (stemDown ? SHEET_GAP * 2.2 : -SHEET_GAP * 2.2);
   return (
-    <g>
+    <g className={dimmed ? "sheet-note is-off" : "sheet-note"}>
       <Ledgers step={step} x={x} />
       {cymbal ? (
         <path d={`M${x - 5} ${y - 5} L${x + 5} ${y + 5} M${x + 5} ${y - 5} L${x - 5} ${y + 5}`} stroke={color} strokeWidth="2.2" fill="none" strokeLinecap="round" />

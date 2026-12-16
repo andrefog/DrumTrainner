@@ -17,7 +17,7 @@ import type { AttemptReview } from "../stars";
 import { COPY } from "../copy";
 import type { Lesson } from "../types";
 import type { RewardEvent } from "../rewards";
-import { PieceIcon } from "../../ui/PieceIcon";
+import { DrumPieceIcon } from "../../ui/DrumPieceIcon";
 import { glowingPieces } from "./highlight";
 import { Mascot } from "./Mascot";
 import { readyPlayer, reducePlayer, rewardLines, type PlayerView } from "./playerMachine";
@@ -195,7 +195,7 @@ export function LessonPlayer({
                 engine.input.emit(id, 110);
               }}
             >
-              <PieceIcon id={id} size={36} />
+              <DrumPieceIcon piece={id} size={36} decorative />
               <span>{PIECES[id].label}</span>
             </button>
           ))}

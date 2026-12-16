@@ -70,6 +70,24 @@ export class Synth {
     this.sticks = [];
   }
 
+  /** Quiet tick when a dock card is turned off. */
+  muteClick() {
+    const ctx = this.clock.ensure();
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const tone = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(280, t + 0.045);
+    tone.gain.setValueAtTime(0.0001, t);
+    tone.gain.exponentialRampToValueAtTime(0.045, t + 0.004);
+    tone.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    osc.connect(tone);
+    tone.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.06);
+  }
+
   click(when: number, accent: boolean) {
     const ctx = this.clock.ensure();
     const o = ctx.createOscillator();

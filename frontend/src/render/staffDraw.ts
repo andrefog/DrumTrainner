@@ -1,7 +1,7 @@
 import type { PieceColors } from "../pieces/colors";
 import { PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
-import { isDimmed, type Paint } from "./paint";
+import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import type { RenderSoftHud } from "./soft";
 
 /** Staff offsets in units of the staff gap. Missing pieces fall on the middle line. */
@@ -149,7 +149,7 @@ function drawClef(ctx: CanvasRenderingContext2D, staffTop: number, gap: number) 
 
 function drawStaffNote(
   ctx: CanvasRenderingContext2D,
-  note: { piece: string; missed: boolean },
+  note: { piece: string; missed: boolean; ignored?: boolean },
   x: number,
   staffTop: number,
   gap: number,
@@ -162,8 +162,8 @@ function drawStaffNote(
   const y = staffY(note.piece, staffTop, gap);
   const col = colored ? (colors?.[note.piece as PieceId] ?? piece.color) : "#111";
   ctx.save();
-  if (note.missed) ctx.globalAlpha = 0.35;
-  if (isDimmed(enabled, note.piece)) ctx.globalAlpha *= 0.2;
+  if (note.ignored || isDimmed(enabled, note.piece)) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
+  else if (note.missed) ctx.globalAlpha = 0.35;
   ctx.fillStyle = col;
   ctx.strokeStyle = col;
 

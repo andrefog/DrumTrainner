@@ -2,7 +2,7 @@ import { PIECES } from "../pieces/mapping";
 import type { PieceId, RuntimeNote } from "../types/score";
 import { drawStyledNote } from "./glyphs";
 import { roundRect } from "./helpers";
-import { isDimmed, type Paint } from "./paint";
+import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 
 /** Rock Band–style highway. Drawing only — the clock stays in AudioContext. */
 export function drawRockBand(paint: Paint) {
@@ -135,8 +135,8 @@ function drawNote(
   const laneW = Math.max(12, x1 - x0);
   const size = Math.min(52, laneW * 0.62) * scale;
   ctx.save();
-  if (note.missed) ctx.globalAlpha = 0.35;
-  if (isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = 0.16;
+  if (note.ignored || isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
+  else if (note.missed) ctx.globalAlpha = 0.35;
   const color = paint.colors[note.piece];
   ctx.fillStyle = color;
 

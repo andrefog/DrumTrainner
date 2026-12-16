@@ -41,7 +41,7 @@ export function closestUnhit(
   for (let i = start; i < sorted.length; i++) {
     const note = sorted[i];
     if (note.beat - aroundBeat > windowBeats) break;
-    if (note.hit || note.missed || note.piece !== pieceId) continue;
+    if (note.hit || note.missed || note.ignored || note.piece !== pieceId) continue;
     const abs = Math.abs(note.beat - aroundBeat);
     if (abs <= windowBeats && (best == null || abs < bestAbs || (abs === bestAbs && note.id < best.id))) {
       best = note;
@@ -71,7 +71,7 @@ export function collectOverdue(
   const due: RuntimeNote[] = [];
   for (let i = 0; i < lo; i++) {
     const note = sorted[i];
-    if (!note.hit && !note.missed) due.push(note);
+    if (!note.hit && !note.missed && !note.ignored) due.push(note);
   }
   if (due.length > 1) due.sort((a, b) => a.id - b.id);
   return due;

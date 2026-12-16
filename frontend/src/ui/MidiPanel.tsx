@@ -4,7 +4,7 @@ import { STICKER_PALETTE, duplicateColors, type PieceColors } from "../pieces/co
 import { PIECE_ORDER, PIECES } from "../pieces/mapping";
 import type { MidiDevice } from "../input/InputHub";
 import type { PieceId } from "../types/score";
-import { PieceIcon } from "./PieceIcon";
+import { DrumPieceIcon } from "./DrumPieceIcon";
 
 const KEY_LABEL: Record<PieceId, string> = {
   kick: "Espaço",
@@ -76,8 +76,8 @@ export function MidiPanel(props: Props) {
           const color = props.colors[id];
           return (
             <li key={id} className={learning ? "learning" : ""}>
-              <span className="pad-icon" style={{ color }}>
-                <PieceIcon id={id} size={28} />
+              <span className="pad-icon">
+                <DrumPieceIcon className="piece-art" piece={id} color={color} size={28} decorative />
               </span>
               <span className="pad-name">{piece.label}</span>
               <span className="pad-notes">{notes.length ? notes.join(", ") : "—"}</span>

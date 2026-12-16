@@ -60,6 +60,8 @@ export type RuntimeNote = {
   vel: number;
   hit: boolean;
   missed: boolean;
+  /** Passed the window while the piece was off. Not a hit and not a miss. */
+  ignored?: boolean;
   judgment: Judgment | null;
   _guided?: boolean;
 };

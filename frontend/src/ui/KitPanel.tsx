@@ -1,14 +1,18 @@
+import type { PieceColors } from "../pieces/colors";
 import { PIECE_ORDER, PIECES } from "../pieces/mapping";
 import { piecesForPreset, togglePiece } from "../train/pieces";
 import type { PieceId } from "../types/score";
+import { DrumPieceIcon } from "./DrumPieceIcon";
 
 export function KitPanel({
   active,
+  colors,
   warning,
   onChange,
   onDismiss,
 }: {
   active: readonly PieceId[];
+  colors: PieceColors;
   warning: boolean;
   onChange: (next: PieceId[]) => void;
   onDismiss: () => void;
@@ -25,6 +29,7 @@ export function KitPanel({
           <li key={id}>
             <label className="touch-check">
               <input type="checkbox" checked={enabled.has(id)} onChange={() => onChange(togglePiece(active, id))} />
+              <DrumPieceIcon className="piece-art" piece={id} color={colors[id]} size={28} decorative />
               {PIECES[id].label}
             </label>
           </li>

@@ -35,6 +35,7 @@ import { reuseCachedStems } from "../separate/cacheReuse";
 import { sha256Hex } from "../separate/hash";
 import { readSeparation } from "../separate/idb";
 import { clearLoop, emptyLoop, type LoopMarks } from "../train/loop";
+import { pieceToggleCue, rememberHeldPieces } from "../train/pieceToggle";
 import { emptyHud } from "./emptyHud";
 
 const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocals: null };
@@ -104,6 +105,7 @@ export function useTrainer() {
   const partsRef = useRef<InstrumentPart[]>([]);
   const piecesRef = useRef(activePieces);
   piecesRef.current = activePieces;
+  const heldOff = useRef(new Set<PieceId>());
   const separatedRef = useRef(separated);
   separatedRef.current = separated;
   const playbackRef = useRef(playback);
@@ -248,6 +250,27 @@ export function useTrainer() {
     setKitWarning(engine.syncAudible(next, stemsReadyRef.current).warn);
     guidePlanRef.current(guideRef.current, mixRef.current);
   }, [engine]);
+
+  const commitPieces = useCallback((next: PieceId[]) => {
+    const prev = piecesRef.current;
+    const cue = pieceToggleCue(prev, next);
+    rememberHeldPieces(heldOff.current, prev, next);
+    applyPieces(next);
+    if (cue?.kind === "preview") engine.synth.hit(cue.piece, null, 100);
+    else if (cue?.kind === "mute") engine.synth.muteClick();
+  }, [applyPieces, engine]);
+
+  const adoptPieces = useCallback((next: PieceId[]) => {
+    heldOff.current.clear();
+    applyPieces(next);
+  }, [applyPieces]);
+
+  const enableAllPieces = useCallback(() => {
+    heldOff.current.clear();
+    applyPieces([...PIECE_ORDER]);
+  }, [applyPieces]);
+
+  const pieceHeld = useCallback((piece: PieceId) => heldOff.current.has(piece), []);
 
   function resetRoute() {
     const next = initialMixRoute();
@@ -842,6 +865,10 @@ export function useTrainer() {
     resetRoute,
     applyLoop,
     applyPieces,
+    commitPieces,
+    adoptPieces,
+    enableAllPieces,
+    pieceHeld,
   };
 }
 

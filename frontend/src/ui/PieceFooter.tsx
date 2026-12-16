@@ -1,46 +1,84 @@
+import type { CSSProperties } from "react";
 import type { HudSnapshot } from "../engine/GameEngine";
+import { LANE_ORDER } from "../render/laneLayout";
 import { PIECES } from "../pieces/mapping";
 import type { PieceColors } from "../pieces/colors";
 import type { PieceId } from "../types/score";
-import { PieceIcon } from "./PieceIcon";
+import { DrumPieceIcon } from "./DrumPieceIcon";
+
+/** Fixed dock order. Slots never move when a piece or the song changes. */
+const DOCK_SLOTS: readonly PieceId[] = LANE_ORDER;
 
 export function PieceFooter({
   hud,
-  lanes,
   colors,
   activePieces,
-  hints,
-  onHit,
+  onToggle,
+  onEnableAll,
 }: {
   hud: HudSnapshot;
-  lanes: readonly PieceId[];
   colors: PieceColors;
   activePieces: readonly PieceId[];
-  hints: Partial<Record<PieceId, string>>;
-  onHit: (id: PieceId) => void;
+  onToggle: (id: PieceId) => void;
+  onEnableAll: () => void;
 }) {
+  const active = new Set(activePieces);
+  const disabledCount = DOCK_SLOTS.reduce((count, id) => count + (active.has(id) ? 0 : 1), 0);
   return (
-    <footer className="footer" data-lanes={lanes.length}>
-      {lanes.map((id) => {
+    <footer className="piece-dock" data-dock="pieces" data-lanes={DOCK_SLOTS.length}>
+      {disabledCount > 0 ? (
+        <button
+          type="button"
+          className="dock-eye"
+          data-screen="enable-all"
+          aria-label={`Reativar todas as peças, ${disabledCount} ${disabledCount === 1 ? "desligada" : "desligadas"}`}
+          onClick={onEnableAll}
+        >
+          <EyeIcon />
+          <span className="dock-eye-count">{disabledCount}</span>
+        </button>
+      ) : null}
+      {DOCK_SLOTS.map((id) => {
         const piece = PIECES[id];
-        const enabled = activePieces.includes(id);
+        const enabled = active.has(id);
         const color = colors[id];
-        const hint = hints[id] ?? "";
         return (
           <button
             key={id}
             type="button"
-            className={`piece-btn${hud.flashPiece === id ? " flash" : ""}${enabled ? "" : " inactive"}`}
-            style={{ color, borderColor: color }}
+            className={`piece-btn${hud.flashPiece === id ? " flash" : ""}${enabled ? "" : " is-off"}`}
+            style={{ "--piece-color": color } as CSSProperties}
+            data-piece={id}
+            data-on={enabled ? "1" : "0"}
+            aria-pressed={enabled}
+            aria-label={`${piece.label}, ${enabled ? "ligada" : "desligada"}`}
             title={piece.label}
-            onClick={() => onHit(id)}
+            onClick={() => onToggle(id)}
           >
-            <PieceIcon id={id} size={28} />
-            <div className="name">{piece.label}</div>
-            {hint ? <div className="keys">{hint}</div> : null}
+            <DrumPieceIcon className="piece-art" piece={id} color={color} size={40} decorative />
+            <span className="name">{piece.label}</span>
+            {enabled ? null : <MuteMark />}
           </button>
         );
       })}
     </footer>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MuteMark() {
+  return (
+    <svg className="dock-mute" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }

@@ -2,7 +2,7 @@ import { PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { drawPieceIcon, drawStyledNote } from "./glyphs";
 import { roundRect } from "./helpers";
-import { isDimmed, type Paint } from "./paint";
+import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 
 /** Melodics-style lanes. One row per visible piece, in the shared lane order. */
 export function drawMelodics(paint: Paint) {
@@ -45,8 +45,8 @@ export function drawMelodics(paint: Paint) {
     if (x < -40 || x > w + 40) continue;
     const cy = 10 + row * rowH + rowH / 2;
     ctx.save();
-    if (note.missed) ctx.globalAlpha = 0.35;
-    if (isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = 0.16;
+    if (note.ignored || isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
+    else if (note.missed) ctx.globalAlpha = 0.35;
     const color = paint.colors[note.piece];
     ctx.fillStyle = color;
     const gem = Math.min(piece.kind === "kick" ? 36 : 28, rowH * 0.72);

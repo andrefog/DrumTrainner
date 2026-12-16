@@ -10,30 +10,17 @@ const groove = [
   { piece: "kick" },
 ];
 
-const enabledAll = [
-  "kick",
-  "snare",
-  "hihat_closed",
-  "hihat_open",
-  "tom_high",
-  "tom_mid",
-  "tom_floor",
-  "ride",
-  "crash",
-] as const;
-
-function lanes(mode: LaneLayoutMode, notes: readonly { piece: string }[], enabled: readonly string[], kit = KIT_PROFILES.generic.pieces) {
+function lanes(mode: LaneLayoutMode, notes: readonly { piece: string }[], kit = KIT_PROFILES.generic.pieces) {
   return visibleLanes({
     mode,
     songPieces: piecesInScore(notes),
     kitPieces: kit,
-    enabled: enabled as never,
   });
 }
 
 describe("lane set", () => {
   it("shows only the pieces a groove uses, in a fixed order", () => {
-    expect(lanes("song", groove, enabledAll)).toEqual(["kick", "snare", "hihat_closed"]);
+    expect(lanes("song", groove)).toEqual(["kick", "snare", "hihat_closed"]);
   });
 
   it("ignores duplicate hits and unknown piece ids", () => {
@@ -53,7 +40,7 @@ describe("lane set", () => {
       { piece: "tom_mid" },
       { piece: "hihat_closed" },
     ];
-    expect(lanes("song", notes, enabledAll)).toEqual([
+    expect(lanes("song", notes)).toEqual([
       "hihat_closed",
       "hihat_open",
       "tom_high",
@@ -64,14 +51,14 @@ describe("lane set", () => {
     ]);
   });
 
-  it("hides pieces the beginner filter turned off", () => {
-    expect(lanes("song", groove, ["kick", "snare"])).toEqual(["kick", "snare"]);
-    expect(lanes("song", [{ piece: "crash" }, { piece: "kick" }], ["kick"])).toEqual(["kick"]);
+  it("keeps a chart piece on its lane when that piece is turned off", () => {
+    expect(lanes("song", groove)).toEqual(["kick", "snare", "hihat_closed"]);
+    expect(lanes("song", [{ piece: "crash" }, { piece: "kick" }])).toEqual(["kick", "crash"]);
   });
 
   it("keeps the whole kit in kit mode, including pads the song never uses", () => {
     const kit = KIT_PROFILES["alesis-nitro-pro-xl"].pieces;
-    expect(lanes("kit", groove, ["kick"], kit)).toEqual([
+    expect(lanes("kit", groove, kit)).toEqual([
       "kick",
       "snare",
       "hihat_closed",
@@ -85,10 +72,10 @@ describe("lane set", () => {
   });
 
   it("drops the extra tom from the Nitro Pro kit", () => {
-    expect(lanes("kit", groove, enabledAll, KIT_PROFILES["alesis-nitro-pro"].pieces)).not.toContain("tom_mid");
+    expect(lanes("kit", groove, KIT_PROFILES["alesis-nitro-pro"].pieces)).not.toContain("tom_mid");
   });
 
   it("returns no lanes for an empty chart in song mode", () => {
-    expect(lanes("song", [], enabledAll)).toEqual([]);
+    expect(lanes("song", [])).toEqual([]);
   });
 });
