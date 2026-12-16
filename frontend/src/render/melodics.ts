@@ -61,6 +61,30 @@ export function drawMelodics(paint: Paint) {
   const vis = paint.visibleBeats;
   const pxPerBeat = (w - hitX - 20) / vis;
 
+  for (let row = 0; row < display.length; row++) {
+    const id = display[row];
+    const flash = id === "kick"
+      ? judge.kickFlash
+      : Math.max(
+          judge.pieceFlash[id] ?? 0,
+          id === "hihat_closed" ? Math.max(judge.pieceFlash.hihat_open ?? 0, judge.pieceFlash.hihat_pedal ?? 0) : 0,
+        );
+    const cy = 10 + row * rowH + rowH / 2;
+    const dim = isDimmed(paint.enabled, id);
+    const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = (dim ? 0.28 : 0.55) + flash * 0.4;
+    ctx.beginPath();
+    ctx.arc(hitX, cy, 8 + flash * 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = (dim ? 0.16 : 0.28) + flash * 0.35;
+    ctx.beginPath();
+    ctx.arc(hitX, cy, 16 + flash * 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   for (const note of loop.active) {
     if (note.hit) continue;
     const piece = PIECES[note.piece];
@@ -104,31 +128,6 @@ export function drawMelodics(paint: Paint) {
     }
     ctx.restore();
   }
-
-  for (let row = 0; row < display.length; row++) {
-    const id = display[row];
-    const flash = id === "kick"
-      ? judge.kickFlash
-      : Math.max(
-          judge.pieceFlash[id] ?? 0,
-          id === "hihat_closed" ? Math.max(judge.pieceFlash.hihat_open ?? 0, judge.pieceFlash.hihat_pedal ?? 0) : 0,
-        );
-    const cy = 10 + row * rowH + rowH / 2;
-    const dim = isDimmed(paint.enabled, id);
-    const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.globalAlpha = (dim ? 0.28 : 0.55) + flash * 0.4;
-    ctx.beginPath();
-    ctx.arc(hitX, cy, 8 + flash * 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = (dim ? 0.16 : 0.28) + flash * 0.35;
-    ctx.beginPath();
-    ctx.arc(hitX, cy, 16 + flash * 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
 }
 
 function hatDimmed(enabled: Paint["enabled"], piece: PieceId): boolean {

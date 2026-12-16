@@ -93,17 +93,6 @@ export function drawRockBand(paint: Paint) {
 
   if (count === 0) return;
 
-  const slot = new Map<PieceId, number>();
-  lanes.forEach((id, index) => slot.set(id, index));
-
-  for (const note of loop.active) {
-    const laneId = chimbalLane(note.piece);
-    if (note.hit || !slot.has(laneId)) continue;
-    const y = yForBeat(beat, note.beat, topY, hitY, vis);
-    if (y < topY - 20 || y > bedBottom + 20) continue;
-    drawNote(paint, note, y, xAt, hitY, slot.get(laneId) ?? 0, count);
-  }
-
   if (!paint.stageSky) fadeHorizon(ctx, w, topY, hitY, palette);
   if (palette.decor) drawHighwayCurbs(ctx, xAt, topY, bedBottom, w);
 
@@ -125,6 +114,17 @@ export function drawRockBand(paint: Paint) {
       const key = arcadeKeySize(rw);
       drawArcadeKey(ctx, x0 + (rw - key.width) / 2, hitY - key.height / 2, key.width, key.height, color, dim, pulse);
     }
+  }
+
+  // Notes stay in front of the pads, including while they overlap the hit line.
+  const slot = new Map<PieceId, number>();
+  lanes.forEach((id, index) => slot.set(id, index));
+  for (const note of loop.active) {
+    const laneId = chimbalLane(note.piece);
+    if (note.hit || !slot.has(laneId)) continue;
+    const y = yForBeat(beat, note.beat, topY, hitY, vis);
+    if (y < topY - 20 || y > bedBottom + 20) continue;
+    drawNote(paint, note, y, xAt, hitY, slot.get(laneId) ?? 0, count);
   }
 }
 
