@@ -995,39 +995,117 @@ html[data-theme="infantil"], html[data-theme="infantil"] body {
   color: #fff;
 }
 .play-overlay.is-spread { inset: 0; }
-.play-overlay.is-spread .combo-card { position: absolute; top: 14px; left: 16px; }
-.play-overlay.is-spread .judgment-pop { position: absolute; left: 50%; top: 16%; }
-.play-overlay.is-spread .timing-gauge { position: absolute; top: 96px; left: 16px; }
-.play-overlay.is-spread .pro-stats { position: absolute; top: 124px; left: 16px; }
+.play-overlay.is-spread .combo-card { position: absolute; top: 12px; left: 14px; }
+.play-overlay.is-spread .judgment-pop { position: absolute; left: 50%; top: 18%; }
+.play-overlay.is-spread .timing-gauge { position: absolute; top: 132px; left: 16px; }
+.play-overlay.is-spread .pro-stats { position: absolute; top: 156px; left: 16px; }
+.play-overlay.is-spread.has-mascot .combo-card {
+  left: 10px;
+  top: 104px;
+  max-width: 11rem;
+  margin-left: 0;
+}
+.play-overlay.is-spread.has-mascot .combo-play {
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+}
+.play-overlay.is-spread.has-mascot .timing-gauge,
+.play-overlay.is-spread.has-mascot .pro-stats { left: 10px; top: 210px; }
 .play-overlay.is-left { top: 12px; left: 12px; width: 108px; }
 .play-overlay.is-right { top: 12px; right: 12px; width: 108px; align-items: flex-end; }
 .stage.is-rail-left .sheet-scroll { padding-left: 112px; }
 .stage.is-rail-right .sheet-scroll { padding-right: 112px; }
 .combo-card { min-width: 4.2rem; }
-.combo-num {
+.combo-num,
+.score-num,
+.combo-play {
   display: block;
-  font-size: clamp(2.6rem, 6vw, 4.2rem);
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
   font-weight: 800;
   line-height: 0.9;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
+}
+.combo-sub,
+.score-quiet {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+}
+.score-quiet { font-size: 0.95rem; opacity: 0.9; }
+.combo-play { letter-spacing: 0.01em; }
+.song-progress {
+  display: block;
+  width: 96px;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+.song-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #fb923c, #facc15, #4ade80, #38bdf8, #a78bfa);
 }
 .combo-meta, .pro-stats { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.pro-stats { display: flex; flex-wrap: wrap; gap: 6px 10px; max-width: 12rem; }
+.pro-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  max-width: 14rem;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(8, 10, 18, 0.5);
+  color: #f8fafc;
+}
 .combo-pips { display: block; height: 8px; }
 .judgment-pop {
   min-height: 2.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-size: clamp(1.4rem, 3vw, 2.2rem);
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.28);
   animation: pop-in 0.18s ease-out both;
 }
+.hit-offset {
+  display: block;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  opacity: 0.92;
+}
+.hit-word { display: block; }
 .judgment-pop.is-idle { visibility: hidden; }
 .judgment-pop.perfect { color: #4ade80; }
 .judgment-pop.good { color: #fbbf24; }
 .judgment-pop.miss { color: #f87171; }
+.judgment-pop.oops { color: #ffe7a3; }
 .stage.is-sheet .play-overlay { color: #2a1848; }
 .stage.is-sheet .combo-num { color: #7c3aed; text-shadow: none; }
+.stage-mascot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 8px rgba(40, 16, 80, 0.28));
+}
+.stage-mascot img {
+  width: 600%;
+  height: 100%;
+  max-width: none;
+  display: block;
+  user-select: none;
+}
 .play-overlay .timing-gauge {
   width: 84px;
   height: 12px;
@@ -2171,5 +2249,116 @@ html[data-theme="infantil"] {
 .dock-eye:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Stage 3. Highway frame, Dark bar, and the Infantil score card. Layout of the bar and dock stays. */
+[data-theme="escuro"] .play-top {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 46%),
+    linear-gradient(180deg, #2a2444 0%, #141226 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+  padding: 6px 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+[data-theme="escuro"] .highway-pane {
+  background: #121826;
+  border-color: #2a3148;
+}
+[data-theme="claro"] .highway-pane {
+  background: #4a5768;
+  border-color: #e7e5e4;
+}
+[data-theme="claro"] .sheet-pane {
+  border: 3px solid #d6d3d1;
+  background: #ffffff;
+}
+[data-theme="infantil"] .highway-pane {
+  background: linear-gradient(180deg, #6a5bff 0%, #3c86ff 100%);
+  border-color: #ffffff;
+}
+[data-theme="infantil"] .sheet-pane {
+  background: #ffffff;
+  border: 4px solid #ffffff;
+  box-shadow: 0 10px 0 rgba(90, 50, 160, 0.08), 0 16px 32px rgba(70, 40, 140, 0.16);
+}
+[data-theme="infantil"] .sheet-pane .sheet {
+  background: #ffffff;
+  border-radius: 22px;
+}
+[data-theme="infantil"] .combo-play { color: #fffdf5; }
+[data-theme="infantil"] .judgment-pop.oops {
+  color: #fff4c2;
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .judgment-pop { animation: none; }
+  .play-overlay.is-spread .judgment-pop { transform: translateX(-50%); }
+}
+
+/* 2D lanes fill the pane, so the HUD sits in a bar above them and never on the notes. */
+.highway-pane[data-highway="melodics"] {
+  display: flex;
+  flex-direction: column;
+}
+.highway-pane[data-highway="melodics"] .play-overlay {
+  order: -1;
+  position: relative;
+  inset: auto;
+  top: auto;
+  right: auto;
+  left: auto;
+  width: auto;
+  max-width: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 6px 6px 0;
+  padding: 6px 10px;
+  overflow: visible;
+  border-radius: 14px;
+  background: rgba(8, 12, 20, 0.38);
+}
+.highway-pane[data-highway="melodics"] .play-overlay .combo-card,
+.highway-pane[data-highway="melodics"] .play-overlay .judgment-pop,
+.highway-pane[data-highway="melodics"] .play-overlay .pro-stats,
+.highway-pane[data-highway="melodics"] .play-overlay .timing-gauge {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  margin: 0;
+  max-width: none;
+}
+.highway-pane[data-highway="melodics"] .score-num,
+.highway-pane[data-highway="melodics"] .combo-play {
+  font-size: 1.55rem;
+}
+.highway-pane[data-highway="melodics"] .combo-sub,
+.highway-pane[data-highway="melodics"] .score-quiet {
+  display: inline;
+  margin: 0 0 0 8px;
+  font-size: 0.95rem;
+}
+.highway-pane[data-highway="melodics"] .song-progress {
+  display: inline-block;
+  width: 72px;
+  margin: 0 0 0 8px;
+  vertical-align: middle;
+}
+.highway-pane[data-highway="melodics"] .judgment-pop {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1.2rem;
+  min-height: 0;
+  animation: none;
+}
+.highway-pane[data-highway="melodics"] .game-canvas {
+  flex: 1 1 0;
+  width: 100%;
+  height: 0;
+  min-height: 0;
 }
 

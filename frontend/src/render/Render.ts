@@ -3,6 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
+import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
 import { drawMelodics } from "./melodics";
 import type { Paint } from "./paint";
@@ -18,6 +19,8 @@ export class Render {
   zoom = 1.2;
   coloredNotes = true;
   noteStyle: NoteStyle = "instruments";
+  /** Highway sky. The shell sets this with the profile theme. */
+  stageTheme: ThemeId = "escuro";
   /** Replaced by the shell when the chart or the lane setting changes. Not read every allocation. */
   lanes: readonly PieceId[] = [];
   colors: PieceColors = DEFAULT_COLORS;
@@ -49,8 +52,8 @@ export class Render {
     this._resize();
     this._ro?.disconnect();
     this._ro = new ResizeObserver(() => this._resize());
-    if (gameCanvas.parentElement) this._ro.observe(gameCanvas.parentElement);
-    if (upperCanvas.parentElement) this._ro.observe(upperCanvas.parentElement);
+    this._ro.observe(gameCanvas);
+    this._ro.observe(upperCanvas);
   }
 
   detach() {
@@ -60,11 +63,10 @@ export class Render {
 
   private _resize() {
     if (!this.canvas || !this.ctx) return;
-    const stage = this.canvas.parentElement;
-    if (!stage || !this.canvas.offsetParent) return;
+    if (!this.canvas.offsetParent) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
     this.canvas.width = Math.max(1, Math.floor(w * dpr));
     this.canvas.height = Math.max(1, Math.floor(h * dpr));
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -123,6 +125,7 @@ export class Render {
       noteStyle: this.noteStyle,
       lanes: this.lanes,
       colors: this.colors,
+      theme: this.stageTheme,
     };
   }
 

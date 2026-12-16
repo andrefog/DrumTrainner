@@ -2,7 +2,10 @@ import { PIECES } from "../pieces/mapping";
 import type { PieceId, RuntimeNote } from "../types/score";
 import { drawStyledNote } from "./glyphs";
 import { roundRect } from "./helpers";
+import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
+import { drawHighwayBackdrop } from "./skyDecor";
+import { mixHex, rgba, stagePalette } from "./stageLook";
 
 /** Rock Band–style highway. Drawing only — the clock stays in AudioContext. */
 export function drawRockBand(paint: Paint) {
@@ -18,12 +21,8 @@ export function drawRockBand(paint: Paint) {
   const bottomW = Math.min(maxRoadW, Math.max(160, 128 * count));
   const topW = bottomW * (count === 1 ? 0.42 : 0.34);
   const cx = w / 2;
-
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "#0a1018");
-  bg.addColorStop(1, "#05070b");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  const palette = stagePalette(paint.theme);
+  const bedBottom = hitY + 20;
 
   const xAt = (y: number, laneFrac: number) => {
     const t = (y - topY) / (hitY - topY);
@@ -31,25 +30,47 @@ export function drawRockBand(paint: Paint) {
     return cx - half + laneFrac * (half * 2);
   };
 
-  ctx.beginPath();
-  ctx.moveTo(cx - topW / 2, topY);
-  ctx.lineTo(cx + topW / 2, topY);
-  ctx.lineTo(cx + bottomW / 2, hitY + 20);
-  ctx.lineTo(cx - bottomW / 2, hitY + 20);
-  ctx.closePath();
-  const roadGrad = ctx.createLinearGradient(0, topY, 0, hitY);
-  roadGrad.addColorStop(0, "#141c28");
-  roadGrad.addColorStop(1, "#1c2738");
-  ctx.fillStyle = roadGrad;
-  ctx.fill();
+  drawHighwayBackdrop(
+    ctx,
+    w,
+    h,
+    palette,
+    (y) => ({ left: xAt(y, 0), right: xAt(y, 1) }),
+    topY,
+    bedBottom,
+  );
+
+  if (palette.roadVeil) {
+    ctx.beginPath();
+    ctx.moveTo(cx - topW / 2, topY);
+    ctx.lineTo(cx + topW / 2, topY);
+    ctx.lineTo(cx + bottomW / 2, bedBottom);
+    ctx.lineTo(cx - bottomW / 2, bedBottom);
+    ctx.closePath();
+    ctx.fillStyle = palette.roadVeil;
+    ctx.fill();
+  }
 
   if (count > 0) {
+    for (let lane = 0; lane < count; lane++) {
+      const id = lanes[lane];
+      const dim = isDimmed(paint.enabled, id);
+      ctx.beginPath();
+      ctx.moveTo(xAt(topY, lane / count), topY);
+      ctx.lineTo(xAt(topY, (lane + 1) / count), topY);
+      ctx.lineTo(xAt(bedBottom, (lane + 1) / count), bedBottom);
+      ctx.lineTo(xAt(bedBottom, lane / count), bedBottom);
+      ctx.closePath();
+      ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.laneAlpha);
+      ctx.fill();
+    }
+
     for (let i = 0; i <= count; i++) {
       ctx.beginPath();
-      ctx.strokeStyle = i === 0 || i === count ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.08)";
+      ctx.strokeStyle = i === 0 || i === count ? palette.edge : palette.grid;
       ctx.lineWidth = 2;
       ctx.moveTo(xAt(topY, i / count), topY);
-      ctx.lineTo(xAt(hitY + 20, i / count), hitY + 20);
+      ctx.lineTo(xAt(bedBottom, i / count), bedBottom);
       ctx.stroke();
     }
   }
@@ -58,9 +79,9 @@ export function drawRockBand(paint: Paint) {
   const beatStart = Math.floor(beat);
   for (let b = beatStart; b <= beatStart + vis + 1; b++) {
     const y = yForBeat(beat, b, topY, hitY, vis);
-    if (y < topY || y > hitY + 20) continue;
+    if (y < topY || y > bedBottom) continue;
     const isBar = b % clock.beatsPerBar === 0;
-    ctx.strokeStyle = isBar ? "rgba(56,189,248,0.35)" : "rgba(255,255,255,0.08)";
+    ctx.strokeStyle = isBar ? palette.barLine : palette.grid;
     ctx.beginPath();
     ctx.moveTo(xAt(y, 0), y);
     ctx.lineTo(xAt(y, 1), y);
@@ -75,7 +96,7 @@ export function drawRockBand(paint: Paint) {
   for (const note of loop.active) {
     if (note.hit || !slot.has(note.piece)) continue;
     const y = yForBeat(beat, note.beat, topY, hitY, vis);
-    if (y < topY - 20 || y > hitY + 40) continue;
+    if (y < topY - 20 || y > bedBottom + 20) continue;
     drawNote(paint, note, y, xAt, hitY, slot.get(note.piece) ?? 0, count);
   }
 
@@ -85,17 +106,21 @@ export function drawRockBand(paint: Paint) {
     const x1 = xAt(hitY, (lane + 1) / count);
     const rw = x1 - x0;
     const pulse = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
-    const color = paint.colors[id];
+    const dim = isDimmed(paint.enabled, id);
+    const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
     ctx.save();
-    ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.globalAlpha = 0.25 + pulse * 0.55;
-    ctx.lineWidth = 3 + pulse * 4;
-    roundRect(ctx, x0 + rw * 0.12, hitY - 14, rw * 0.76, 28, 8);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = (dim ? 0.22 : 0.32) + pulse * 0.34;
+    roundRect(ctx, x0 + rw * 0.06, hitY - 18, rw * 0.88, 40, 14);
     ctx.fill();
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = (dim ? 0.4 : 0.78) + pulse * 0.2;
+    roundRect(ctx, x0 + rw * 0.14, hitY - 12, rw * 0.72, 26, 10);
+    ctx.fill();
+    ctx.globalAlpha = dim ? 0.45 : 0.95;
+    ctx.lineWidth = 2 + pulse * 3;
     ctx.stroke();
-    if (pulse > 0.2) {
+    if (pulse > 0.2 && !dim) {
       ctx.globalAlpha = pulse * 0.7;
       ctx.beginPath();
       ctx.arc((x0 + x1) / 2, hitY, 22 + pulse * 16, 0, Math.PI * 2);
@@ -128,46 +153,26 @@ function drawNote(
   const piece = PIECES[note.piece];
   if (!piece) return;
   const ctx = paint.ctx;
+  const palette = stagePalette(paint.theme);
   const scale = 0.72 + 0.28 * Math.max(0, Math.min(1, (y - 40) / (hitY - 40)));
   const x0 = xAt(y, index / count);
   const x1 = xAt(y, (index + 1) / count);
   const cx = (x0 + x1) / 2;
   const laneW = Math.max(12, x1 - x0);
-  const size = Math.min(52, laneW * 0.62) * scale;
+  const dimmed = note.ignored || isDimmed(paint.enabled, note.piece);
+  const missed = Boolean(note.missed) && !dimmed;
+  const color = dimmed ? mixHex(paint.colors[note.piece], palette.dimToward, 0.25) : paint.colors[note.piece];
+  const padW = Math.min(laneW * 0.74, 48 * scale);
+  const padH = Math.max(10, Math.min(22, 16 * scale));
   ctx.save();
-  if (note.ignored || isDimmed(paint.enabled, note.piece)) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
-  else if (note.missed) ctx.globalAlpha = 0.35;
-  const color = paint.colors[note.piece];
-  ctx.fillStyle = color;
-
-  if (!drawStyledNote(ctx, piece, cx, y, size, paint.noteStyle, color)) {
-    const radius = size * 0.38;
-    ctx.beginPath();
-    if (piece.kind === "kick") {
-      roundRect(ctx, cx - laneW * 0.28, y - 8 * scale, laneW * 0.56, 16 * scale, 5);
-      ctx.fill();
-    } else if (piece.kind.includes("cymbal")) {
-      ctx.moveTo(cx, y - radius);
-      ctx.lineTo(cx + radius, y);
-      ctx.lineTo(cx, y + radius * 0.55);
-      ctx.lineTo(cx - radius, y);
-      ctx.closePath();
-      ctx.fill();
-      if (piece.kind === "cymbal_open") {
-        ctx.strokeStyle = "#fff7a0";
-        ctx.lineWidth = 3 * scale;
-        ctx.beginPath();
-        ctx.arc(cx, y, radius + 5 * scale, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else {
-      ctx.arc(cx, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
+  else if (missed) ctx.globalAlpha = 0.4;
+  drawGlowPad(ctx, cx, y, padW, padH, color, !dimmed && !missed);
+  if (paint.noteStyle !== "shapes") {
+    drawStyledNote(ctx, piece, cx, y, Math.min(padH * 0.92, padW * 0.62), paint.noteStyle, "#fffaf3");
   }
-
-  if (note.missed) {
-    ctx.strokeStyle = "#7f1d1d";
+  if (missed) {
+    ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cx - 8, y - 8);
