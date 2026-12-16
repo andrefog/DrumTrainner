@@ -19,9 +19,9 @@ export function drawRockBand(paint: Paint) {
   const count = lanes.length;
   const hitY = h * 0.82;
   const topY = h * 0.08;
-  const roadH = h * 0.92;
-  const maxRoadW = Math.min(w * 0.9, roadH * 1.35);
-  const bottomW = Math.min(maxRoadW, Math.max(160, 128 * count));
+  const cap = w * 0.92;
+  const byCount = Math.max(160, 128 * count);
+  const bottomW = Math.min(cap, Math.max(w * 0.8, Math.min(cap, byCount)));
   const topW = bottomW * (count === 1 ? 0.42 : 0.34);
   const cx = w / 2;
   const palette = stagePalette(paint.theme);
@@ -65,7 +65,12 @@ export function drawRockBand(paint: Paint) {
       ctx.lineTo(xAt(bedBottom, (lane + 1) / count), bedBottom);
       ctx.lineTo(xAt(bedBottom, lane / count), bedBottom);
       ctx.closePath();
-      ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.laneAlpha);
+      const wash = ctx.createLinearGradient(0, topY, 0, bedBottom);
+      const body = dim ? mixHex(paint.colors[id], palette.dimToward, 0.45) : paint.colors[id];
+      wash.addColorStop(0, rgba(body, dim ? 0.05 : 0.12));
+      wash.addColorStop(0.46, rgba(body, 1));
+      wash.addColorStop(1, rgba(body, 1));
+      ctx.fillStyle = wash;
       ctx.fill();
       if (palette.decor && !dim) {
         twinkleLane(ctx, xAt, topY, bedBottom, lane, count, clock.now());
@@ -109,6 +114,7 @@ export function drawRockBand(paint: Paint) {
   }
 
   fadeHorizon(ctx, w, topY, hitY, palette);
+  if (palette.decor) drawHighwayCurbs(ctx, xAt, topY, bedBottom, w);
 
   for (let lane = 0; lane < count; lane++) {
     const id = lanes[lane];
@@ -123,9 +129,60 @@ export function drawRockBand(paint: Paint) {
         );
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    const padH = Math.min(52, Math.max(34, rw * 0.55));
-    const padW = Math.min(rw * 0.7, padH * 1.05);
+    const padH = Math.min(84, Math.max(36, rw * 0.42));
+    const padW = Math.min(rw * 0.72, Math.max(padH * 1.15, rw * 0.58));
     drawArcadeKey(ctx, x0 + (rw - padW) / 2, hitY - padH / 2, padW, padH, color, dim, pulse);
+  }
+}
+
+/**
+ * Raised street curb on both outer edges of the highway. A lighter lavender
+ * top face sits inside a darker purple outer wall, and both follow the
+ * perspective from the horizon down to the hit pads.
+ */
+function drawHighwayCurbs(
+  ctx: CanvasRenderingContext2D,
+  xAt: (y: number, t: number) => number,
+  topY: number,
+  hitY: number,
+  width: number,
+) {
+  const steps = 26;
+  const yAt = (i: number) => topY + ((hitY - topY) * i) / steps;
+  const edgeAt = (side: number, i: number) => (side < 0 ? xAt(yAt(i), 0) : xAt(yAt(i), 1));
+  const thickAt = (side: number, i: number) => {
+    const edge = edgeAt(side, i);
+    const room = Math.max(8, (side < 0 ? edge : width - edge) - 2);
+    return Math.min(12 + 28 * (i / steps), room);
+  };
+
+  for (const side of [-1, 1] as const) {
+    const outerAt = (i: number) => edgeAt(side, i) + side * thickAt(side, i);
+    const crownAt = (i: number) => edgeAt(side, i) + side * thickAt(side, i) * 0.58;
+
+    ctx.beginPath();
+    ctx.moveTo(outerAt(0), yAt(0));
+    for (let i = 1; i <= steps; i++) ctx.lineTo(outerAt(i), yAt(i));
+    for (let i = steps; i >= 0; i--) ctx.lineTo(edgeAt(side, i), yAt(i));
+    ctx.closePath();
+    const wall = ctx.createLinearGradient(0, topY, 0, hitY);
+    wall.addColorStop(0, "rgba(109, 40, 217, 0.45)");
+    wall.addColorStop(0.28, "rgba(91, 33, 182, 0.92)");
+    wall.addColorStop(1, "#5b21b6");
+    ctx.fillStyle = wall;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(crownAt(0), yAt(0));
+    for (let i = 1; i <= steps; i++) ctx.lineTo(crownAt(i), yAt(i));
+    for (let i = steps; i >= 0; i--) ctx.lineTo(edgeAt(side, i), yAt(i));
+    ctx.closePath();
+    const crown = ctx.createLinearGradient(0, topY, 0, hitY);
+    crown.addColorStop(0, "rgba(237, 233, 254, 0.55)");
+    crown.addColorStop(0.22, "#ddd6fe");
+    crown.addColorStop(1, "#c4b5fd");
+    ctx.fillStyle = crown;
+    ctx.fill();
   }
 }
 
@@ -143,10 +200,7 @@ function fadeHorizon(ctx: CanvasRenderingContext2D, w: number, topY: number, hit
   ctx.restore();
 }
 
-/**
- * Arcade key on the hit line. The face stays centered on `y` so notes still meet it.
- * The base is a 5px-deep darkened slab. Glow is one shadow on the face, not on every note.
- */
+/** Small stars sitting on an Infantil lane. */
 function twinkleLane(
   ctx: CanvasRenderingContext2D,
   xAt: (y: number, laneFrac: number) => number,

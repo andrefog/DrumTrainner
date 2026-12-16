@@ -73,8 +73,8 @@ export function laneIndex(lane: LaneId): number {
 }
 
 /**
- * Player pieces. Open hi-hat is the only lane that splits into two pieces,
- * matching the existing closed/open chimbal gems.
+ * Player pieces. Closed stick, open stick, and pedal chick are three gestures
+ * on the one Chimbal lane.
  */
 export function laneToPiece(lane: LaneId, flags?: NoteFlags): PieceId {
   switch (lane) {

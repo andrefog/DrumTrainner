@@ -8,8 +8,9 @@ Primary kit target for Web MIDI. GM-ish note numbers as reported by Nitro Pro (a
 |----------|------|------------|----------|-------|--------------|--------------------|
 | `kick` | Kick / bass drum | **36**, 35 | `Space` | `#f97316` | Full horizontal bar across all 4 lanes | Space 1, filled notehead, stem down |
 | `snare` | Snare | **38**, 40, 37 | `F` or `D` | `#ef4444` | Lane 1 pad (Red) | Space 3, filled |
-| `hihat_closed` | Closed hi-hat | **42**, 44, 23 | `J` | `#eab308` | Lane 2 cymbal (Yellow) | Above line 5, X notehead |
-| `hihat_open` | Open hi-hat | **46**, 26 | `U` | `#fde047` | Lane 2 cymbal + bright outer ring | Above line 5, X with `o` articulation |
+| `hihat_closed` | Closed hi-hat stick | **42**, 22, 23 | `J` | `#eab308` | Shared Chimbal lane, closed art | Above line 5, X notehead |
+| `hihat_open` | Open hi-hat stick | **46**, 26 | `U` | `#ec4899` | Same Chimbal lane, pale solid border | Above line 5, X with `o` articulation |
+| `hihat_pedal` | Hi-hat pedal chick | **44** | `Y` | `#06b6d4` | Same Chimbal lane, dashed border and foot plate | Above line 5, X with pedal mark |
 | `tom_high` | High tom | **48**, 50 | `G` | `#eab308` | Lane 2 pad (Yellow) | Space 4, filled |
 | `ride` | Ride | **51**, 53, 59 | `L` | `#3b82f6` | Lane 3 cymbal (Blue) | Line 5, X notehead |
 | `tom_mid` | Mid tom | **45**, 47 | `H` | `#3b82f6` | Lane 3 pad (Blue) | Line 4, filled |
@@ -23,7 +24,7 @@ Primary kit target for Web MIDI. GM-ish note numbers as reported by Nitro Pro (a
 Fixed receptor order left → right:
 
 1. **Red** — snare (`#ef4444`)
-2. **Yellow** — hi-hat / high tom (`#eab308` / open `#fde047`)
+2. **Yellow** — hi-hat lane / high tom (`#eab308`). Closed, open, and pedal share this one lane.
 3. **Blue** — ride / mid tom (`#3b82f6`)
 4. **Green** — crash / floor tom (`#22c55e`)
 
