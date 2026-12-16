@@ -10,8 +10,8 @@ describe("stage look", () => {
     expect(stagePalette("infantil").roadVeil).toBeNull();
     expect(stagePalette("escuro").laneAlpha).toBeGreaterThanOrEqual(0.06);
     expect(stagePalette("escuro").laneAlpha).toBeLessThanOrEqual(0.12);
-    expect(stagePalette("infantil").laneAlpha).toBeGreaterThanOrEqual(0.16);
-    expect(stagePalette("infantil").laneAlpha).toBeLessThanOrEqual(0.28);
+    expect(stagePalette("infantil").laneAlpha).toBeGreaterThanOrEqual(0.45);
+    expect(stagePalette("infantil").laneAlpha).toBeLessThanOrEqual(0.7);
     expect(stagePalette("infantil").skyTop).toBe("#8ecbff");
     expect(darkenHex("#ff0000", 0.35)).toBe(mixHex("#ff0000", "#000000", 0.35));
   });

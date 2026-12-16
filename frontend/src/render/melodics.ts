@@ -1,10 +1,10 @@
 import { PIECES } from "../pieces/mapping";
-import { foldOpenHihat } from "./laneLayout";
+import { chimbalLane, foldOpenHihat } from "./laneLayout";
 import type { PieceId } from "../types/score";
 import { drawStyledNote } from "./glyphs";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
-import { drawPieceShape, strokeOpenHatBorder } from "./noteShape";
+import { drawHatAccent, drawPieceShape } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { drawHighwayBackdrop } from "./skyDecor";
 import { mixHex, rgba, stagePalette } from "./stageLook";
@@ -63,7 +63,7 @@ export function drawMelodics(paint: Paint) {
     if (note.hit) continue;
     const piece = PIECES[note.piece];
     if (!piece) continue;
-    const row = rowOf.get(note.piece === "hihat_open" ? "hihat_closed" : note.piece);
+    const row = rowOf.get(chimbalLane(note.piece));
     if (row == null) continue;
     const ahead = note.beat - beat;
     const x = hitX + ahead * pxPerBeat;
@@ -84,11 +84,11 @@ export function drawMelodics(paint: Paint) {
       drawGlowPad(ctx, x, cy, padW, padH, color, !dimmed && !missed);
       if (paint.noteStyle === "instruments") {
         const mark = noteIconSize(padW, padH * 1.35, rowH * 0.78);
-        drawDrumPieceIcon(ctx, note.piece, color, x, cy, mark);
+        drawDrumPieceIcon(ctx, note.piece === "hihat_pedal" ? "hihat_closed" : note.piece, color, x, cy, mark);
       } else {
         drawStyledNote(ctx, piece, x, cy, Math.min(padH * 0.9, 22), "notation", "#fffaf3");
       }
-      if (note.piece === "hihat_open") strokeOpenHatBorder(ctx, x, cy, padW, padH);
+      if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(ctx, note.piece, x, cy, padW, padH);
     }
     if (missed) {
       ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
@@ -107,7 +107,10 @@ export function drawMelodics(paint: Paint) {
     const id = display[row];
     const flash = id === "kick"
       ? judge.kickFlash
-      : Math.max(judge.pieceFlash[id] ?? 0, id === "hihat_closed" ? (judge.pieceFlash.hihat_open ?? 0) : 0);
+      : Math.max(
+          judge.pieceFlash[id] ?? 0,
+          id === "hihat_closed" ? Math.max(judge.pieceFlash.hihat_open ?? 0, judge.pieceFlash.hihat_pedal ?? 0) : 0,
+        );
     const cy = 10 + row * rowH + rowH / 2;
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
@@ -128,5 +131,5 @@ export function drawMelodics(paint: Paint) {
 
 function hatDimmed(enabled: Paint["enabled"], piece: PieceId): boolean {
   if (isDimmed(enabled, piece)) return true;
-  return piece === "hihat_open" && isDimmed(enabled, "hihat_closed");
+  return (piece === "hihat_open" || piece === "hihat_pedal") && isDimmed(enabled, "hihat_closed");
 }

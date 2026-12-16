@@ -83,6 +83,7 @@ export function laneToPiece(lane: LaneId, flags?: NoteFlags): PieceId {
     case "snare":
       return "snare";
     case "hihat":
+      if (flags?.pedal) return "hihat_pedal";
       return flags?.open ? "hihat_open" : "hihat_closed";
     case "tom_a":
       return "tom_high";

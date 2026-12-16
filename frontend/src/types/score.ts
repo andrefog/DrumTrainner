@@ -5,6 +5,7 @@ export type PieceId =
   | "snare"
   | "hihat_closed"
   | "hihat_open"
+  | "hihat_pedal"
   | "tom_high"
   | "ride"
   | "tom_mid"

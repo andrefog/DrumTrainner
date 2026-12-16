@@ -11,6 +11,7 @@ const KEY_LABEL: Record<PieceId, string> = {
   snare: "F ou D",
   hihat_closed: "J",
   hihat_open: "U",
+  hihat_pedal: "Y",
   tom_high: "G",
   ride: "L",
   tom_mid: "H",

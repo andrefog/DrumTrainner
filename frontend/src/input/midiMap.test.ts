@@ -36,7 +36,7 @@ describe("Alesis Nitro Pro XL preset", () => {
     expect(map.get(38)).toBe("snare");
     expect(map.get(40)).toBe("snare");
     expect(map.get(42)).toBe("hihat_closed");
-    expect(map.get(44)).toBe("hihat_closed");
+    expect(map.get(44)).toBe("hihat_pedal");
     expect(map.get(46)).toBe("hihat_open");
     expect(map.get(48)).toBe("tom_high");
     expect(map.get(50)).toBe("tom_high");
@@ -63,7 +63,7 @@ describe("Alesis Nitro Pro XL preset", () => {
 
   it("lists every Nitro Pro XL note in the preset table", () => {
     const notes = Object.values(ALESIS_NITRO_PRO_XL).flat();
-    expect(notes).toEqual([36, 38, 40, 42, 44, 46, 48, 50, 45, 47, 43, 58, 49, 55, 57, 51, 53, 59]);
+    expect(notes).toEqual([36, 38, 40, 42, 46, 44, 48, 50, 45, 47, 43, 58, 49, 55, 57, 51, 53, 59]);
     expect(GM_COMPAT_NOTES.kick).toContain(35);
   });
 });

@@ -17,9 +17,9 @@ const SKY_MARKS: readonly SkyMark[] = [
   { kind: "dot", x: 0.84, y: 0.065, s: 0.5 },
   { kind: "star", x: 0.92, y: 0.03, s: 1 },
   { kind: "dot", x: 0.97, y: 0.075, s: 0.55 },
-  { kind: "cloud", x: 0.06, y: 0.2, s: 2.4 },
-  { kind: "cloud", x: 0.82, y: 0.16, s: 2.1 },
-  { kind: "cloud", x: 0.04, y: 0.62, s: 1.7 },
+  { kind: "cloud", x: 0.9, y: 0.18, s: 2.8 },
+  { kind: "cloud", x: 0.86, y: 0.42, s: 2.4 },
+  { kind: "cloud", x: 0.06, y: 0.68, s: 2.2 },
   { kind: "note", x: 0.03, y: 0.3, s: 1.15 },
   { kind: "note", x: 0.96, y: 0.36, s: 0.95 },
   { kind: "note", x: 0.02, y: 0.78, s: 0.8 },
@@ -89,7 +89,7 @@ function placeMark(mark: SkyMark, index: number, w: number, h: number, time: num
     scale = Math.sin(cycle * Math.PI);
     y = mark.y * h - (reducedMotion ? 0 : Math.sin(cycle * Math.PI * 2) * 10);
   }
-  const pad = (mark.kind === "cloud" ? 52 : mark.kind === "note" ? 16 : 8) * mark.s * Math.max(scale, 0.2);
+  const pad = (mark.kind === "cloud" ? 16 : mark.kind === "note" ? 14 : 8) * mark.s * Math.max(scale, 0.35);
   return { x, y, pad, scale };
 }
 
@@ -106,14 +106,15 @@ function paintMark(ctx: CanvasRenderingContext2D, mark: SkyMark, x: number, y: n
     ctx.fillStyle = "rgba(255, 244, 186, 0.92)";
     fillStar(ctx, x, y, 7 * s);
   } else if (mark.kind === "cloud") {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-    fillBlob(ctx, x, y, 15 * s, 9 * s);
-    fillBlob(ctx, x + 16 * s, y - 4 * s, 18 * s, 11 * s);
-    fillBlob(ctx, x + 30 * s, y + 2 * s, 13 * s, 8 * s);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+    fillBlob(ctx, x, y, 28 * s, 16 * s);
+    fillBlob(ctx, x + 26 * s, y - 8 * s, 34 * s, 20 * s);
+    fillBlob(ctx, x + 52 * s, y + 2 * s, 24 * s, 14 * s);
   } else {
-    ctx.fillStyle = "rgba(255, 236, 170, 0.88)";
-    ctx.strokeStyle = "rgba(255, 236, 170, 0.88)";
-    ctx.lineWidth = 2;
+    const ink = ["#f472b6", "#facc15", "#38bdf8", "#c084fc"][Math.abs(Math.round(x + y)) % 4];
+    ctx.fillStyle = ink;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.ellipse(x, y + 7 * s, 6 * s, 4 * s, -0.4, 0, Math.PI * 2);
     ctx.fill();

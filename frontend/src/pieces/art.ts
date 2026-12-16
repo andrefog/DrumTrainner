@@ -23,6 +23,12 @@ export const PIECE_ART: Record<PieceId, readonly string[]> = {
     "M8 42h48a5 5 0 0 1 0 10H8a5 5 0 0 1 0-10z",
     "M29 28h6v14h-6z",
   ],
+  hihat_pedal: [
+    "M4 20h56a7 7 0 0 1 0 14H4a7 7 0 0 1 0-14z",
+    "M8 36h48a5 5 0 0 1 0 10H8a5 5 0 0 1 0-10z",
+    "M29 46h6v12h-6z",
+    "M22 58h20v6H22z",
+  ],
   tom_high: ["M16 10a16 16 0 1 0 32 0a16 16 0 1 0-32 0zM24 16a8 8 0 1 0 16 0a8 8 0 1 0-16 0z"],
   tom_mid: ["M10 8a22 22 0 1 0 44 0a22 22 0 1 0-44 0zM22 16a10 10 0 1 0 20 0a10 10 0 1 0-20 0z"],
   tom_floor: [
@@ -41,6 +47,7 @@ export const SHEET_STEP: Record<string, number> = {
   crash: -1,
   hihat_closed: -0.5,
   hihat_open: -0.5,
+  hihat_pedal: -0.5,
   ride: 0,
   tom_high: 1,
   tom_mid: 2,

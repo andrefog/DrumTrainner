@@ -1,7 +1,8 @@
 import { PIECES } from "../pieces/mapping";
 import type { PieceId, RuntimeNote } from "../types/score";
 import { drawStyledNote } from "./glyphs";
-import { drawPieceShape } from "./noteShape";
+import { chimbalLane } from "./laneLayout";
+import { drawHatAccent, drawPieceShape } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
@@ -100,10 +101,11 @@ export function drawRockBand(paint: Paint) {
   lanes.forEach((id, index) => slot.set(id, index));
 
   for (const note of loop.active) {
-    if (note.hit || !slot.has(note.piece)) continue;
+    const laneId = chimbalLane(note.piece);
+    if (note.hit || !slot.has(laneId)) continue;
     const y = yForBeat(beat, note.beat, topY, hitY, vis);
     if (y < topY - 20 || y > bedBottom + 20) continue;
-    drawNote(paint, note, y, xAt, hitY, slot.get(note.piece) ?? 0, count);
+    drawNote(paint, note, y, xAt, hitY, slot.get(laneId) ?? 0, count);
   }
 
   fadeHorizon(ctx, w, topY, hitY, palette);
@@ -113,11 +115,16 @@ export function drawRockBand(paint: Paint) {
     const x0 = xAt(hitY, lane / count);
     const x1 = xAt(hitY, (lane + 1) / count);
     const rw = x1 - x0;
-    const pulse = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
+    const pulse = id === "kick"
+      ? judge.kickFlash
+      : Math.max(
+          judge.pieceFlash[id] ?? 0,
+          id === "hihat_closed" ? Math.max(judge.pieceFlash.hihat_open ?? 0, judge.pieceFlash.hihat_pedal ?? 0) : 0,
+        );
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    const padW = Math.max(22, rw * 0.78);
-    const padH = 30;
+    const padH = Math.min(52, Math.max(34, rw * 0.55));
+    const padW = Math.min(rw * 0.7, padH * 1.05);
     drawArcadeKey(ctx, x0 + (rw - padW) / 2, hitY - padH / 2, padW, padH, color, dim, pulse);
   }
 }
@@ -157,10 +164,19 @@ function twinkleLane(
     const mid = (lane + 0.5) / count;
     const x = xAt(y, mid);
     const phase = still ? 0.65 : 0.5 + 0.5 * Math.sin(time * (1.1 + i * 0.37) + lane * 1.7 + i);
-    ctx.globalAlpha = 0.12 + phase * 0.45;
-    ctx.fillStyle = "rgba(255, 248, 210, 0.95)";
+    ctx.globalAlpha = 0.35 + phase * 0.65;
+    ctx.fillStyle = "#fff6c2";
+    const r = 3.2 + phase * 2.2;
     ctx.beginPath();
-    ctx.arc(x, y, 1.6 + phase * 1.4, 0, Math.PI * 2);
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r * 0.35, y - r * 0.35);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x + r * 0.35, y + r * 0.35);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r * 0.35, y + r * 0.35);
+    ctx.lineTo(x - r, y);
+    ctx.lineTo(x - r * 0.35, y - r * 0.35);
+    ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
@@ -180,8 +196,8 @@ function drawArcadeKey(
   dim: boolean,
   pulse: number,
 ) {
-  const radius = Math.min(12, h / 2, w / 2);
-  const depth = 7;
+  const radius = Math.min(14, h * 0.28, w * 0.22);
+  const depth = Math.max(10, h * 0.34);
   const sink = pulse * depth;
   const faceY = y + sink;
   ctx.save();
@@ -250,10 +266,11 @@ function drawNote(
     drawGlowPad(ctx, cx, y, padW, padH, color, !dimmed && !missed);
     if (paint.noteStyle === "instruments") {
       const mark = noteIconSize(padW, padH * 1.6, laneW * 0.72);
-      drawDrumPieceIcon(ctx, note.piece, color, cx, y, mark);
+      drawDrumPieceIcon(ctx, note.piece === "hihat_pedal" ? "hihat_closed" : note.piece, color, cx, y, mark);
     } else {
       drawStyledNote(ctx, piece, cx, y, Math.min(padH * 0.92, padW * 0.62), "notation", "#fffaf3");
     }
+    if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(ctx, note.piece, cx, y, padW, padH);
   }
   if (missed) {
     ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";

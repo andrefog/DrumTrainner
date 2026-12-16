@@ -9,7 +9,7 @@ export const KIT_PRESETS: { id: Exclude<KitPresetId, "custom">; label: string; p
   {
     id: "kick-hat",
     label: "Bumbo, caixa e chimbal",
-    pieces: ["kick", "snare", "hihat_closed", "hihat_open"],
+    pieces: ["kick", "snare", "hihat_closed", "hihat_open", "hihat_pedal"],
   },
 ];
 

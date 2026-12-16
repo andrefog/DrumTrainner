@@ -55,7 +55,7 @@ const PALETTES: Record<ThemeId, StagePalette> = {
     skyMid: "#5b8ef2",
     skyBottom: "#3a62d6",
     roadVeil: null,
-    laneAlpha: 0.2,
+    laneAlpha: 0.58,
     dimLaneAlpha: 0.03,
     rowAlpha: 0.28,
     grid: "rgba(255,255,255,0.16)",

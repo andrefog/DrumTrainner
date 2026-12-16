@@ -114,7 +114,7 @@ export function GameScreen({
     [laneLayout, songNotes, kitPieces],
   );
   useLayoutEffect(() => {
-    engine.setLanes(lanes);
+    engine.setLanes(foldOpenHihat(lanes));
     engine.setPieceColors(colors);
   }, [engine, lanes, colors]);
 
@@ -316,6 +316,7 @@ export function GameScreen({
 function extraPieces(lanes: readonly PieceId[]): PieceId[] {
   const shown = new Set(foldOpenHihat(lanes));
   shown.add("hihat_open");
+  shown.add("hihat_pedal");
   return LANE_ORDER.filter((id) => !shown.has(id));
 }
 

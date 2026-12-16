@@ -9,6 +9,7 @@ const STAFF_FACTOR: Record<string, number> = {
   crash: -0.85,
   hihat_closed: -0.5,
   hihat_open: -0.5,
+  hihat_pedal: -0.5,
   ride: 0,
   tom_high: 0.5,
   tom_mid: 1,
@@ -183,6 +184,12 @@ function drawStaffNote(
     if (note.piece === "hihat_open") {
       ctx.beginPath();
       ctx.arc(x, y + 12, 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (note.piece === "hihat_pedal") {
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y + 12);
+      ctx.lineTo(x + 6, y + 12);
       ctx.stroke();
     }
     if (note.piece === "crash") {

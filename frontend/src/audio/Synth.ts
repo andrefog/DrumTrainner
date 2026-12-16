@@ -15,6 +15,7 @@ const SPECS: Record<string, HitSpec> = {
   snare: { type: "triangle", f0: 220, f1: 160, dur: 0.14, gain: 0.35, noise: true },
   hihat_closed: { type: "highpass", f0: 8000, dur: 0.05, gain: 0.2, noise: true },
   hihat_open: { type: "highpass", f0: 7000, dur: 0.28, gain: 0.18, noise: true },
+  hihat_pedal: { type: "highpass", f0: 5000, dur: 0.04, gain: 0.16, noise: true },
   tom_high: { type: "sine", f0: 260, f1: 180, dur: 0.16, gain: 0.35 },
   tom_mid: { type: "sine", f0: 190, f1: 120, dur: 0.18, gain: 0.38 },
   tom_floor: { type: "sine", f0: 130, f1: 80, dur: 0.22, gain: 0.4 },

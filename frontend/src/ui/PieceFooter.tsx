@@ -6,8 +6,8 @@ import type { PieceColors } from "../pieces/colors";
 import type { PieceId } from "../types/score";
 import { DrumPieceIcon } from "./DrumPieceIcon";
 
-/** Fixed dock order. Slots never move when a piece or the song changes. */
-const DOCK_SLOTS: readonly PieceId[] = LANE_ORDER;
+/** Fixed dock order. The pedal chick shares the Chimbal card, so it has no slot of its own. */
+const DOCK_SLOTS: readonly PieceId[] = LANE_ORDER.filter((id) => id !== "hihat_pedal");
 
 export function PieceFooter({
   hud,
