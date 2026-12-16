@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { withBand } from "../audio/mixRouting";
 import { barsToSeconds } from "../train/passage";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
 import { hintForPiece } from "../input/bindings";
@@ -15,7 +14,9 @@ import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref 
 import type { PieceId, VisualMode } from "../types/score";
 import { KitPanel } from "./KitPanel";
 import { MixerPanel } from "./MixerPanel";
-import { PencilIcon, HighwayIcon, LanesIcon, MenuIcon, PauseIcon, PlayIcon, StaffIcon, StopIcon } from "./toolIcons";
+import { PencilIcon, HighwayIcon, LanesIcon, MenuIcon, MixIcon, PauseIcon, PlayIcon, StaffIcon, StopIcon } from "./toolIcons";
+import { NoteIcon } from "./transportIcons";
+import { TrackList } from "./TrackList";
 import { KidRoundButton } from "./kid/KidWidgets";
 import { PieceFooter } from "./PieceFooter";
 import { PlayOverlay } from "./PlayOverlay";
@@ -78,6 +79,8 @@ export function GameScreen({
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces } = trainer;
   const stage = useStagePane();
   const [tool, setTool] = useState<"mix" | "kit" | null>(null);
+  const [tracksOpen, setTracksOpen] = useState(false);
+  const trackAnchor = useRef<HTMLDivElement>(null);
   const [bars, setBars] = useState<{ start: number; end: number } | null>(null);
   const seenDevice = useRef("");
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
@@ -94,6 +97,22 @@ export function GameScreen({
   useEffect(() => {
     engine.setNoteStyle(noteStyle);
   }, [engine, noteStyle]);
+
+  useEffect(() => {
+    if (!tracksOpen) return;
+    function onPointer(event: PointerEvent) {
+      if (!trackAnchor.current?.contains(event.target as Node)) setTracksOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setTracksOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [tracksOpen]);
 
   useEffect(() => {
     onProfile(profileId ?? "generic");
@@ -142,7 +161,15 @@ export function GameScreen({
   }
 
   return (
-    <div className={`play-shell${covered ? " is-covered" : ""}`} inert={covered ? true : undefined}>
+    <div
+      className={`play-shell${covered ? " is-covered" : ""}`}
+      data-separate={trainer.separatePhase}
+      data-separate-detail={trainer.separateDetail}
+      data-separate-backend={trainer.desk.backend}
+      data-separate-hint={trainer.separateHint}
+      data-audio-error={trainer.audioError}
+      inert={covered ? true : undefined}
+    >
       <header className="play-top">
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
@@ -176,45 +203,67 @@ export function GameScreen({
           </KidRoundButton>
         ) : null}
         <h1 className="song-title" title={title}>
-          {title}
+          <span className="song-name">{title}</span>
           {trainer.chart ? (
             <button type="button" className="pencil" aria-label="Editar chart" title="Editar chart" onClick={trainer.openEditor}>
               <PencilIcon />
             </button>
           ) : null}
         </h1>
-        <TransportBar
-          loop={trainer.loop}
-          loopError={trainer.loopError}
-          baseBpm={baseBpm}
-          freeBpm={trainer.bpm}
-          rate={trainer.speed}
-          hasAudio={hasAudio}
-          metronome={trainer.metronome}
-          guide={trainer.guide}
-          onLoop={(marks, error) => {
-            trainer.applyLoop(marks);
-            trainer.setLoopError(error);
-          }}
-          onTempo={(bpm, rate) => {
-            if (hasAudio) {
-              trainer.setSpeed(rate);
-              void engine.setPlaybackRate(rate);
-            } else {
-              trainer.setBpm(bpm);
-              engine.clock.setBpm(bpm);
-            }
-          }}
-          onMetronome={onMetronome}
-          onGuide={onGuide}
-        />
+        <div className="play-tools">
+        <div className="track-anchor" ref={trackAnchor}>
+          <TransportBar
+            loop={trainer.loop}
+            loopError={trainer.loopError}
+            baseBpm={baseBpm}
+            freeBpm={trainer.bpm}
+            rate={trainer.speed}
+            hasAudio={hasAudio}
+            metronome={trainer.metronome}
+            guide={trainer.guide}
+            showTracks={trainer.showTracks}
+            tracksOpen={tracksOpen}
+            onLoop={(marks, error) => {
+              trainer.applyLoop(marks);
+              trainer.setLoopError(error);
+            }}
+            onTempo={(bpm, rate) => {
+              if (hasAudio) {
+                trainer.setSpeed(rate);
+                void engine.setPlaybackRate(rate);
+              } else {
+                trainer.setBpm(bpm);
+                engine.clock.setBpm(bpm);
+              }
+            }}
+            onMetronome={onMetronome}
+            onGuide={onGuide}
+            onTracks={() => setTracksOpen((open) => !open)}
+          />
+          {tracksOpen && trainer.showTracks ? (
+            <div className="track-pop" role="dialog" aria-label="Faixas">
+              <TrackList
+                rows={trainer.mixRows}
+                mix={trainer.trackMix}
+                notice={trainer.guideNotice}
+                progress={trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? trainer.separateDetail : ""}
+                blocked={trainer.separateBlocked || trainer.separateHint}
+                onMute={trainer.toggleTrackMute}
+                onSolo={trainer.toggleTrackSolo}
+                onSeparate={trainer.canSeparate ? () => void trainer.separateSong() : undefined}
+              />
+            </div>
+          ) : null}
+        </div>
         <button
           type="button"
-          className="choice sheet-toggle"
+          className={`round-btn${stage.pane !== "highway" ? " is-on" : ""}`}
+          aria-label={sheetToggleLabel(stage.pane)}
+          title={sheetToggleLabel(stage.pane)}
           aria-pressed={stage.pane !== "highway"}
           onClick={stage.toggle}
         >
-          {sheetToggleLabel(stage.pane)}
+          <NoteIcon />
         </button>
         <div className="mode-switch" role="group" aria-label="Modo visual">
           {MODES.map(({ id, label, Icon }) => (
@@ -235,7 +284,11 @@ export function GameScreen({
             </button>
           ))}
         </div>
+        </div>
       </header>
+      {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
+        <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
+      ) : null}
 
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
         <section className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`} aria-label="Pista">
@@ -267,8 +320,8 @@ export function GameScreen({
         </section>
         <div className="tool-dock is-open" data-edge="right">
           {showMixer ? (
-            <button type="button" className={`round-btn${openTool ==="mix" ? " is-on" : ""}`} aria-label="Mixer" aria-pressed={openTool ==="mix"} onClick={() => setTool((current) => (current === "mix" ? null : "mix"))}>
-              Mix
+            <button type="button" className={`round-btn${openTool ==="mix" ? " is-on" : ""}`} aria-label="Mixer" title="Mixer" aria-pressed={openTool ==="mix"} onClick={() => setTool((current) => (current === "mix" ? null : "mix"))}>
+              <MixIcon />
             </button>
           ) : null}
           <button type="button" className={`round-btn${openTool ==="kit" ? " is-on" : ""}`} aria-label="Kit" aria-pressed={openTool ==="kit"} onClick={() => setTool((current) => (current === "kit" ? null : "kit"))}>
@@ -280,17 +333,32 @@ export function GameScreen({
             <button type="button" className="drawer-close" aria-label="Fechar" onClick={() => setTool(null)}>×</button>
             {openTool ==="mix" ? (
               <MixerPanel
-                choices={trainer.choices}
-                route={trainer.route}
-                solo={trainer.solo}
+                difficulties={trainer.difficulties}
+                difficulty={trainer.importer.difficulty}
+                tracks={trainer.chartTracks}
+                track={trainer.chartTrack}
+                listenMode={trainer.listenMode}
+                listenOptions={trainer.listenOptions}
+                rows={trainer.mixRows}
+                mix={trainer.trackMix}
+                guideNotice={trainer.guideNotice}
+                separatePhase={trainer.separatePhase}
+                separateDetail={trainer.separateDetail}
+                separateHint={trainer.separateHint}
+                separateBlocked={trainer.separateBlocked}
+                canSeparate={trainer.canSeparate}
                 backingName={trainer.backingName}
                 audioOn={hasAudio}
                 offsetMs={trainer.chart?.offsetMs ?? trainer.desk.offsetMs}
                 note={trainer.syncNote}
                 error={trainer.audioError}
+                onDifficulty={trainer.chooseDifficulty}
+                onTrack={trainer.chooseTrack}
+                onListen={trainer.chooseListen}
+                onMute={trainer.toggleTrackMute}
+                onSolo={trainer.toggleTrackSolo}
+                onSeparate={() => void trainer.separateSong()}
                 onLoad={(file) => void trainer.loadBacking(file)}
-                onMute={(id, muted) => trainer.updateRoute((current) => withBand(current, id, !muted))}
-                onSolo={(id) => trainer.toggleSolo(id)}
                 onShift={trainer.shiftOffset}
                 onOffset={(ms) => trainer.noteOffset(ms)}
                 onTest={() => void trainer.testAudio()}

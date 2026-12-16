@@ -1,5 +1,6 @@
 import { feltBpm, tempoBounds, tempoFromFelt } from "../train/tempoControl";
 import { toggleLoop, type LoopMarks } from "../train/loop";
+import { GuideIcon, HeadphonesIcon, LoopIcon, MetronomeIcon } from "./transportIcons";
 
 export function TransportBar({
   loop,
@@ -10,10 +11,13 @@ export function TransportBar({
   hasAudio,
   metronome,
   guide,
+  showTracks,
+  tracksOpen,
   onLoop,
   onTempo,
   onMetronome,
   onGuide,
+  onTracks,
 }: {
   loop: LoopMarks;
   loopError: string;
@@ -23,10 +27,13 @@ export function TransportBar({
   hasAudio: boolean;
   metronome: boolean;
   guide: boolean;
+  showTracks: boolean;
+  tracksOpen: boolean;
   onLoop: (marks: LoopMarks, error: string) => void;
   onTempo: (bpm: number, rate: number) => void;
   onMetronome: (on: boolean) => void;
   onGuide: (on: boolean) => void;
+  onTracks: () => void;
 }) {
   const felt = feltBpm(baseBpm, rate, hasAudio, freeBpm);
   const bounds = tempoBounds(hasAudio ? baseBpm : freeBpm, hasAudio);
@@ -34,14 +41,16 @@ export function TransportBar({
     <div className="transport" role="group" aria-label="Andamento">
       <button
         type="button"
-        className={`choice${loop.enabled ? " is-on" : ""}`}
+        className={`round-btn${loop.enabled ? " is-on" : ""}`}
+        aria-label="Loop"
+        title="Loop"
         aria-pressed={loop.enabled}
         onClick={() => {
           const result = toggleLoop(loop);
           onLoop(result.marks, result.error ?? "");
         }}
       >
-        Loop
+        <LoopIcon />
       </button>
       <label className="slider-row transport-bpm">
         BPM
@@ -58,12 +67,25 @@ export function TransportBar({
         />
         <span className="val">{felt}</span>
       </label>
-      <button type="button" className={`choice${metronome ? " is-on" : ""}`} aria-pressed={metronome} onClick={() => onMetronome(!metronome)}>
-        Metrônomo
+      <button type="button" className={`round-btn${metronome ? " is-on" : ""}`} aria-label="Metrônomo" title="Metrônomo" aria-pressed={metronome} onClick={() => onMetronome(!metronome)}>
+        <MetronomeIcon />
       </button>
-      <button type="button" className={`choice${guide ? " is-on" : ""}`} aria-pressed={guide} onClick={() => onGuide(!guide)}>
-        Ouvir guia
+      <button type="button" className={`round-btn${guide ? " is-on" : ""}`} aria-label="Ouvir guia" title="Ouvir guia" aria-pressed={guide} onClick={() => onGuide(!guide)}>
+        <GuideIcon />
       </button>
+      {showTracks ? (
+        <button
+          type="button"
+          className={`round-btn${tracksOpen ? " is-on" : ""}`}
+          aria-label="Faixas da música"
+          title="Faixas da música"
+          aria-pressed={tracksOpen}
+          aria-expanded={tracksOpen}
+          onClick={onTracks}
+        >
+          <HeadphonesIcon />
+        </button>
+      ) : null}
       {loopError ? <span className="transport-error">{loopError}</span> : null}
     </div>
   );

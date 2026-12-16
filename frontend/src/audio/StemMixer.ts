@@ -147,19 +147,30 @@ export class StemMixer {
     this.applyMaster();
   }
 
+  setSilenced(on: boolean) {
+    this.router.setSilenced(on);
+    this.applyMaster();
+  }
+
   private applyMaster() {
     if (!this.master || !this.clock.ctx) return;
     const now = this.clock.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
-    this.master.gain.setValueAtTime(this.router.suspended ? 0 : this.router.masterVolume, now);
+    const audible = !this.router.suspended && !this.router.silenced;
+    this.master.gain.setValueAtTime(audible ? this.router.masterVolume : 0, now);
   }
 
+  /** The chosen file replaces every stem. It is the new full mix on the accompaniment bus. */
   loadUserBacking(buffer: AudioBuffer, name: string) {
+    this.loadGeneration += 1;
+    this.dropLoadedAudio();
     this.buffers.set("other", buffer);
     this.userBackingName = name;
+    this.router.reset(DEFAULT_STEM_MUTE);
     this.router.setMuted("other", false);
     this.router.setMuted("drums", true);
     this.playbackError = null;
+    this.decodedKey = "";
     this.ensureGraph();
     this.applyGains();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();

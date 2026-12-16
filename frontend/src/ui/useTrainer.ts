@@ -1,11 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bandChoices, initialMixRoute, stemGains, withBand, type MixRoute } from "../audio/mixRouting";
+import { drumBedOf, guideDrumPlan } from "../audio/guideDrums";
+import type { InstrumentPart } from "../audio/instrumentParts";
+import { bandChoices, initialMixRoute, stemGains, type MixRoute } from "../audio/mixRouting";
+import {
+  buildMixRows,
+  DRUM_TRACK_ID,
+  initialTrackMix,
+  listenChoices,
+  mixForListenMode,
+  showTrackList,
+  type ListenMode,
+  type MixRow,
+} from "../audio/mixRows";
+import { isAudible, toggleMute as muteTrack, toggleSolo as soloTrack, withMuted, type TrackMix } from "../audio/trackMix";
 import { scoreHasMixerAudio } from "../audio/StemMixer";
 import type { StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec, estimateOffset, formatOffsetMs, tapSyncOffsetMs } from "../audio/sync";
 import { GameEngine } from "../engine/GameEngine";
 import { browserChartImport } from "../import/ChartImport";
+import { presentDifficulties } from "../import/chartChoice";
+import type { Difficulty } from "../import/drumMap";
+import { fileFromUrl, firstAudioOf, mixFileOf } from "../import/packageAudio";
 import { isSeparateStemAudio } from "../import/playback";
+import { isFullKit } from "../audio/kitPlayback";
 import { PIECE_ORDER } from "../pieces/mapping";
 import { scoreById } from "../score/catalog";
 import { AudioDesk } from "../separate/AudioDesk";
@@ -13,8 +30,14 @@ import { applyOffset, shellSong, withStemRefs } from "../separate/songAudio";
 import type { ReadySeparation } from "../separate/run";
 import type { Song } from "../song/types";
 import type { PieceId, ScoreAudio, StemId, VisualMode } from "../types/score";
+import { decideAutoSeparate } from "../separate/autoSeparate";
+import { reuseCachedStems } from "../separate/cacheReuse";
+import { sha256Hex } from "../separate/hash";
+import { readSeparation } from "../separate/idb";
 import { clearLoop, emptyLoop, type LoopMarks } from "../train/loop";
 import { emptyHud } from "./emptyHud";
+
+const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocals: null };
 
 /** Session state for the trainer shell. The screen components only render what this returns. */
 export function useTrainer() {
@@ -61,11 +84,41 @@ export function useTrainer() {
   const [kitWarning, setKitWarning] = useState(false);
   const [backingName, setBackingName] = useState("");
   const [solo, setSolo] = useState<StemId | null>(null);
+  const [listenMode, setListenMode] = useState<ListenMode>("none");
+  const [mixRows, setMixRows] = useState<MixRow[]>([]);
+  const [trackMix, setTrackMix] = useState<TrackMix>({ muted: {}, solo: null });
+  const [guideNotice, setGuideNotice] = useState(false);
+  const [separateHint, setSeparateHint] = useState("");
+  const [difficulties, setDifficulties] = useState<Difficulty[]>([]);
+  const [boundPackage, setBoundPackage] = useState(false);
   const stemsReadyRef = useRef(false);
   stemsReadyRef.current = stemsReady;
+  const guideRef = useRef(guide);
+  guideRef.current = guide;
+  const mixRef = useRef(trackMix);
+  mixRef.current = trackMix;
+  const modeRef = useRef(listenMode);
+  modeRef.current = listenMode;
+  const rowsRef = useRef(mixRows);
+  rowsRef.current = mixRows;
+  const partsRef = useRef<InstrumentPart[]>([]);
+  const piecesRef = useRef(activePieces);
+  piecesRef.current = activePieces;
+  const separatedRef = useRef(separated);
+  separatedRef.current = separated;
+  const playbackRef = useRef(playback);
+  playbackRef.current = playback;
+  const chartRef = useRef(chart);
+  chartRef.current = chart;
+  const sepGen = useRef(0);
   const [midiOpen, setMidiOpen] = useState(false);
   const [dismissedSummary, setDismissedSummary] = useState(0);
   const openSummary = hud.summary && hud.summarySeq !== dismissedSummary ? hud.summary : null;
+
+  useEffect(() => {
+    desk.bind(() => bump());
+    return () => desk.bind(() => {});
+  }, [desk, bump]);
 
   useEffect(() => {
     if (!gameRef.current || !upperRef.current) return;
@@ -98,10 +151,102 @@ export function useTrainer() {
     engine.setLoop(next);
   }
 
+  function currentBed() {
+    const audio = playbackRef.current;
+    const hasSong = Boolean(audio && (audio.other || audio.backing || audio.drums || audio.bass || audio.vocals)) || stemsReadyRef.current;
+    return drumBedOf(modeRef.current, separatedRef.current, hasSong);
+  }
+
+  function pushMix(mix: TrackMix) {
+    const rows = rowsRef.current;
+    const soloRow = rows.find((row) => row.id === mix.solo);
+    const midiSolo = soloRow?.kind === "midi";
+    let soloStem: StemId | null = null;
+    for (const row of rows) {
+      if (!row.stem) continue;
+      engine.setStemMuted(row.stem, midiSolo ? true : Boolean(mix.muted[row.id]));
+      if (!midiSolo && mix.solo === row.id) soloStem = row.stem;
+    }
+    engine.setStemSolo(soloStem);
+    engine.setInstrumentAudible(new Set(rows.filter((row) => row.kind === "midi" && isAudible(mix, row.id)).map((row) => row.id)));
+  }
+
+  function applyListenEngine(mode: ListenMode, mix: TrackMix) {
+    const full = separatedRef.current && engine.hasFullMix();
+    if (mode === "none") {
+      engine.setAudioSilenced(true);
+      engine.setFullMix(false);
+      return;
+    }
+    if (mode === "song" && full) {
+      engine.setFullMix(true);
+      engine.setAudioSilenced(Boolean(mix.muted.song));
+      return;
+    }
+    engine.setFullMix(false);
+    engine.setAudioSilenced(false);
+  }
+
+  const guidePlanRef = useRef<(on: boolean, mix: TrackMix) => void>(() => {});
+  guidePlanRef.current = (on: boolean, mix: TrackMix) => {
+    const plan = guideDrumPlan({
+      guide: on,
+      bed: currentBed(),
+      kitSuspended: stemsReadyRef.current && !isFullKit(piecesRef.current),
+    });
+    engine.clock.setGuide(plan.midiGuide);
+    if (plan.stemMuted != null) {
+      engine.setStemMuted("drums", plan.stemMuted);
+      if (!plan.stemMuted) engine.setStemVolume("drums", 0.7);
+    }
+    engine.syncAudible(piecesRef.current, stemsReadyRef.current);
+    setGuideNotice(plan.offerSeparation);
+    pushMix(mix);
+  };
+
+  function rowsFor(mode: ListenMode): MixRow[] {
+    return buildMixRows({
+      mode,
+      separated: separatedRef.current,
+      stemIds: engine.loadedStemIds(),
+      parts: partsRef.current,
+      hasChart: (chartRef.current?.notes.length ?? 0) > 0,
+    });
+  }
+
+  function installRows(mode: ListenMode, mix?: TrackMix): TrackMix {
+    const rows = rowsFor(mode);
+    const next = mix ?? initialTrackMix(rows, mode);
+    rowsRef.current = rows;
+    mixRef.current = next;
+    setMixRows(rows);
+    setTrackMix(next);
+    return next;
+  }
+
+  function samePackage(song: Song): boolean {
+    const result = importer.built();
+    if (!result || "error" in result) return false;
+    const built = result.built.song;
+    if (!built.source?.fileName || built.source.fileName !== song.source?.fileName) return false;
+    return built.notes.length === song.notes.length && built.source.trackName === song.source?.trackName && built.source.difficulty === song.source?.difficulty;
+  }
+
+  function publishParts(song: Song | null) {
+    const session = song && samePackage(song) ? importer.session : null;
+    const parts = session ? session.melodic(importer.difficulty, importer.track) : [];
+    partsRef.current = parts;
+    engine.setInstrumentParts(parts);
+    setDifficulties(session ? presentDifficulties(session, importer.track) : []);
+    setBoundPackage(Boolean(session));
+  }
+
   const applyPieces = useCallback((next: PieceId[]) => {
+    piecesRef.current = next;
     setActivePieces(next);
     engine.setActivePieces(next);
     setKitWarning(engine.syncAudible(next, stemsReadyRef.current).warn);
+    guidePlanRef.current(guideRef.current, mixRef.current);
   }, [engine]);
 
   function resetRoute() {
@@ -187,31 +332,45 @@ export function useTrainer() {
   }
 
   async function openImported(song: Song, playback: ScoreAudio) {
+    const gen = ++sepGen.current;
+    desk.cancel();
     desk.noteChartAudio(song.audio?.mix ?? "");
     desk.adoptOffset(song.offsetMs);
+    playbackRef.current = playback;
+    chartRef.current = song;
     setPlayback(playback);
     setPresetId("");
     resetPracticeLoop();
     resetRoute();
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
+    setSeparateHint("");
+    setGuideNotice(false);
     const audible = scoreHasMixerAudio(playback);
     const stemPack = isSeparateStemAudio(playback);
+    const mode: ListenMode = stemPack ? "stems" : audible ? "song" : "none";
+    separatedRef.current = stemPack;
+    modeRef.current = mode;
     setChart(song);
     setSeparated(stemPack);
+    setListenMode(mode);
     setFullMixReady(false);
     setActiveStems(null);
     setAudioError("");
     setStemsReady(false);
+    stemsReadyRef.current = false;
     bump();
+    publishParts(song);
     try {
       await engine.loadImportedSong(song, playback);
       const err = engine.stems.playbackError;
       const has = engine.hasStems();
       setStemsReady(has);
       stemsReadyRef.current = has;
-      engine.syncAudible(activePieces, has);
       setActiveStems(has ? engine.loadedStemIds() : null);
       setFullMixReady(engine.hasFullMix());
+      const mix = installRows(mode);
+      applyListenEngine(mode, mix);
+      guidePlanRef.current(guideRef.current, mix);
       if (err) {
         setAudioError(err);
       } else if (has) {
@@ -219,9 +378,188 @@ export function useTrainer() {
       } else if (audible) {
         setAudioError("O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.");
       }
+      if (!stemPack && samePackage(song) && gen === sepGen.current) void maybeAutoSeparate(gen);
     } catch (caught) {
       setAudioError(caught instanceof Error ? caught.message : "Falha ao abrir o chart.");
     }
+  }
+
+  async function maybeAutoSeparate(gen: number) {
+    const roles = importer.liveAudio.map((file) => file.role);
+    const preview = decideAutoSeparate({ training: false, roles, supportOk: desk.support.ok, cached: false });
+    if (!preview.run && preview.reason !== "unsupported") return;
+    const picked = mixFileOf(importer.liveAudio);
+    if (!picked) {
+      const decision = decideAutoSeparate({ training: false, roles, supportOk: desk.support.ok, cached: false });
+      if (decision.reason === "unsupported") setSeparateHint(desk.support.blocked);
+      return;
+    }
+    let cached = false;
+    let file: File;
+    try {
+      file = await fileFromUrl(picked.url, picked.name);
+      const hash = await sha256Hex(await file.arrayBuffer());
+      cached = reuseCachedStems(await readSeparation(hash).catch(() => null), true);
+    } catch {
+      return;
+    }
+    if (gen !== sepGen.current) return;
+    const decision = decideAutoSeparate({ training: false, roles, supportOk: desk.support.ok, cached });
+    if (!decision.run) {
+      if (decision.reason === "unsupported") setSeparateHint(desk.support.blocked);
+      return;
+    }
+    setSeparateHint("");
+    await runSeparation(file, gen);
+  }
+
+  async function separateSong() {
+    if (desk.phase === "download" || desk.phase === "separate") return;
+    const gen = sepGen.current;
+    try {
+      const picked = desk.file ? null : mixFileOf(importer.liveAudio) ?? firstAudioOf(importer.liveAudio);
+      const url = picked?.url ?? playbackRef.current?.other ?? playbackRef.current?.backing ?? "";
+      const file = desk.file ?? (url ? await fileFromUrl(url, picked?.name || "audio") : null);
+      if (!file) {
+        setSeparateHint("Essa música não tem áudio para separar.");
+        return;
+      }
+      if (!desk.support.ok) {
+        setSeparateHint(desk.support.blocked);
+        return;
+      }
+      setSeparateHint("");
+      await runSeparation(file, gen);
+    } catch (caught) {
+      setSeparateHint(caught instanceof Error ? caught.message : "Não consegui separar.");
+    }
+  }
+
+  async function runSeparation(file: File, gen: number) {
+    desk.keepFour = true;
+    desk.takeFile(file);
+    const result = await desk.run(engine.clock.ensure(), { cacheOnly: !desk.support.ok });
+    if (!result || gen !== sepGen.current) {
+      if (!result && gen === sepGen.current && !desk.support.ok) setSeparateHint(desk.error || desk.support.blocked);
+      return;
+    }
+    engine.setStemMuted("drums", true);
+    try {
+      await engine.replaceStemsLive({
+        sampleRate: result.sampleRate,
+        noDrums: result.noDrums,
+        drums: result.drums,
+        bass: result.bass,
+        other: result.other,
+        vocals: result.vocals,
+        fullMix: result.fullMix,
+      });
+    } catch (caught) {
+      setAudioError(caught instanceof Error ? caught.message : "Falha ao colocar as faixas no player.");
+      return;
+    }
+    if (!engine.hasStems()) {
+      setAudioError(engine.stems.playbackError ?? "A separação terminou, mas nenhuma faixa entrou no player.");
+      return;
+    }
+    quietClick();
+    separatedRef.current = true;
+    setSeparated(true);
+    setFullMixReady(engine.hasFullMix());
+    setStemsReady(true);
+    stemsReadyRef.current = true;
+    setActiveStems(engine.loadedStemIds());
+    const mode: ListenMode = modeRef.current === "none" ? "none" : "stems";
+    modeRef.current = mode;
+    setListenMode(mode);
+    guideRef.current = false;
+    setGuide(false);
+    const mix = installRows(mode);
+    applyListenEngine(mode, mix);
+    guidePlanRef.current(false, mix);
+  }
+
+  async function rebuildChart() {
+    const song = importer.songForDisk();
+    if (!song) return;
+    const playing = engine.clock.playing && !engine.clock.paused;
+    const place = engine.positionSec();
+    chartRef.current = song;
+    setChart(song);
+    setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
+    publishParts(song);
+    try {
+      if (separatedRef.current && modeRef.current === "stems") {
+        await engine.applyEditedChart(song, true);
+      } else if (modeRef.current === "none") {
+        await engine.loadImportedSong(song, EMPTY_AUDIO);
+      } else {
+        const nextAudio = importer.playback();
+        playbackRef.current = nextAudio;
+        setPlayback(nextAudio);
+        await engine.loadImportedSong(song, nextAudio);
+      }
+      const has = engine.hasStems();
+      setStemsReady(has);
+      stemsReadyRef.current = has;
+      setActiveStems(has ? engine.loadedStemIds() : null);
+      engine.setLoop(loop);
+      engine.seekFile(place, playing);
+      if (playing) await engine.clock.play();
+      const rows = rowsFor(modeRef.current);
+      rowsRef.current = rows;
+      setMixRows(rows);
+      applyListenEngine(modeRef.current, mixRef.current);
+      guidePlanRef.current(guideRef.current, mixRef.current);
+      setAudioError(engine.stems.playbackError ?? "");
+    } catch (caught) {
+      setAudioError(caught instanceof Error ? caught.message : "Falha ao abrir o chart.");
+    }
+  }
+
+  function chooseDifficulty(id: Difficulty) {
+    importer.setDifficulty(id);
+    void rebuildChart();
+  }
+
+  function chooseTrack(index: number) {
+    importer.setTrack(index);
+    void rebuildChart();
+  }
+
+  function chooseListen(mode: ListenMode) {
+    const rows = rowsFor(mode);
+    const mix = withMuted(mixForListenMode(mixRef.current, rows, mode), DRUM_TRACK_ID, !guideRef.current);
+    rowsRef.current = rows;
+    mixRef.current = mix;
+    modeRef.current = mode;
+    setListenMode(mode);
+    setMixRows(rows);
+    setTrackMix(mix);
+    applyListenEngine(mode, mix);
+    guidePlanRef.current(guideRef.current, mix);
+  }
+
+  function rememberMix(mix: TrackMix) {
+    mixRef.current = mix;
+    setTrackMix(mix);
+    if (rowsRef.current.some((row) => row.id === DRUM_TRACK_ID)) {
+      const drumsOn = !mix.muted[DRUM_TRACK_ID];
+      if (drumsOn !== guideRef.current) {
+        guideRef.current = drumsOn;
+        setGuide(drumsOn);
+      }
+    }
+    applyListenEngine(modeRef.current, mix);
+    guidePlanRef.current(guideRef.current, mix);
+  }
+
+  function toggleTrackMute(id: string) {
+    rememberMix(muteTrack(mixRef.current, id));
+  }
+
+  function toggleTrackSolo(id: string) {
+    rememberMix(soloTrack(mixRef.current, id));
   }
 
   async function onSeparated(result: ReadySeparation, keepFour: boolean) {
@@ -315,7 +653,22 @@ export function useTrainer() {
     stemsReadyRef.current = false;
     setBackingName("");
     setKitWarning(false);
+    sepGen.current += 1;
+    desk.cancel();
     desk.clearLoadedAudio();
+    partsRef.current = [];
+    engine.setInstrumentParts([]);
+    rowsRef.current = [];
+    mixRef.current = { muted: {}, solo: null };
+    modeRef.current = "none";
+    separatedRef.current = false;
+    setMixRows([]);
+    setTrackMix({ muted: {}, solo: null });
+    setListenMode("none");
+    setGuideNotice(false);
+    setSeparateHint("");
+    setDifficulties([]);
+    setBoundPackage(false);
     resetPracticeLoop();
     resetRoute();
     void engine.loadPreset(id);
@@ -326,32 +679,45 @@ export function useTrainer() {
 
   async function loadBacking(file: File) {
     setAudioError("");
+    sepGen.current += 1;
+    desk.cancel();
+    desk.takeFile(file);
     try {
       const ctx = engine.clock.ensure();
       const buffer = await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));
       engine.stems.loadUserBacking(buffer, file.name);
       setBackingName(file.name);
+      separatedRef.current = false;
+      modeRef.current = "song";
+      setSeparated(false);
+      setListenMode("song");
       setActiveStems(engine.loadedStemIds());
       stemsReadyRef.current = true;
       setStemsReady(true);
+      setFullMixReady(false);
       quietClick();
-      setKitWarning(engine.syncAudible(activePieces, true).warn);
-      updateRoute((current) => withBand(current, "other", true));
+      const mix = installRows("song");
+      applyListenEngine("song", mix);
+      guidePlanRef.current(guideRef.current, mix);
+      setKitWarning(engine.syncAudible(piecesRef.current, true).warn);
     } catch (caught) {
       setAudioError(caught instanceof Error ? caught.message : "Não consegui abrir esse áudio.");
     }
   }
 
   function applyGuide(on: boolean) {
+    const mix = withMuted(mixRef.current, DRUM_TRACK_ID, !on);
+    guideRef.current = on;
+    mixRef.current = mix;
     setGuide(on);
-    engine.clock.setGuide(on);
-    engine.syncAudible(activePieces, stemsReadyRef.current);
+    setTrackMix(mix);
+    guidePlanRef.current(on, mix);
   }
 
   function toggleSolo(id: StemId) {
-    const next = solo === id ? null : id;
-    setSolo(next);
-    engine.setStemSolo(next);
+    const mix = soloTrack(mixRef.current, id);
+    setSolo(mix.solo === id ? id : null);
+    rememberMix(mix);
   }
 
   async function testAudio() {
@@ -437,6 +803,29 @@ export function useTrainer() {
     setDismissedSummary,
     choices: bandChoices(separated, activeStems ?? []),
     hasDrums: separated && (activeStems?.includes("drums") ?? false),
+    listenMode,
+    mixRows,
+    trackMix,
+    guideNotice,
+    separateHint,
+    difficulties,
+    chartTracks: boundPackage ? importer.session?.tracks ?? [] : [],
+    chartTrack: importer.track,
+    showTracks: showTrackList(mixRows),
+    separatePhase: desk.phase,
+    separateDetail: desk.detail,
+    canSeparate: desk.support.ok && (Boolean(desk.file) || importer.liveAudio.length > 0 || stemsReady),
+    separateBlocked: desk.support.ok ? "" : desk.support.blocked,
+    listenOptions: listenChoices({
+      hasSong: stemsReady || importer.liveAudio.some((file) => Boolean(file.url)) || Boolean(playback?.other || playback?.backing),
+      hasStems: separated,
+    }),
+    chooseDifficulty,
+    chooseTrack,
+    chooseListen,
+    toggleTrackMute,
+    toggleTrackSolo,
+    separateSong,
     selectPreset,
     onPlay,
     openEditor,

@@ -1,4 +1,5 @@
 import { unzipSync } from "fflate";
+import { melodicPartsFromChart, melodicPartsFromMidi, type InstrumentPart } from "../audio/instrumentParts";
 import { expandSng } from "../sng/expandSng";
 import { LANES, type LaneId, type Song, type SongAudio, type UnmappedNote } from "../song/types";
 import { parseSong } from "../song/validate";
@@ -51,6 +52,8 @@ export type ImportSession = {
   hasDoubleKick: boolean;
   audio: PackedAudio[];
   build: (trackIndex: number, difficulty: Difficulty) => BuiltImport;
+  /** Melodic tracks (guitar, bass, keys, vocals) for the synth mixer. */
+  melodic: (difficulty: Difficulty, drumTrack: number) => InstrumentPart[];
 };
 
 export function openImport(files: NamedBytes[]): ImportSession {
@@ -108,6 +111,7 @@ function sessionFromJson(text: string, fileName: string, audio: PackedAudio[], w
     hasDoubleKick: false,
     audio,
     build: () => decorate(song, extra, null, fileName, "song"),
+    melodic: () => [],
   };
 }
 
@@ -182,6 +186,7 @@ function sessionFromChart(
         charter: ini?.charter,
       });
     },
+    melodic: (difficulty) => melodicPartsFromChart(text, chart.resolution || 192, difficulty),
   };
 }
 
@@ -279,6 +284,7 @@ function sessionFromMidi(
         { trackName: track.name, difficulty, unmapped: mapped.unmapped, charter: ini?.charter },
       );
     },
+    melodic: (_difficulty, drumTrack) => melodicPartsFromMidi(midi, drumTrack),
   };
 }
 
