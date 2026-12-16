@@ -1,242 +1,110 @@
 # DrumTrainner
 
-Browser-first drum rhythm trainer for electronic kits (Alesis Nitro Pro via Web MIDI), with keyboard fallback and three visual modes.
+Treinador de bateria no navegador, para bateria eletrônica (Alesis Nitro Pro pelo Web MIDI), com teclado de reserva e três modos visuais.
 
-## Three-phase roadmap
+O que está no ar é só o `frontend/` (Vite, React, TypeScript) no Cloudflare Pages. A separação HTDemucs roda no navegador. O backend Python continua no repositório porque o navegador ainda não cobre o fluxo inteiro — veja a seção abaixo.
 
-| Phase | What it is | Where |
-|-------|------------|--------|
-| **1 — MVP** | Single-file trainer: `AudioContext` clock, MIDI/keyboard, hit judge, Rock Band 3D / Melodics / Partitura, infinite JSON presets | [`mvp-phase1/index.html`](mvp-phase1/index.html) |
-| **2 — AI engine + Web App** | YouTube/upload → **real Demucs stems** → JSON score from the **drums** stem; mixer UI | `frontend/` (Vite React+TS), `backend/` (FastAPI + yt-dlp + Demucs `htdemucs`) |
-| **3 — Smart training** | Bar similarity clustering → auto sections (Groove Verso, Refrão, Viradas); section loops + count-in; 50%–100% speed without pitch change | Builds on the same JSON score contract |
+Regras do projeto: [`.cursor/skills/drum-rhythm-trainer/`](.cursor/skills/drum-rhythm-trainer/SKILL.md).
 
-Permanent project rules live in [`.cursor/skills/drum-rhythm-trainer/`](.cursor/skills/drum-rhythm-trainer/SKILL.md).
+## Produção
 
-## Play online (GitHub Pages — Phase 1)
+Cloudflare Pages, integração Git:
 
-**Public URL:** https://andrefog.github.io/DrumTrainner/
+| Campo | Valor |
+|-------|--------|
+| Raiz | `frontend` |
+| Build | `npm ci && npm run build` |
+| Saída | `dist` |
+| Funções | `frontend/functions/` |
 
-Root `index.html` redirects to [`mvp-phase1/`](https://andrefog.github.io/DrumTrainner/mvp-phase1/). Source on GitHub: branch **`main`**, folder **`/` (root)**.
+Passo a passo, cabeçalhos COOP/COEP, `/api/geo` e o proxy do Enchor: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
-If the URL still 404s, enable Pages once:
-
-1. Open https://github.com/andrefog/DrumTrainner/settings/pages  
-2. **Build and deployment → Source:** Deploy from a branch  
-3. Branch: **`main`** · Folder: **`/ (root)`** · Save  
-
-## Run Phase 1 MVP locally (HTTP)
-
-Web MIDI does **not** work reliably from `file://`.
-
-```bash
-# from the repository root
-python3 -m http.server 8080
-```
-
-Open [http://localhost:8080/mvp-phase1/](http://localhost:8080/mvp-phase1/).
-
-## Run Phase 2 locally (frontend + backend)
-
-### Backend (FastAPI)
-
-```bash
-cd backend
-python3 -m virtualenv .venv   # or: python3 -m venv .venv
-source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-API: http://127.0.0.1:8000/api/health · docs: http://127.0.0.1:8000/docs
-
-### Honest URL / upload processing
-
-**Processar URL** and **Upload** require:
-
-| Tool | Purpose |
-|------|---------|
-| **ffmpeg** | On PATH |
-| **yt-dlp** | Via `requirements.txt` (URLs) |
-| **librosa** | Drum-stem transcription |
-| **Demucs `htdemucs`** *or* **Docker separation service** | Real stems: `drums`, `bass`, `other`, `vocals` + `drumless.mp3` |
-
-If Demucs / the separation service / ffmpeg is missing, the job **fails** with clear PT-BR instructions. It does **not** silently load the fixture or invent a fake “song” score. Use **Carregar fixture** for the offline demo — that button is separate on purpose.
-
-Artifacts land in `backend/storage/` (gitignored). Each job also persists **`job.json`** + **`request.json`** so status survives `uvicorn --reload`; incomplete jobs are re-queued on startup when possible (otherwise the UI shows a PT-BR “servidor reiniciou / job expirou” message — never raw `{"detail":...}`). Score `audio` contract:
-
-```json
-{
-  "drums": "/storage/<id>/drums.wav",
-  "bass": "/storage/<id>/bass.wav",
-  "other": "/storage/<id>/other.wav",
-  "vocals": "/storage/<id>/vocals.wav",
-  "backing": "/storage/<id>/drumless.mp3"
-}
-```
-
-Transcription always uses the **drums** stem. Piece labels come from **multi-band onset detection** + **soft template scores** (peak Hz, tonality, rolloff, ZCR) with **multi-label** emission for overlapping hits (kick/tom + hat). Still a practice sketch — not ADTOF-class:
-
-- Kick+hat / floor-tom+hat can emit two pieces; three-way stacks are under-detected
-- Hi-hat pedal vs stick, ghost notes, and cymbal identity are often wrong
-- Timing is quantized to 16th notes (expressive microtiming is lost)
-- UI shows a PT-BR note that transcription is **provisional**; the **stem mixer** is the reliable reference
-- Regression: `backend/tests/test_sna_intro_transcription.py` (SNA-like floor tom + hat pedal)
-
-### Frontend (Vite + React + TypeScript)
+## Rodar o frontend
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://localhost:5173/ — Vite proxies `/api` and `/storage` to the backend on port 8000.
+Abra http://localhost:5173/ . Web MIDI não funciona em `file://`.
 
-**Mixer (PT-BR):** when the score `audio` object has stem URLs (Demucs job or multi-stem fixture), **Ouvir** / **Solo** for Voz, Guitarra/other, Baixo, Bateria guia become usable immediately. Stems decode into `AudioContext` and follow the transport clock. Defaults: accompaniment on, drums guide muted.
+O Vite encaminha `/enchor-api` → `https://api.enchor.us` e `/enchor-files` → `https://files.enchor.us`. Em produção, as Pages Functions usam os mesmos caminhos. Não há proxy para `localhost:8000`.
 
 ## Separar bateria no navegador
 
-**Separar** runs Meta **HTDemucs** in the page through [`demucs-web`](https://github.com/timcsy/demucs-web) (MIT) and `onnxruntime-web` (WebGPU, WASM fallback). Inference stays in a Web Worker. The ONNX weights (~172 MB) are **not in this repo**. The first run downloads them from Hugging Face (`timcsy/demucs-web-onnx`) and stores them in the Cache API. Separated stems are stored in IndexedDB, keyed by the SHA-256 of the audio file, and are never uploaded.
+**Separar** roda o HTDemucs da Meta na página, via [`demucs-web`](https://github.com/timcsy/demucs-web) (MIT) e `onnxruntime-web` (WebGPU, com reserva em WASM). A inferência fica num Web Worker. Os pesos ONNX (cerca de 172 MB) **não estão neste repositório**. A primeira vez baixa do Hugging Face (`timcsy/demucs-web-onnx`) e guarda no Cache API. As stems ficam no IndexedDB, chaveadas pelo SHA-256 do arquivo, e não são enviadas para lugar nenhum.
 
-The weights are released under **CC BY-NC 4.0** (non-commercial). Credit Meta Demucs / HTDemucs when you ship this.
+Os pesos saem sob **CC BY-NC 4.0** (uso não comercial). Dê crédito ao Demucs / HTDemucs da Meta ao publicar.
 
-Drop mp3, wav, m4a or flac. Audio is decoded to 44.1 kHz stereo. The player hears `no_drums` (bass + other + vocals). **Volume da bateria** starts at 0. **Mix completo** plays the original file. **Offset** (−10/−1/+1/+10 ms) is written to `song.json` `offsetMs`. Export stays a chart: `audio.drums` and `audio.no_drums` are names, not audio bytes.
+Solte mp3, wav, m4a ou flac. O áudio é decodificado em 44,1 kHz estéreo. O player ouve `no_drums` (baixo + other + voz). **Volume da bateria** começa em 0. **Mix completo** toca o arquivo original. O **offset** (−10/−1/+1/+10 ms) vai para o `offsetMs` da música. A exportação continua sendo um chart: `audio.drums` e `audio.no_drums` são nomes, não os bytes.
 
-Dev and `vite preview` send:
+O dev e o `vite preview` mandam:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Those headers turn on `SharedArrayBuffer` so WASM can use more than one core. The model response from the Hugging Face CDN allows any origin (`Access-Control-Allow-Origin: *`), which is what COEP requires for a CORS fetch.
+Esses cabeçalhos ligam o `SharedArrayBuffer` para o WASM usar mais de um núcleo. A resposta do modelo no CDN do Hugging Face permite qualquer origem (`Access-Control-Allow-Origin: *`), que é o que o COEP exige num fetch CORS.
 
-### Windows — try it
+No Windows, clone o repositório, entre em `frontend`, rode `npm ci` e `npm run dev`. Abra http://localhost:5173/ , clique em **Separar** e solte um trecho curto. O selo mostra **WebGPU** ou **CPU (WASM)**. Não precisa de Python.
 
-```powershell
-git clone https://github.com/andrefog/DrumTrainner.git
-cd DrumTrainner
-git checkout main
-cd frontend
-npm install
-npm run dev
-```
+## Busca no Enchor
 
-Open http://localhost:5173/ , click **Separar**, drop a short clip. The badge shows **WebGPU** or **CPU (WASM)**. No Python install.
+A busca de charts de bateria fala com o Chorus Encore pelos caminhos `/enchor-api` e `/enchor-files`, no dev e em produção. O proxy só aceita `api.enchor.us` e `files.enchor.us`, não encaminha cookies e marca a busca como não cacheável. O download de arquivo bem-sucedido pode ficar em cache por um dia.
 
-### Production headers
+## Backend Python (não vai para o Pages)
 
-Cloudflare Pages, file `frontend/public/_headers` (or the site root):
+`backend/` fica. O navegador separa a música (`frontend/src/separate/`), mas **não** estima BPM a partir do áudio e **não** monta um chart tocável a partir da stem de bateria.
 
-```
-/*
-  Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: require-corp
-```
+O que só existe no Python, encadeado em `backend/app/jobs.py`:
 
-nginx or a Synology reverse proxy:
+| Etapa | Onde |
+|-------|------|
+| BPM | `backend/app/pipeline/analyze.py` (`librosa.beat.beat_track`) e, de novo, a grade de `backend/app/pipeline/adt_transcribe.py` |
+| Notas | `backend/app/pipeline/adt_transcribe.py` (ADTOF) com reserva em `backend/app/pipeline/transcribe.py` (onsets multibanda) |
 
-```
-add_header Cross-Origin-Opener-Policy same-origin always;
-add_header Cross-Origin-Embedder-Policy require-corp always;
-```
+No frontend, o BPM vem do chart importado, do MIDI ou do valor digitado. `frontend/src/audio/sync.ts` só alinha um chart que **já tem notas** ao áudio. Um mp3 sem chart vira stems para ouvir; as notas vêm de `.chart`, MIDI, `.sng`, Enchor ou do editor.
 
-Do not strip those headers on `index.html` or on `/ort/*.wasm`.
+Para levar isso ao navegador, sem fazer nesta limpeza: um estimador de tempo na stem (equivalente ao `beat_track`, mais a fase do tempo forte) e um transcritor que emita `{bar, t, piece}` no contrato JSON que o app já toca. O ADTOF depende de PyTorch; a reserva heurística é NumPy/librosa. Não há essa análise em `frontend/src`.
 
----
+### Subir a API local
 
-## Windows 11 — Demucs without compiling Rust (`sphn`)
-
-`pip install demucs` on Windows often fails building **`sphn`** (needs Visual Studio C++ + Rust). Prefer one of these paths — **do not** install VS Build Tools only for DrumTrainner.
-
-### Path A — `uv tool install demucs` (official Demucs Windows docs)
-
-Uses Astral `uv`; avoids a broken local wheel build when possible.
-
-```powershell
-winget install --id=astral-sh.uv -e
-winget install Gyan.FFmpeg
-# Python 3.11 or 3.12 recommended (avoid 3.13+ for Demucs wheels)
+```bash
 cd backend
-py -3.12 -m pip install --user virtualenv
-py -3.12 -m virtualenv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-# Prefer uv's managed Demucs CLI + install into the same venv when wheels exist:
-uv tool install demucs
-pip install demucs
-# Optional CUDA torch: see https://pytorch.org — then pip install demucs again if needed
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Check: http://127.0.0.1:8000/api/capabilities → `"demucs": true`, `"can_separate": true`.
-
-### Path B — CPU torch from pytorch.org, then demucs (Python 3.11/3.12)
-
-```powershell
-cd backend
-py -3.12 -m virtualenv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-pip install demucs
-```
-
-If `sphn` starts compiling from source → **stop** and use Path A or C.
-
-### Path C — Docker separation service (no local Demucs)
-
-Best when pip cannot install Demucs on the host.
-
-```powershell
-# Docker Desktop running
-cd <repo root>
-docker compose up demucs --build
-```
-
-In the backend terminal:
-
-```powershell
-$env:SEPARATION_SERVICE_URL="http://127.0.0.1:8091"
-cd backend
-.\.venv\Scripts\Activate.ps1
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-`GET /api/capabilities` should show `"separation_service": true`, `"can_separate": true`.
+API: http://127.0.0.1:8000/api/health · docs: http://127.0.0.1:8000/docs
 
-First separation downloads `htdemucs` weights inside the container (cached in a Docker volume).
+Processar URL ou upload exige ffmpeg, yt-dlp, librosa e Demucs local (`pip install -r requirements-demucs.txt`). Se a separação ou o ffmpeg faltarem, o job **falha** com instrução clara. Não carrega o fixture no lugar da música. O fixture é explícito: `POST /api/jobs` com `{"source":"fixture"}`.
 
-### Useful API endpoints
+Detalhes do pipeline e do Windows (evitar compilar o `sphn`): [`backend/README.md`](backend/README.md).
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `GET` | `/api/capabilities` | Demucs / Docker / yt-dlp / ffmpeg / `can_separate` |
-| `POST` | `/api/jobs` | `{ "source": "fixture" \| "url", "url"?: "..." }` |
-| `POST` | `/api/jobs/upload` | multipart file upload |
-| `GET` | `/api/jobs/{id}` | Job status / progress (`error` on hard failure) |
-| `GET` | `/api/jobs/{id}/score` | Shared JSON score when `done` |
-| `GET` | `/storage/{id}/…` | Stems + `score.json` |
+O `docker-compose.yml` da raiz foi removido. A imagem opcional continua descrita em `backend/services/demucs/`, mas não há mais compose para subir esse serviço. O `backend/README.md` ainda cita `docker compose up demucs`; esse comando não tem arquivo na raiz.
 
-## Controls (summary)
+Artefatos em `backend/storage/` (no `.gitignore`). A transcrição usa a stem **drums** e o rótulo das peças ainda é provisório.
 
-- **Play / Pausar** — start or pause transport (`AudioContext.currentTime` clock)
-- **Parar e Zerar** — stop and reset score / combo
-- **Treino** — built-in presets (Groove Verso, Rock + Virada, Hard Rock Ride, Música Completa)
-- **BPM** 45–180 · **Latência** −100…+100 ms · **Zoom Temporal** 0.8x–2.0x (visible window only)
-- **MIDI** device selector + last-note monitor
-- Checkboxes: Metrônomo, Som ao bater, Ouvir Guia
-- **Mixer** — mute/solo stems after Demucs jobs
-- Visual mode switchable live: Rock Band 3D | Melodics | Partitura
-- Keyboard fallback: Space kick, F/D snare, J/U hats, G/H/K toms, L ride, I crash
+## Controles
 
-## Architecture highlights
+- Play / pausa no relógio do `AudioContext`
+- Treinos, editor de chart e importação (arquivo, pacote `.sng`, busca no Enchor)
+- BPM, latência e velocidade sem mudar o tom, quando há áudio
+- MIDI, metrônomo e guia
+- Mixer das stems depois da separação no navegador
+- Modos: Rock Band 3D, Melodics e partitura
+- Teclado: espaço bumbo, F/D caixa, J/U chimbal, G/H/K tons, L ride, I crash
 
-- Single source of truth: `AudioContext.currentTime` + lookahead scheduler (~120 ms); `requestAnimationFrame` for rendering only
-- Shared JSON score contract (`version`, `title`, `bpm`, `timeSignature`, `audio` stems, `sections[]`, `notes[]`)
-- Code/identifiers in English; UI in Brazilian Portuguese (PT-BR)
+## Arquitetura
 
-## License
+- Relógio: `AudioContext.currentTime` + agendador com lookahead (~120 ms). `requestAnimationFrame` só desenha.
+- Contrato JSON (`version`, `title`, `bpm`, `timeSignature`, `audio`, `sections[]`, `notes[]`). `t` é o tempo dentro do compasso.
+- Código e comentários em inglês. Texto da interface em português do Brasil.
 
-See repository owner for licensing terms.
+## Licença
+
+Consulte o dono do repositório.

@@ -28,7 +28,7 @@ export type Note = {
   vel?: number;
 };
 
-/** Per-stem URLs from Demucs htdemucs (+ drumless mix as backing). */
+/** Per-stem URLs or object URLs (+ drumless mix as backing). */
 export type ScoreAudio = {
   drums: string | null;
   backing: string | null;
@@ -39,11 +39,6 @@ export type ScoreAudio = {
 
 export type StemId = "drums" | "bass" | "other" | "vocals";
 
-export type ScoreMeta = {
-  transcription?: "provisional" | string;
-  transcriptionNotePtBr?: string;
-};
-
 export type Score = {
   version: number;
   title: string;
@@ -52,8 +47,6 @@ export type Score = {
   audio: ScoreAudio;
   sections: Section[];
   notes: Note[];
-  /** Optional pipeline hints (e.g. provisional auto-transcription). */
-  meta?: ScoreMeta;
 };
 
 export type Judgment = "perfect" | "good" | "miss";

@@ -15,12 +15,12 @@ Apply these rules for **every** DrumTrainner change: MVP HTML, React frontend, F
 
 | Phase | Scope | Stack / location |
 |-------|--------|------------------|
-| **1 — MVP** | Single-file rhythm trainer: clock, MIDI/keyboard, hit judge, 3 visual modes, infinite loop presets | `mvp-phase1/index.html` only; no heavy deps |
-| **2 — AI engine + Web App** | YouTube → stems → JSON score; full web app | Vite React+TS in `frontend/`; Python FastAPI + yt-dlp + Demucs `htdemucs` → `drums`/`bass`/`other`/`vocals` + `drumless.mp3`; transcription from **drums** stem; optional Docker separation service |
+| **1 — MVP** | Single-file rhythm trainer. Removed from the repo; the behavior lives in the Vite app. | was `mvp-phase1/index.html` |
+| **2 — AI engine + Web App** | Live app: in-browser HTDemucs, chart import, trainer. Python backend still owns BPM detection and drum-stem transcription (not ported). | Vite React+TS in `frontend/` (Cloudflare Pages). FastAPI remains in `backend/` |
 | **3 — Smart training** | Bar similarity → auto sections; section loops + count-in; 50%–100% speed without pitch change | Clustering on 16th-note matrices (cosine/Jaccard) → Groove Verso / Refrão / Viradas; time-stretch loops |
 | **4 — Chart editor** | Grid editor, groove templates, undo, preview, export | `frontend/src/editor/`; JSON, `.chart`, and channel-10 MIDI round-trip through the existing importer |
 
-**Do not** ship Phase 2/3 application code while Phase 1 is the active deliverable unless explicitly requested. Document the roadmap in `references/architecture-and-roadmap.md`.
+The live site is **frontend only**. Do not delete `backend/` until the browser can detect BPM and build a playable chart from a drum stem. Document the roadmap in `references/architecture-and-roadmap.md`.
 
 ### 2. High-precision sync
 
@@ -86,8 +86,6 @@ Phases, sync model, score contract details, and folder layout: `references/archi
 ## Phase 2 checklist (quick)
 
 - [x] Vite React+TS frontend with modular audio / MIDI / judge / renderers
-- [x] FastAPI jobs API: create / status / score + storage URLs
-- [x] Pipeline wired: ingest → Demucs `htdemucs` (4 stems) or Docker service → BPM → JSON from drums stem (`sections[]` included)
-- [x] Fixture path for demo without GPU/Demucs (`backend/fixtures/`) — explicit only; URL/upload fails hard without separation
-- [x] Stem mixer (PT-BR) vs AudioContext; README documents Windows Demucs / Docker paths
-- [x] README documents Phase 1 Pages + Phase 2 local run
+- [x] In-browser HTDemucs (`frontend/src/separate/`) and stem mixer on `AudioContext`
+- [x] FastAPI pipeline still in `backend/`: ingest → Demucs → BPM → JSON from the drums stem. The browser does **not** call it
+- [ ] Port BPM detection and drum-stem chart generation into the browser before removing `backend/`
