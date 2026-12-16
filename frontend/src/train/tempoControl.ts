@@ -1,5 +1,9 @@
 import { clampSpeed, effectiveBpm } from "./speed";
 
+export const TEMPO_STEP = 5;
+export const TEMPO_PERCENTS = [50, 75, 100] as const;
+export type TempoPercent = (typeof TEMPO_PERCENTS)[number];
+
 const BPM_MIN = 40;
 const BPM_MAX = 320;
 
@@ -19,6 +23,22 @@ export function tempoFromFelt(baseBpm: number, felt: number, hasAudio: boolean):
   if (!hasAudio) return { bpm: clampFree(felt), rate: 1 };
   const base = Math.max(1, baseBpm);
   return { bpm: base, rate: clampSpeed(felt / base) };
+}
+
+/** Felt tempo after one tap of the stepper. Stays inside the same bounds as the old slider. */
+export function stepFelt(felt: number, direction: -1 | 1, bounds: { min: number; max: number }): number {
+  const current = Number.isFinite(felt) ? Math.round(felt) : bounds.min;
+  return Math.min(bounds.max, Math.max(bounds.min, current + direction * TEMPO_STEP));
+}
+
+/**
+ * 50 / 75 / 100 percent of the song tempo.
+ * With audio the rate changes and the chart BPM stays. Without audio the free BPM changes.
+ */
+export function percentOfSong(songBpm: number, percent: TempoPercent, hasAudio: boolean): { bpm: number; rate: number } {
+  const base = Number.isFinite(songBpm) && songBpm > 0 ? songBpm : 120;
+  if (hasAudio) return { bpm: base, rate: clampSpeed(percent / 100) };
+  return tempoFromFelt(base, Math.round((base * percent) / 100), false);
 }
 
 function clampFree(value: number): number {

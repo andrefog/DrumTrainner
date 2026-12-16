@@ -19,6 +19,7 @@ import {
   playheadBox,
 } from "../notation/geometry";
 import type { Score } from "../types/score";
+import { CollapseIcon } from "./toolIcons";
 
 type Clock = { currentBeat(): number; beatsPerBar: number };
 
@@ -30,11 +31,13 @@ type Props = {
   looping: boolean;
   clock: Clock;
   selection: { start: number; end: number } | null;
+  collapseLabel: string;
   onForm: (form: SheetForm) => void;
   onSelect: (start: number, end: number) => void;
+  onCollapse: () => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, looping, clock, selection, onForm, onSelect }: Props) {
+export const SheetView = memo(function SheetView({ score, form, colored, colors, looping, clock, selection, collapseLabel, onForm, onSelect, onCollapse }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
   const captions = useMemo(() => sectionCaptions(layout.measures), [layout]);
@@ -105,13 +108,18 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
 
   return (
     <div className="sheet" data-sheet-form={form}>
-      <div className="sheet-form" role="group" aria-label="Forma da partitura">
-        <button type="button" aria-pressed={form === "compact"} onClick={() => onForm("compact")}>
-          Compacta
+      <div className="sheet-form">
+        <button type="button" className="sheet-collapse" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
+          <CollapseIcon />
         </button>
-        <button type="button" aria-pressed={form === "expanded"} onClick={() => onForm("expanded")}>
-          Completa
-        </button>
+        <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
+          <button type="button" aria-pressed={form === "compact"} onClick={() => onForm("compact")}>
+            Compacta
+          </button>
+          <button type="button" aria-pressed={form === "expanded"} onClick={() => onForm("expanded")}>
+            Completa
+          </button>
+        </div>
       </div>
       <div
         className="sheet-scroll"

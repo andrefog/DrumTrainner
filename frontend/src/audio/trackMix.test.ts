@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMixRows, showTrackList } from "./mixRows";
+import { buildMixRows, mixForListenMode, showTrackList } from "./mixRows";
 import { isAudible, toggleMute, toggleSolo, type TrackMix } from "./trackMix";
 
 const open: TrackMix = { muted: { drums: false, bass: false, guitar: false }, solo: null };
@@ -47,5 +47,40 @@ describe("track mute and solo", () => {
     });
     expect(showTrackList(withGuitar)).toBe(true);
     expect(withGuitar.map((row) => row.id)).toEqual(["drums", "midi-1"]);
+  });
+
+  it("keeps one row when a separated stem and the chart MIDI share an instrument", () => {
+    const rows = buildMixRows({
+      mode: "stems",
+      separated: true,
+      stemIds: ["drums", "bass", "other", "vocals"],
+      parts: [
+        { id: "chart-Baixo", label: "Baixo" },
+        { id: "chart-Guitarra", label: "Guitarra" },
+        { id: "midi-4", label: "Baixo 2" },
+        { id: "chart-Teclado", label: "Teclado" },
+      ],
+      hasChart: true,
+    });
+    expect(rows.map((row) => `${row.label}:${row.kind}`)).toEqual([
+      "Bateria:audio",
+      "Voz:audio",
+      "Baixo:audio",
+      "Guitarra:audio",
+      "Teclado:midi",
+    ]);
+    const mix = mixForListenMode({ muted: { "chart-Baixo": false }, solo: "chart-Baixo" }, rows, "stems");
+    expect(mix.solo).toBeNull();
+  });
+
+  it("keeps the chart bass when that stem is not on the list", () => {
+    const rows = buildMixRows({
+      mode: "song",
+      separated: false,
+      stemIds: ["other"],
+      parts: [{ id: "chart-Baixo", label: "Baixo" }],
+      hasChart: true,
+    });
+    expect(rows.map((row) => `${row.label}:${row.kind}`)).toEqual(["Bateria:guide", "Música:audio", "Baixo:midi"]);
   });
 });
