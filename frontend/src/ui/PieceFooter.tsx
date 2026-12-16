@@ -55,7 +55,7 @@ export function PieceFooter({
             title={piece.label}
             onClick={() => onToggle(id)}
           >
-            <DrumPieceIcon className="piece-art" piece={id} color={color} size={40} decorative />
+            <DrumPieceIcon className="piece-art" piece={id} color={color} size={56} decorative />
             <span className="name">{piece.label}</span>
             {enabled ? null : <MuteMark />}
           </button>

@@ -81,7 +81,13 @@ export function PlayOverlay({
 function StageMascot({ sheet, label }: { sheet: string; label: string }) {
   return (
     <div className="stage-mascot" role="img" aria-label={label}>
-      <img src={sheet} alt="" draggable={false} />
+      <span className="mascot-halo" aria-hidden="true" />
+      <span className="mascot-spark mascot-spark-a" aria-hidden="true" />
+      <span className="mascot-spark mascot-spark-b" aria-hidden="true" />
+      <span className="mascot-spark mascot-spark-c" aria-hidden="true" />
+      <span className="mascot-frame">
+        <img src={sheet} alt="" draggable={false} />
+      </span>
     </div>
   );
 }

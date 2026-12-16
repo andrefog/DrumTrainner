@@ -5,7 +5,7 @@ import { roundRect } from "./helpers";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import { drawHighwayBackdrop } from "./skyDecor";
-import { mixHex, rgba, stagePalette } from "./stageLook";
+import { darkenHex, mixHex, rgba, stagePalette, type StagePalette } from "./stageLook";
 
 /** Rock Band–style highway. Drawing only — the clock stays in AudioContext. */
 export function drawRockBand(paint: Paint) {
@@ -65,10 +65,10 @@ export function drawRockBand(paint: Paint) {
       ctx.fill();
     }
 
+    ctx.lineWidth = 1.25;
     for (let i = 0; i <= count; i++) {
       ctx.beginPath();
-      ctx.strokeStyle = i === 0 || i === count ? palette.edge : palette.grid;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = palette.grid;
       ctx.moveTo(xAt(topY, i / count), topY);
       ctx.lineTo(xAt(bedBottom, i / count), bedBottom);
       ctx.stroke();
@@ -100,6 +100,8 @@ export function drawRockBand(paint: Paint) {
     drawNote(paint, note, y, xAt, hitY, slot.get(note.piece) ?? 0, count);
   }
 
+  fadeHorizon(ctx, w, topY, hitY, palette);
+
   for (let lane = 0; lane < count; lane++) {
     const id = lanes[lane];
     const x0 = xAt(hitY, lane / count);
@@ -108,31 +110,76 @@ export function drawRockBand(paint: Paint) {
     const pulse = id === "kick" ? judge.kickFlash : (judge.pieceFlash[id] ?? 0);
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = (dim ? 0.22 : 0.32) + pulse * 0.34;
-    roundRect(ctx, x0 + rw * 0.06, hitY - 18, rw * 0.88, 40, 14);
-    ctx.fill();
-    ctx.globalAlpha = (dim ? 0.4 : 0.78) + pulse * 0.2;
-    roundRect(ctx, x0 + rw * 0.14, hitY - 12, rw * 0.72, 26, 10);
-    ctx.fill();
-    ctx.globalAlpha = dim ? 0.45 : 0.95;
-    ctx.lineWidth = 2 + pulse * 3;
-    ctx.stroke();
-    if (pulse > 0.2 && !dim) {
-      ctx.globalAlpha = pulse * 0.7;
-      ctx.beginPath();
-      ctx.arc((x0 + x1) / 2, hitY, 22 + pulse * 16, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = pulse * 0.85;
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc((x0 + x1) / 2, hitY, 6 + pulse * 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+    const padW = Math.max(16, rw * 0.72);
+    const padH = 22;
+    drawArcadeKey(ctx, x0 + (rw - padW) / 2, hitY - padH / 2, padW, padH, color, dim, pulse);
   }
+}
+
+/** Paint the sky back over the lane tops so the highway rises instead of ending in a hard cut. */
+function fadeHorizon(ctx: CanvasRenderingContext2D, w: number, topY: number, hitY: number, palette: StagePalette) {
+  const reach = topY + (hitY - topY) * 0.32;
+  const mid = palette.skyMid ?? palette.skyTop;
+  ctx.save();
+  const fade = ctx.createLinearGradient(0, 0, 0, reach);
+  fade.addColorStop(0, palette.skyTop);
+  fade.addColorStop(0.5, rgba(mid, 0.45));
+  fade.addColorStop(1, rgba(mid, 0));
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, w, reach);
+  ctx.restore();
+}
+
+/**
+ * Arcade key on the hit line. The face stays centered on `y` so notes still meet it.
+ * The base is a 5px-deep darkened slab. Glow is one shadow on the face, not on every note.
+ */
+function drawArcadeKey(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  dim: boolean,
+  pulse: number,
+) {
+  const radius = Math.min(10, h / 2, w / 2);
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = dim ? 0.42 : 1;
+  ctx.fillStyle = darkenHex(color, 0.35);
+  roundRect(ctx, x, y + 5, w, h, radius);
+  ctx.fill();
+
+  const face = ctx.createLinearGradient(0, y, 0, y + h);
+  face.addColorStop(0, mixHex(color, "#ffffff", dim ? 0.1 : 0.42));
+  face.addColorStop(1, color);
+  ctx.fillStyle = face;
+  if (!dim) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14 + pulse * 6;
+  }
+  roundRect(ctx, x, y, w, h, radius);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y + 1.5);
+  ctx.lineTo(x + w - radius, y + 1.5);
+  ctx.stroke();
+
+  if (pulse > 0.2 && !dim) {
+    ctx.globalAlpha = pulse * 0.7;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, 10 + pulse * 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function yForBeat(nowBeat: number, noteBeat: number, topY: number, hitY: number, vis: number) {
