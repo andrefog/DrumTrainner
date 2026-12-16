@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { downloadChart, EnchorError, probeSeparateStems, searchDrumCharts } from "../enchor/client";
-import { ENCHOR_PAGE_SIZE } from "../enchor/links";
+import { downloadChart, EnchorError, isAbortError, probeSeparateStems } from "../enchor/client";
+import { ENCHOR_EMPTY } from "../enchor/copy";
+import { searchRankedDrumCharts } from "../enchor/ranked";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
 import type { NamedBytes } from "../import/bytes";
 
@@ -32,11 +33,13 @@ export function EnchorSearch({ disabled, onPackage }: Props) {
   const [stems, setStems] = useState<Record<string, StemFlag>>({});
   const probed = useRef(new Set<string>());
   const alive = useRef(true);
+  const searchAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      searchAbort.current?.abort();
     };
   }, []);
 
@@ -60,21 +63,26 @@ export function EnchorSearch({ disabled, onPackage }: Props) {
       setError("Digite o nome da música, o artista ou o charter.");
       return;
     }
+    searchAbort.current?.abort();
+    const ctrl = new AbortController();
+    searchAbort.current = ctrl;
     setSearching(true);
     setError("");
     setErrorLink(null);
     try {
-      const result = await searchDrumCharts(text, nextPage);
+      const result = await searchRankedDrumCharts(text, nextPage, fetch, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setPage(nextPage);
       setTotal(result.total);
       setHits((current) => (nextPage === 1 ? result.hits : mergeHits(current, result.hits)));
-      setCanMore(result.hits.length === ENCHOR_PAGE_SIZE && nextPage * ENCHOR_PAGE_SIZE < result.total);
-      if (nextPage === 1 && result.hits.length === 0) setError("Nenhum chart de bateria para essa busca.");
+      setCanMore(result.hasMore);
+      if (nextPage === 1 && result.hits.length === 0) setError(ENCHOR_EMPTY);
     } catch (err) {
+      if (ctrl.signal.aborted || isAbortError(err)) return;
       setError(err instanceof Error ? err.message : "Não foi possível buscar no Enchor.");
       setErrorLink(err instanceof EnchorError ? err.directUrl : null);
     } finally {
-      setSearching(false);
+      if (searchAbort.current === ctrl) setSearching(false);
     }
   }
 

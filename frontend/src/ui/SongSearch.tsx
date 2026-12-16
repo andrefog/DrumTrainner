@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { editedLabel, matchingLocalCharts, type LocalChart } from "../charts/library";
-import { downloadChart, EnchorError, searchDrumCharts } from "../enchor/client";
+import { downloadChart, EnchorError, isAbortError } from "../enchor/client";
+import { searchRankedDrumCharts } from "../enchor/ranked";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
 import type { NamedBytes } from "../import/bytes";
-import { rankTitles } from "../search/titleMatch";
 import type { Song } from "../song/types";
+import { songSearchNotes, type EnchorSearchStatus } from "./songSearchNotes";
 
 export function SongSearch({
   disabled,
@@ -23,7 +24,9 @@ export function SongSearch({
 }) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<DrumChartHit[]>([]);
-  const [error, setError] = useState("");
+  const [status, setStatus] = useState<EnchorSearchStatus>("idle");
+  const [searchError, setSearchError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState("");
   const [renameId, setRenameId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -31,51 +34,54 @@ export function SongSearch({
   useEffect(() => {
     const text = query.trim();
     if (!text) return;
-    let alive = true;
+    const ctrl = new AbortController();
     const handle = window.setTimeout(() => {
-      void searchDrumCharts(text, 1)
+      setStatus("loading");
+      setSearchError("");
+      void searchRankedDrumCharts(text, 1, fetch, ctrl.signal)
         .then((result) => {
-          if (!alive) return;
-          const ranked = rankTitles(text, result.hits);
-          const seen = new Set<string>();
-          const unique = ranked.filter((hit) => {
-            if (seen.has(hit.md5)) return false;
-            seen.add(hit.md5);
-            return true;
-          });
-          setHits(unique);
-          setError(unique.length ? "" : "Nenhuma música com esse começo.");
+          if (ctrl.signal.aborted) return;
+          setHits(result.hits);
+          setStatus("ready");
         })
         .catch((err: unknown) => {
-          if (!alive) return;
+          if (ctrl.signal.aborted || isAbortError(err)) return;
           setHits([]);
-          setError(err instanceof Error ? err.message : "Não foi possível buscar.");
+          setStatus("error");
+          setSearchError(err instanceof Error ? err.message : "Não foi possível buscar.");
         });
     }, 280);
     return () => {
-      alive = false;
+      ctrl.abort();
       window.clearTimeout(handle);
     };
   }, [query]);
 
   async function load(hit: DrumChartHit) {
     setBusy(hit.md5);
-    setError("");
+    setLoadError("");
     try {
       const data = await downloadChart(hit, () => {});
       onPick({ name: sngFileName(hit), data });
     } catch (err) {
       const link = err instanceof EnchorError ? err.directUrl : hit.downloadUrl;
-      setError(err instanceof Error ? err.message : "Não foi possível baixar.");
-      if (link) setError((current) => `${current} ${link}`);
+      const message = err instanceof Error ? err.message : "Não foi possível baixar.";
+      setLoadError(link ? `${message} ${link}` : message);
     } finally {
       setBusy("");
     }
   }
 
-  const visible = query.trim() ? hits : [];
-  const edited = query.trim() ? matchingLocalCharts(query, local) : [];
-  const message = query.trim() && !visible.length && !edited.length ? error : "";
+  const trimmed = query.trim();
+  const visible = trimmed ? hits : [];
+  const edited = trimmed ? matchingLocalCharts(query, local) : [];
+  const notes = songSearchNotes({
+    query,
+    localCount: edited.length,
+    enchorStatus: trimmed ? status : "idle",
+    enchorCount: visible.length,
+    enchorError: trimmed ? searchError : "",
+  });
 
   return (
     <div className="menu-search">
@@ -87,7 +93,9 @@ export function SongSearch({
         disabled={disabled || Boolean(busy)}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {message ? <p className="menu-error" role="alert">{message}</p> : null}
+      {notes.local ? <p className="menu-note">{notes.local}</p> : null}
+      {notes.enchor ? <p className={status === "error" ? "menu-error" : "menu-note"} role={status === "error" ? "alert" : undefined}>{notes.enchor}</p> : null}
+      {loadError ? <p className="menu-error" role="alert">{loadError}</p> : null}
       <ul className="menu-hits">
         {edited.map((chart) => (
           <li key={chart.id} data-edited="yes">

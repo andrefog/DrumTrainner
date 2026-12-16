@@ -37,11 +37,21 @@ type FetchLike = typeof fetch;
  * When the document is cross-origin isolated, skip that call and use the same-origin
  * proxy (`/enchor-api`). Vite serves it in dev; Pages Functions serve it in production.
  */
-export async function fetchEnchorJson(path: string, body: unknown, fetchImpl: FetchLike = fetch): Promise<unknown> {
+export function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+export async function fetchEnchorJson(
+  path: string,
+  body: unknown,
+  fetchImpl: FetchLike = fetch,
+  signal?: AbortSignal,
+): Promise<unknown> {
   const init: RequestInit = {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   };
   if (!pageIsIsolated()) {
     const direct = await readJson(() => fetchImpl(`${ENCHOR_API}${path}`, init));
@@ -56,8 +66,13 @@ export async function fetchEnchorJson(path: string, body: unknown, fetchImpl: Fe
   throw new EnchorError(BLOCKED_SEARCH, "blocked");
 }
 
-export async function searchDrumCharts(query: string, page: number, fetchImpl: FetchLike = fetch): Promise<EnchorPage> {
-  const json = await fetchEnchorJson("/search", enchorSearchBody(query, page), fetchImpl);
+export async function searchDrumCharts(
+  query: string,
+  page: number,
+  fetchImpl: FetchLike = fetch,
+  signal?: AbortSignal,
+): Promise<EnchorPage> {
+  const json = await fetchEnchorJson("/search", enchorSearchBody(query, page), fetchImpl, signal);
   try {
     return mapEnchorSearch(json);
   } catch (err) {
@@ -216,7 +231,8 @@ async function readJson(load: () => Promise<Response>): Promise<ReadResult> {
   let res: Response;
   try {
     res = await load();
-  } catch {
+  } catch (err) {
+    if (isAbortError(err)) throw err;
     return { kind: "retry" };
   }
   if (res.status === 429) return { kind: "rate" };
