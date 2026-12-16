@@ -62,7 +62,33 @@ export function StaffIcon() {
 export function MixIcon() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path d="M6 16V8M12 18V6M18 14v-4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M6 4.5v15M12 4.5v15M18 4.5v15" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="6" cy="9" r="2.3" fill="currentColor" />
+      <circle cx="12" cy="14.5" r="2.3" fill="currentColor" />
+      <circle cx="18" cy="8" r="2.3" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function StarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path
+        d="M12 3.4l2.1 4.4 4.8.7-3.5 3.4.8 4.8L12 14.4 7.8 16.7l.8-4.8L5.1 8.5l4.8-.7z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function CollapseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M8 9h8M8 12h8M8 15h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

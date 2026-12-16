@@ -1,0 +1,142 @@
+import type { ReactNode } from "react";
+import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
+import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StarIcon, StopIcon } from "./toolIcons";
+import { LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
+import { BpmStepper } from "./BpmStepper";
+import { ViewModeSwitch } from "./ViewModeSwitch";
+import type { VisualMode } from "../types/score";
+
+export function PlayTopBar({
+  title,
+  canEdit,
+  learnLabel,
+  playing,
+  countIn,
+  loop,
+  loopError,
+  songBpm,
+  rate,
+  freeBpm,
+  hasAudio,
+  metronome,
+  mode,
+  scoreOpen,
+  scoreLabel,
+  onMenu,
+  onEdit,
+  onLearn,
+  onPlay,
+  onStop,
+  onLoop,
+  onTempo,
+  onMetronome,
+  onMode,
+  onToggleScore,
+  mixer,
+}: {
+  title: string;
+  canEdit: boolean;
+  learnLabel: string | null;
+  playing: boolean;
+  countIn: boolean;
+  loop: LoopMarks;
+  loopError: string;
+  songBpm: number;
+  rate: number;
+  freeBpm: number;
+  hasAudio: boolean;
+  metronome: boolean;
+  mode: VisualMode;
+  scoreOpen: boolean;
+  scoreLabel: string;
+  onMenu: () => void;
+  onEdit: () => void;
+  onLearn: () => void;
+  onPlay: () => void;
+  onStop: () => void;
+  onLoop: (marks: LoopMarks, error: string) => void;
+  onTempo: (bpm: number, rate: number) => void;
+  onMetronome: (on: boolean) => void;
+  onMode: (mode: VisualMode) => void;
+  onToggleScore: () => void;
+  mixer: ReactNode;
+}) {
+  const passage = spanPreview(loop) != null;
+  const playLabel = countIn ? "Contagem" : playing ? "Pausar" : "Tocar";
+  return (
+    <header className="play-top" data-screen="topbar">
+      <div className="top-left">
+        <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
+          <MenuIcon />
+        </button>
+        <div className="song-stack">
+          <div className="song-pill">
+            <button type="button" className="song-pill-main" title={title} onClick={onMenu}>
+              <NoteIcon size={18} />
+              <span>{title}</span>
+            </button>
+            {canEdit ? (
+              <button type="button" className="song-edit" aria-label="Editar chart" title="Editar chart" onClick={onEdit}>
+                <PencilIcon />
+              </button>
+            ) : null}
+          </div>
+          {learnLabel ? (
+            <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
+              <StarIcon />
+              <span>Aprender</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="top-center">
+        <button type="button" className="round-btn play-btn" data-tone="red" aria-label={playLabel} title={playLabel} onClick={onPlay}>
+          {playing && !countIn ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        <button type="button" className="round-btn" data-tone="orange" aria-label="Parar" title="Parar" onClick={onStop}>
+          <StopIcon />
+        </button>
+        <button
+          type="button"
+          className={`round-btn loop-btn${loop.enabled ? " is-on" : ""}`}
+          aria-label="Loop"
+          title="Loop"
+          aria-pressed={loop.enabled}
+          onClick={() => {
+            const result = toggleLoop(loop);
+            onLoop(result.marks, result.error ?? "");
+          }}
+        >
+          <LoopIcon />
+          {passage ? <span className="loop-ab">A-B</span> : null}
+        </button>
+        <BpmStepper songBpm={songBpm} rate={rate} freeBpm={freeBpm} hasAudio={hasAudio} onTempo={onTempo} />
+        {loopError ? <p className="transport-error" role="status">{loopError}</p> : null}
+      </div>
+      <div className="top-right">
+        <button
+          type="button"
+          className={`round-btn is-metro${metronome ? " is-on" : ""}`}
+          aria-label="Metrônomo"
+          title="Metrônomo"
+          aria-pressed={metronome}
+          onClick={() => onMetronome(!metronome)}
+        >
+          <MetronomeIcon />
+        </button>
+        {mixer}
+        <ViewModeSwitch mode={mode} onMode={onMode} />
+        <button
+          type="button"
+          className="round-btn"
+          aria-label={scoreLabel}
+          title={scoreLabel}
+          aria-pressed={scoreOpen}
+          onClick={onToggleScore}
+        >
+          <CollapseIcon />
+        </button>
+      </div>
+    </header>
+  );
+}

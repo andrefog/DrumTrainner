@@ -17,6 +17,8 @@ export function AppMenu({
   onDrills,
   onMapping,
   onSettings,
+  onHelp,
+  onKit,
   onTheme,
   onProfiles,
   onLearn,
@@ -35,6 +37,8 @@ export function AppMenu({
   onDrills: () => void;
   onMapping: () => void;
   onSettings: () => void;
+  onHelp: () => void;
+  onKit: () => void;
   onTheme: (theme: ThemeId) => void;
   onProfiles: () => void;
   onLearn: () => void;
@@ -79,6 +83,8 @@ export function AppMenu({
           <button type="button" className="menu-item kid-card" onClick={onDrills}>Treinos</button>
           <button type="button" className="menu-item kid-card" onClick={onMapping}>Dispositivo</button>
           <button type="button" className="menu-item kid-card" onClick={onSettings}>Configurações</button>
+          <button type="button" className="menu-item kid-card" onClick={onKit}>Kit</button>
+          <button type="button" className="menu-item kid-card" onClick={onHelp}>Ajuda</button>
           <button type="button" className="menu-item kid-card" onClick={onProfiles}>Trocar perfil</button>
         </div>
         <div className="menu-theme" role="group" aria-label="Tema">

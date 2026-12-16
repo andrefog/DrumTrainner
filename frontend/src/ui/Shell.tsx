@@ -22,6 +22,7 @@ import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
 import { GameScreen } from "./GameScreen";
+import { KitPanel } from "./KitPanel";
 import { AppMenu } from "./AppMenu";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
@@ -43,6 +44,7 @@ export function Shell() {
   const [mapping, setMapping] = useState(false);
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
+  const [kit, setKit] = useState(false);
   const [learning, setLearning] = useState<"trail" | "song" | null>(null);
   const charts = useLocalCharts();
   const [menuError, setMenuError] = useState("");
@@ -155,12 +157,10 @@ export function Shell() {
           sheetForm={ui.sheetForm}
           colors={colors}
           covered={drills || learning != null}
-          theme={theme}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
-          onSettings={() => { setMenu(false); setSettings(true); }}
-          onHelp={() => setHelp(true)}
+          theme={theme}
           learnLabel={trainer.chart ? COPY.song.learnThis : player?.kind === "kid" ? COPY.trail.entry : null}
           onLearn={() => openLearn(trainer.chart ? "song" : "trail")}
           onMenu={() => { setMenuError(""); setMenu(true); }}
@@ -188,6 +188,8 @@ export function Shell() {
             onDrills={() => { setMenu(false); setDrills(true); }}
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
+            onHelp={() => { setMenu(false); setHelp(true); }}
+            onKit={() => { setMenu(false); setKit(true); }}
             onTheme={(next) => save({ theme: next })}
             onProfiles={() => { setMenu(false); setLearning(null); setPicking(true); }}
             onLearn={() => openLearn("trail")}
@@ -329,6 +331,16 @@ export function Shell() {
         {help ? (
           <Modal title="Como tocar" onClose={() => setHelp(false)}>
             <p>Toque em Tocar. O personagem conta e a música começa. Bata no pad quando a nota chegar na linha. O loop repete o trecho. A velocidade deixa mais devagar sem mudar o som.</p>
+          </Modal>
+        ) : null}
+        {kit ? (
+          <Modal title="Kit" onClose={() => setKit(false)}>
+            <KitPanel
+              active={trainer.activePieces}
+              warning={trainer.kitWarning}
+              onChange={trainer.applyPieces}
+              onDismiss={() => trainer.setKitWarning(false)}
+            />
           </Modal>
         ) : null}
         {!learning && trainer.openSummary ? (

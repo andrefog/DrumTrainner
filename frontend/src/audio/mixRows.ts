@@ -42,10 +42,26 @@ export function buildMixRows(input: {
     if (input.stemIds.includes("bass")) rows.push({ id: "bass", label: "Baixo", stem: "bass", kind: "audio" });
     if (input.stemIds.includes("other")) rows.push({ id: "other", label: "Guitarra", stem: "other", kind: "audio" });
   }
+  const covered = coveredFamilies(rows);
   for (const part of input.parts) {
+    if (covered.has(instrumentFamily(part.label))) continue;
     rows.push({ id: part.id, label: part.label, stem: null, kind: "midi" });
   }
   return rows;
+}
+
+/** "Baixo 2" is the same instrument as "Baixo". The number is only a MIDI disambiguator. */
+export function instrumentFamily(label: string): string {
+  return label.replace(/\s+\d+$/u, "");
+}
+
+/** Audio stem already on the list. The chart's MIDI twin would be a second row with its own mute. */
+function coveredFamilies(rows: readonly MixRow[]): Set<string> {
+  const covered = new Set<string>();
+  for (const row of rows) {
+    if (row.kind === "audio" && row.stem) covered.add(instrumentFamily(row.label));
+  }
+  return covered;
 }
 
 /** Headphones stay hidden when the only row would be the drum guide itself. */
@@ -78,6 +94,7 @@ export function mixForListenMode(mix: TrackMix, rows: readonly MixRow[], mode: L
     if (row.kind === "midi") muted[row.id] = mode !== "none";
     if (row.id === "song") muted[row.id] = mode !== "song";
   }
-  const solo = mix.solo && muted[mix.solo] ? null : mix.solo;
+  const present = new Set(rows.map((row) => row.id));
+  const solo = mix.solo && present.has(mix.solo) && !muted[mix.solo] ? mix.solo : null;
   return { muted, solo };
 }

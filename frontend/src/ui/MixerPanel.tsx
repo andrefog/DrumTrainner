@@ -1,8 +1,6 @@
 import { DIFFICULTY_LABELS, type Difficulty } from "../import/drumMap";
 import type { ImportTrack } from "../import/session";
-import type { ListenMode, MixRow } from "../audio/mixRows";
-import type { TrackMix } from "../audio/trackMix";
-import { TrackList } from "./TrackList";
+import type { ListenMode } from "../audio/mixRows";
 
 const AUDIO_ACCEPT = ".mp3,.ogg,.opus,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav";
 const NUDGES = [-100, -10, 10, 100] as const;
@@ -14,9 +12,6 @@ export function MixerPanel({
   track,
   listenMode,
   listenOptions,
-  rows,
-  mix,
-  guideNotice,
   separatePhase,
   separateDetail,
   separateHint,
@@ -30,8 +25,6 @@ export function MixerPanel({
   onDifficulty,
   onTrack,
   onListen,
-  onMute,
-  onSolo,
   onSeparate,
   onLoad,
   onShift,
@@ -44,9 +37,6 @@ export function MixerPanel({
   track: number;
   listenMode: ListenMode;
   listenOptions: { id: ListenMode; label: string }[];
-  rows: MixRow[];
-  mix: TrackMix;
-  guideNotice: boolean;
   separatePhase: string;
   separateDetail: string;
   separateHint: string;
@@ -60,8 +50,6 @@ export function MixerPanel({
   onDifficulty: (id: Difficulty) => void;
   onTrack: (index: number) => void;
   onListen: (mode: ListenMode) => void;
-  onMute: (id: string) => void;
-  onSolo: (id: string) => void;
   onSeparate: () => void;
   onLoad: (file: File) => void;
   onShift: (delta: number) => void;
@@ -71,8 +59,7 @@ export function MixerPanel({
   const separating = separatePhase === "download" || separatePhase === "separate";
   const progress = separating ? separateDetail || "Separando a bateria…" : "";
   return (
-    <div className="drawer-body" data-screen="mixer" aria-label="Mixer">
-      <h2>Mixer</h2>
+    <div className="drawer-body" data-screen="mixer" aria-label="Mix / Demucs">
       {difficulties.length > 0 ? (
         <label className="slider-row">
           Dificuldade
@@ -127,20 +114,8 @@ export function MixerPanel({
       {backingName ? <p className="drawer-hint">{backingName}</p> : null}
       {separateBlocked ? <p className="drawer-hint" role="status">{separateBlocked}</p> : null}
       {separateHint ? <p className="drawer-hint" role="status">{separateHint}</p> : null}
+      {progress ? <p className="drawer-hint" role="status">{progress}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
-      {rows.length === 0 ? <p className="drawer-hint">Nenhuma faixa ainda. Carregue um áudio ou um chart com outros instrumentos.</p> : null}
-      {rows.length > 0 ? (
-        <TrackList
-          rows={rows}
-          mix={mix}
-          notice={guideNotice}
-          progress={progress}
-          blocked=""
-          onMute={onMute}
-          onSolo={onSolo}
-          onSeparate={canSeparate && !separating ? onSeparate : undefined}
-        />
-      ) : null}
       {audioOn ? (
         <div className="sync-box">
           <h3>Sincronizar áudio</h3>

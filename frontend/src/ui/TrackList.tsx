@@ -1,6 +1,8 @@
 import { FULL_MIX_DRUMS_NOTE } from "../audio/guideDrums";
 import type { MixRow } from "../audio/mixRows";
 import { isAudible, type TrackMix } from "../audio/trackMix";
+import { BandInstrumentIcon, type IconTheme } from "./BandInstrumentIcons";
+import { iconForMixRow } from "./trackIcon";
 import { HeadphonesIcon, SpeakerOffIcon } from "./transportIcons";
 
 export function TrackList({
@@ -9,6 +11,7 @@ export function TrackList({
   notice,
   progress,
   blocked,
+  iconTheme,
   onMute,
   onSolo,
   onSeparate,
@@ -18,6 +21,7 @@ export function TrackList({
   notice: boolean;
   progress: string;
   blocked: string;
+  iconTheme: IconTheme;
   onMute: (id: string) => void;
   onSolo: (id: string) => void;
   onSeparate?: () => void;
@@ -41,6 +45,9 @@ export function TrackList({
           const quiet = !isAudible(mix, row.id);
           return (
             <li key={row.id} className={`track-row${solo ? " is-solo" : ""}${quiet ? " is-quiet" : ""}`} data-track={row.id}>
+              <span className="track-mark" aria-hidden="true">
+                <BandInstrumentIcon instrument={iconForMixRow(row)} theme={iconTheme} size={26} />
+              </span>
               <span className="track-name">{row.label}</span>
               <button
                 type="button"
