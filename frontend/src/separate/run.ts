@@ -1,5 +1,6 @@
 import { channelsToStereo, DEMUCS_SAMPLE_RATE, resampleStereo } from "./audio";
 import { separateStems, terminateSeparator, type SeparationHandlers, type SeparationOutput } from "./client";
+import { reuseCachedStems } from "./cacheReuse";
 import { sha256Hex } from "./hash";
 import { clearSeparations, listSeparationUsage, readSeparation, separationBytes, writeSeparation, type StoredSeparation } from "./idb";
 import { cachedModelBytes, clearModelCache } from "./modelCache";
@@ -18,6 +19,8 @@ export async function separateFile(options: {
   context: AudioContext;
   keepFour: boolean;
   handlers: SeparationHandlers;
+  /** Resolve only when this audio is already in the stem cache. */
+  cacheOnly?: boolean;
 }): Promise<{ cancel: () => void; done: Promise<ReadySeparation> }> {
   const source = await options.file.arrayBuffer();
   const hash = await sha256Hex(source);
@@ -27,7 +30,10 @@ export async function separateFile(options: {
   const stereo = resampleStereo(channelsToStereo(channels), fullMix.sampleRate, DEMUCS_SAMPLE_RATE);
 
   const cached = await readSeparation(hash).catch(() => null);
-  if (cached && (!options.keepFour || cached.bass)) {
+  if (options.cacheOnly && !reuseCachedStems(cached, options.keepFour)) {
+    throw new Error("Essa separação ainda não está no cache deste navegador.");
+  }
+  if (cached && reuseCachedStems(cached, options.keepFour)) {
     options.handlers.onProgress?.(1, 1, 1);
     return {
       cancel: () => {},

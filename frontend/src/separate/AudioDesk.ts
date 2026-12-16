@@ -119,9 +119,10 @@ export class AudioDesk {
     this.emit();
   }
 
-  async run(context: AudioContext): Promise<ReadySeparation | null> {
+  async run(context: AudioContext, options?: { cacheOnly?: boolean }): Promise<ReadySeparation | null> {
     const file = this.file;
-    if (!file || !this.support.ok) return null;
+    if (!file) return null;
+    if (!this.support.ok && !options?.cacheOnly) return null;
     this.error = "";
     this.phase = "download";
     this.detail = "Preparando o áudio…";
@@ -131,6 +132,7 @@ export class AudioDesk {
         file,
         context,
         keepFour: this.keepFour,
+        cacheOnly: options?.cacheOnly,
         handlers: {
           onDownload: (loaded, total) => {
             this.phase = "download";

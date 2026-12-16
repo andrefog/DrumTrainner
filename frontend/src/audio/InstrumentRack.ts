@@ -1,0 +1,119 @@
+import { LOOKAHEAD_S } from "../pieces/mapping";
+import type { AudioClock } from "./AudioClock";
+import type { InstrumentNote, InstrumentPart } from "./instrumentParts";
+
+/**
+ * One gain per melodic part, scheduled on the same lookahead as the drum guide.
+ * Mute and solo only move those gains. The drum chart stays on the kit synth.
+ */
+export class InstrumentRack {
+  private parts: InstrumentPart[] = [];
+  private audible = new Set<string>();
+  private scheduled = new Set<string>();
+  private cursor = new Map<string, number>();
+  private gains = new Map<string, GainNode>();
+  private live: { stop: (when?: number) => void }[] = [];
+  private master: GainNode | null = null;
+
+  constructor(private clock: AudioClock) {}
+
+  load(parts: InstrumentPart[]) {
+    this.silence();
+    this.parts = parts;
+    this.audible = new Set();
+  }
+
+  setAudible(ids: ReadonlySet<string>) {
+    this.audible = new Set(ids);
+    this.applyGains();
+  }
+
+  silence() {
+    this.scheduled.clear();
+    this.cursor.clear();
+    const at = this.clock.ctx?.currentTime ?? 0;
+    for (const node of this.live) {
+      try {
+        node.stop(at);
+      } catch {
+        /* already finished */
+      }
+    }
+    this.live = [];
+  }
+
+  schedule() {
+    if (!this.clock.playing || this.clock.paused || !this.parts.length) return;
+    const ctx = this.clock.ctx;
+    if (!ctx) return;
+    this.ensure(ctx);
+    const now = this.clock.now();
+    const horizon = now + LOOKAHEAD_S + 0.02;
+    for (const part of this.parts) {
+      if (!this.audible.has(part.id)) continue;
+      const gain = this.gains.get(part.id);
+      if (!gain) continue;
+      let index = this.cursor.get(part.id) ?? 0;
+      while (index < part.notes.length && this.clock.timeForBeat(part.notes[index].beat) < now - 0.05) index += 1;
+      this.cursor.set(part.id, index);
+      for (let i = index; i < part.notes.length; i++) {
+        const note = part.notes[i];
+        const when = this.clock.timeForBeat(note.beat);
+        if (when > horizon) break;
+        const key = `${part.id}:${i}`;
+        if (this.scheduled.has(key)) continue;
+        this.scheduled.add(key);
+        this.play(ctx, gain, when, note);
+      }
+    }
+  }
+
+  private ensure(ctx: AudioContext) {
+    if (!this.master) {
+      this.master = ctx.createGain();
+      this.master.gain.value = 0.35;
+      this.master.connect(ctx.destination);
+    }
+    const live = new Set(this.parts.map((part) => part.id));
+    for (const [id, gain] of this.gains) {
+      if (live.has(id)) continue;
+      gain.disconnect();
+      this.gains.delete(id);
+    }
+    for (const part of this.parts) {
+      if (this.gains.has(part.id)) continue;
+      const gain = ctx.createGain();
+      gain.gain.value = this.audible.has(part.id) ? 1 : 0;
+      gain.connect(this.master);
+      this.gains.set(part.id, gain);
+    }
+  }
+
+  private applyGains() {
+    const ctx = this.clock.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const [id, gain] of this.gains) {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(this.audible.has(id) ? 1 : 0, now);
+    }
+  }
+
+  private play(ctx: AudioContext, bus: GainNode, when: number, note: InstrumentNote) {
+    const osc = ctx.createOscillator();
+    const tone = ctx.createGain();
+    osc.type = note.midi < 52 ? "triangle" : "sine";
+    osc.frequency.setValueAtTime(440 * 2 ** ((note.midi - 69) / 12), when);
+    const peak = 0.08 + (note.velocity / 127) * 0.12;
+    const dur = Math.max(0.06, Math.min(1.6, note.durationBeats * this.clock.beatDuration(note.beat)));
+    tone.gain.setValueAtTime(0.0001, when);
+    tone.gain.exponentialRampToValueAtTime(peak, when + 0.02);
+    tone.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    osc.connect(tone);
+    tone.connect(bus);
+    osc.start(when);
+    osc.stop(when + dur + 0.02);
+    this.live.push(osc);
+    if (this.live.length > 64) this.live.splice(0, this.live.length - 64);
+  }
+}

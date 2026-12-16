@@ -24,6 +24,8 @@ export class StemRouter {
   fullMixEnabled = false;
   masterVolume = 0.85;
   suspended = false;
+  /** Song audio chosen as "sem áudio", independent of the kit fallback. */
+  silenced = false;
 
   constructor(initial: StemMuteState) {
     this.mute = { ...initial };
@@ -65,6 +67,10 @@ export class StemRouter {
 
   setSuspended(on: boolean) {
     this.suspended = on;
+  }
+
+  setSilenced(on: boolean) {
+    this.silenced = on;
   }
 
   setFullMix(on: boolean, available: boolean) {

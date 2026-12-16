@@ -1,4 +1,6 @@
 import { AudioClock } from "../audio/AudioClock";
+import { InstrumentRack } from "../audio/InstrumentRack";
+import type { InstrumentPart } from "../audio/instrumentParts";
 import { isFullKit, kitAudioChoice, voicedPieces } from "../audio/kitPlayback";
 import { nextTransport, restartFileSec, type TransportHold } from "../audio/restart";
 import { startPositionSec, type StartMode } from "../audio/leadIn";
@@ -37,6 +39,7 @@ export class GameEngine {
   clock = new AudioClock();
   synth = new Synth(this.clock);
   stems = new StemMixer(this.clock);
+  instruments = new InstrumentRack(this.clock);
   loop = new ScoreLoop(this.clock, this.synth);
   judge = new HitJudge(this.clock, this.synth, this.loop);
   input = new InputHub(this.clock, this.judge);
@@ -210,7 +213,7 @@ export class GameEngine {
     if (!once) this.clock.setTransport(null);
     this.clock.stop();
     this.restartPending = false;
-    this.stems.stop();
+    this.stopBackline();
     if (!keepAudio) this.stems.resetMixControls();
     this.judge.reset();
     this.clock.silentBeforeBeat = null;
@@ -313,7 +316,7 @@ export class GameEngine {
     this.countIn.lock = false;
     this.synth.cancelSticks();
     this.clock.stop();
-    this.stems.stop();
+    this.stopBackline();
     this.parkedIntro = false;
     this.loop.resetQueue();
     this.judge.reset();
@@ -328,7 +331,7 @@ export class GameEngine {
     if (this.clock.playing && !this.clock.paused) return;
     if (!this.parkedIntro && this.clock.paused) return;
     this.clock.stop();
-    this.stems.stop();
+    this.stopBackline();
     this.parkedIntro = false;
     this.loop.resetQueue();
     this.judge.reset();
@@ -445,12 +448,35 @@ export class GameEngine {
     return true;
   }
 
+  setInstrumentParts(parts: InstrumentPart[]) {
+    this.instruments.load(parts);
+  }
+
+  setInstrumentAudible(ids: ReadonlySet<string>) {
+    this.instruments.setAudible(ids);
+  }
+
+  setAudioSilenced(on: boolean) {
+    this.stems.setSilenced(on);
+  }
+
+  /**
+   * Swap in separated stems without parking the transport.
+   * Callers set the drum mute first so the new buffers start at that gain.
+   */
+  async replaceStemsLive(parts: Parameters<StemMixer["loadLocal"]>[0]) {
+    this.stems.setVolume("drums", 0.7);
+    this.stems.loadLocal(parts);
+    if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
+    this.emitHud();
+  }
+
   async attachSeparated(parts: Parameters<StemMixer["loadLocal"]>[0]) {
     this.parkedIntro = false;
     this.countIn.counting = false;
     this.synth.cancelSticks();
     this.clock.stop();
-    this.stems.stop();
+    this.stopBackline();
     this.stems.loadLocal(parts);
     this.stems.setVolume("drums", 0);
     if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
@@ -511,7 +537,7 @@ export class GameEngine {
     this.abortCountIn();
     this.clock.silentBeforeBeat = null;
     this.clock.stop();
-    this.stems.stop();
+    this.stopBackline();
     this.synth.cancelSticks();
     this.finished = false;
     this.restartPending = true;
@@ -536,7 +562,7 @@ export class GameEngine {
     this.clock.silentBeforeBeat = null;
     this.synth.cancelSticks();
     this.clock.stop();
-    this.stems.stop();
+    this.stopBackline();
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
@@ -575,11 +601,12 @@ export class GameEngine {
     this.render.enabledPieces = enabled;
   }
 
-  seekFile(filePos: number) {
+  seekFile(filePos: number, keepPlaying = false) {
     if (this.countIn.counting) this.abortCountIn();
-    const playing = this.clock.playing && !this.clock.paused;
+    const playing = keepPlaying || (this.clock.playing && !this.clock.paused);
     this.countIn.armed = !playing;
     this.finished = false;
+    this.instruments.silence();
     this.clock.seekFile(Math.max(0, filePos), playing);
     this.loop.resetQueue();
     this.loop.ensureFuture(this.clock.currentBeat());
@@ -608,8 +635,14 @@ export class GameEngine {
   private onClockTick() {
     if (this.consumeLoop()) return;
     this.loop.scheduleGuideWindow();
+    this.instruments.schedule();
     this.refreshCountIn();
     this.maybeFinish();
+  }
+
+  private stopBackline() {
+    this.stems.stop();
+    this.instruments.silence();
   }
 
   private consumeLoop(): boolean {
@@ -627,6 +660,7 @@ export class GameEngine {
       this.enterLoopCountIn(span.a);
       return true;
     }
+    this.instruments.silence();
     this.clock.seekFile(span.a, true);
     this.loop.resetQueue();
     this.loop.ensureFuture(this.clock.currentBeat());
@@ -672,7 +706,7 @@ export class GameEngine {
     this.clock.silentBeforeBeat = null;
     this.synth.cancelSticks();
     if (this.clock.playing) this.clock.pause();
-    this.stems.stop();
+    this.stopBackline();
   }
 
   private ctxTime(): number | null {
@@ -705,7 +739,7 @@ export class GameEngine {
     this.finished = true;
     this.publishSummary();
     this.clock.pause();
-    this.stems.stop();
+    this.stopBackline();
   }
 
   private publishSummary() {
