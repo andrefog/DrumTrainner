@@ -2213,9 +2213,11 @@ html[data-theme="infantil"] {
   border-color: color-mix(in srgb, var(--piece-color, var(--line)) 28%, var(--line));
   box-shadow: none;
 }
-.piece-dock .piece-btn.is-off .piece-art,
+.piece-dock .piece-btn.is-off .piece-art {
+  opacity: 0.55;
+}
 .piece-dock .piece-btn.is-off .name {
-  opacity: 0.5;
+  opacity: 1;
 }
 .piece-dock .piece-btn.is-off.flash {
   filter: grayscale(0.82) brightness(1.12);
@@ -2554,11 +2556,11 @@ html[data-theme="infantil"] {
   gap: 0;
 }
 .piece-dock.is-column .piece-art {
-  width: 36px;
-  height: 36px;
+  width: clamp(32px, 5vh, 48px);
+  height: clamp(32px, 5vh, 48px);
 }
 .piece-dock.is-column .piece-btn .name {
-  font-size: 0.62rem;
+  font-size: clamp(0.72rem, 1.5vh, 0.95rem);
   line-height: 1.05;
 }
 .lane-rail-extra.piece-dock {
