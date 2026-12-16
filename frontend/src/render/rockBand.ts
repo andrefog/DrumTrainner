@@ -129,9 +129,8 @@ export function drawRockBand(paint: Paint) {
         );
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    const padH = Math.min(84, Math.max(36, rw * 0.42));
-    const padW = Math.min(rw * 0.72, Math.max(padH * 1.15, rw * 0.58));
-    drawArcadeKey(ctx, x0 + (rw - padW) / 2, hitY - padH / 2, padW, padH, color, dim, pulse);
+    const key = arcadeKeySize(rw);
+    drawArcadeKey(ctx, x0 + (rw - key.width) / 2, hitY - key.height / 2, key.width, key.height, color, dim, pulse);
   }
 }
 
@@ -234,6 +233,16 @@ function twinkleLane(
     ctx.fill();
   }
   ctx.restore();
+}
+
+/**
+ * Square hit key. A wide lane only centers it; the key does not stretch with the lane.
+ * A narrow lane shrinks it so it still fits.
+ */
+function arcadeKeySize(laneWidth: number): { width: number; height: number } {
+  const height = Math.min(52, Math.max(34, laneWidth * 0.55));
+  const width = Math.min(laneWidth * 0.7, height * 1.05);
+  return { width, height };
 }
 
 /**

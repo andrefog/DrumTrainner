@@ -2330,35 +2330,47 @@ html[data-theme="infantil"] {
 }
 [data-theme="infantil"] .stage-split {
   gap: 0;
+  padding: 0;
   border-radius: 28px;
   overflow: hidden;
-  background: #5b8ef2;
+  background: linear-gradient(180deg, #8ecbff 0%, #5b8ef2 55%, #3a62d6 100%);
+}
+[data-theme="infantil"] .stage-split[data-pane="both"][data-axis="row"] {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
+  gap: 12px;
+}
+[data-theme="infantil"] .stage-split[data-pane="both"][data-axis="column"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, 1.15fr) minmax(160px, 0.85fr);
+  gap: 12px;
+  padding: 12px;
 }
 [data-theme="infantil"] .highway-pane {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  background: linear-gradient(180deg, #8ecbff 0%, #5b8ef2 55%, #3a62d6 100%);
+  background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 [data-theme="infantil"] .stage-split[data-pane="both"] .sheet-pane {
-  position: absolute;
-  z-index: 5;
-  top: 62px;
-  right: 12px;
-  bottom: 12px;
-  width: min(420px, 36%);
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 12px 12px 12px 0;
   border-radius: 22px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.94);
+  background: #fff;
   box-shadow: 0 10px 28px rgba(16, 36, 63, 0.18);
+}
+[data-theme="infantil"] .stage-split[data-pane="both"][data-axis="column"] .sheet-pane {
+  margin: 0;
 }
 [data-theme="infantil"] .stage-split[data-pane="sheet"] .sheet-pane {
   position: relative;
   inset: auto;
   width: auto;
   height: 100%;
+  margin: 0;
   border-radius: 28px;
 }
 [data-theme="infantil"] .sheet-pane {
@@ -2739,9 +2751,6 @@ html[data-theme="infantil"] {
 .highway-pane[data-highway="melodics"] .note-style {
   top: 8px;
   right: 8px;
-}
-[data-theme="infantil"] .highway-pane .note-style {
-  z-index: 6;
 }
 .note-style button {
   width: 44px;
