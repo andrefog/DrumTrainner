@@ -48,7 +48,7 @@ export function Shell() {
   const [mapRev, setMapRev] = useState(0);
   const [colorProfile, setColorProfile] = useState<KitProfileId>("generic");
   const { colors, setColor, reset } = usePieceColors(colorProfile);
-  const applied = useRef<string | null>(null);
+  const applied = useRef<{ id: string; engine: typeof trainer.engine } | null>(null);
   const player = profiles.active;
   const rawTheme: ThemeId = player?.prefs.theme ?? "infantil";
   const theme: ThemeId =
@@ -108,9 +108,9 @@ export function Shell() {
   );
 
   useEffect(() => {
-    if (!player || applied.current === player.id) return;
-    const switching = applied.current != null;
-    applied.current = player.id;
+    if (!player || (applied.current?.id === player.id && applied.current.engine === trainer.engine)) return;
+    const switching = applied.current != null && applied.current.id !== player.id;
+    applied.current = { id: player.id, engine: trainer.engine };
     if (switching) {
       trainer.engine.haltSession();
       setLearning(null);
