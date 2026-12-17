@@ -32,19 +32,33 @@ describe("bar fingerprints", () => {
 });
 
 describe("compact notation", () => {
-  it("turns two identical bars into a simile mark", () => {
+  it("collapses two identical bars into repeat barlines with 2x and no simile marks", () => {
     const layout = layoutSheet([groove(), groove()], "compact");
-    expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "simile"]);
-    expect(layout.barToMeasure).toEqual([0, 1]);
-    expect(layout.measures[1].repeatText).toBeNull();
+    expect(layout.measures).toHaveLength(1);
+    expect(layout.measures[0]).toMatchObject({
+      kind: "written",
+      repeatStart: true,
+      repeatEnd: true,
+      repeatCount: 2,
+      repeatText: "2x",
+    });
+    expect(layout.barToMeasure).toEqual([0, 0]);
   });
 
-  it("uses simile marks for a short identical run", () => {
+  it("collapses four identical bars into a single 4x repeat without % marks", () => {
     const layout = layoutSheet([groove(), groove(), groove(), groove()], "compact");
-    expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "simile", "simile", "simile"]);
+    expect(layout.measures).toHaveLength(1);
+    expect(layout.measures[0]).toMatchObject({
+      kind: "written",
+      repeatStart: true,
+      repeatEnd: true,
+      repeatCount: 4,
+      repeatText: "4x",
+    });
+    expect(layout.barToMeasure).toEqual([0, 0, 0, 0]);
   });
 
-  it("collapses eight identical bars to repeat 8X", () => {
+  it("collapses eight identical bars to 8x", () => {
     const bars = Array.from({ length: 8 }, () => groove("Verso"));
     const layout = layoutSheet(bars, "compact");
     expect(layout.measures).toHaveLength(1);
@@ -52,44 +66,68 @@ describe("compact notation", () => {
       kind: "written",
       repeatStart: true,
       repeatEnd: true,
-      repeatText: "repeat 8X",
+      repeatCount: 8,
+      repeatText: "8x",
       section: "Verso",
     });
     expect(layout.barToMeasure).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
-  it("brackets a two-bar phrase that repeats", () => {
+  it("encloses a repeated two-bar phrase with repeat barlines and loops playhead back each pass", () => {
     const phrase = [hit("kick", 0, "Verso"), hit("snare", 0, "Verso")];
     const layout = layoutSheet([...phrase, ...phrase, ...phrase, ...phrase], "compact");
     expect(layout.measures).toHaveLength(2);
-    expect(layout.measures[0].repeatStart).toBe(true);
-    expect(layout.measures[1].repeatEnd).toBe(true);
-    expect(layout.measures[1].repeatText).toBe("repeat 4X");
+    expect(layout.measures[0]).toMatchObject({
+      kind: "written",
+      repeatStart: true,
+      repeatEnd: false,
+      repeatCount: null,
+      repeatText: null,
+    });
+    expect(layout.measures[1]).toMatchObject({
+      kind: "written",
+      repeatStart: false,
+      repeatEnd: true,
+      repeatCount: 4,
+      repeatText: "4x",
+    });
     expect(layout.barToMeasure).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
   });
 
-  it("marks identical bars inside a repeated phrase with similes", () => {
+  it("writes every bar inside a repeated phrase without % simile marks", () => {
     const a = hit("kick");
     const b = hit("snare");
     const layout = layoutSheet([a, a, b, a, a, b], "compact");
-    expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "simile", "written"]);
+    expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "written", "written"]);
     expect(layout.measures[0].repeatStart).toBe(true);
-    expect(layout.measures[2].repeatText).toBe("repeat 2X");
+    expect(layout.measures[2].repeatEnd).toBe(true);
+    expect(layout.measures[2].repeatText).toBe("2x");
     expect(layout.barToMeasure).toEqual([0, 1, 2, 0, 1, 2]);
   });
 
-  it("writes every bar in the expanded form", () => {
+  it("does not collapse repeats across a section change", () => {
+    const layout = layoutSheet(
+      [groove("Intro"), groove("Intro"), groove("Verso"), groove("Verso")],
+      "compact",
+    );
+    expect(layout.measures).toHaveLength(2);
+    expect(layout.measures[0]).toMatchObject({ section: "Intro", repeatStart: true, repeatEnd: true, repeatText: "2x" });
+    expect(layout.measures[1]).toMatchObject({ section: "Verso", repeatStart: true, repeatEnd: true, repeatText: "2x" });
+    expect(layout.barToMeasure).toEqual([0, 0, 1, 1]);
+  });
+
+  it("writes every bar in the expanded form unchanged", () => {
     const bars = Array.from({ length: 8 }, () => groove());
     const layout = layoutSheet(bars, "expanded");
     expect(layout.measures).toHaveLength(8);
-    expect(layout.measures.every((measure) => measure.kind === "written" && measure.repeatText == null)).toBe(true);
+    expect(layout.measures.every((measure) => measure.kind === "written" && !measure.repeatStart && !measure.repeatEnd && measure.repeatText == null)).toBe(true);
     expect(layout.barToMeasure).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it("keeps a unique bar written out", () => {
+  it("keeps unique bars written out without repeat barlines", () => {
     const layout = layoutSheet([hit("kick"), hit("snare"), hit("crash")], "compact");
     expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "written", "written"]);
-    expect(layout.measures.every((measure) => !measure.repeatStart)).toBe(true);
+    expect(layout.measures.every((measure) => !measure.repeatStart && !measure.repeatEnd)).toBe(true);
   });
 });
 
@@ -99,7 +137,7 @@ describe("section captions", () => {
       [groove("Verso"), groove("Verso"), hit("crash", 0, "Virada")],
       "compact",
     );
-    expect(sectionCaptions(layout.measures)).toEqual(["Verso", null, "Virada"]);
+    expect(sectionCaptions(layout.measures)).toEqual(["Verso", "Virada"]);
   });
 });
 

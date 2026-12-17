@@ -16,6 +16,7 @@ import {
   SHEET_STAFF_TOP,
   SHEET_SYSTEM_H,
   measuresPerRow,
+  noteX,
   playheadBox,
 } from "../notation/geometry";
 import type { Score } from "../types/score";
@@ -150,7 +151,14 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
                 const index = rowIndex * perRow + column;
                 const selected = selection != null && measure.source >= Math.min(selection.start, selection.end) && measure.source <= Math.max(selection.start, selection.end);
                 return (
-                  <div key={`${measure.kind}-${measure.source}-${index}`} className={selected ? "sheet-measure is-selected" : "sheet-measure"} data-bar={measure.source}>
+                  <div
+                    key={`${measure.source}-${index}`}
+                    className={selected ? "sheet-measure is-selected" : "sheet-measure"}
+                    data-bar={measure.source}
+                    data-repeat-start={measure.repeatStart ? "1" : undefined}
+                    data-repeat-end={measure.repeatEnd ? "1" : undefined}
+                    data-repeat-count={measure.repeatCount ?? undefined}
+                  >
                   <Measure
                     measure={measure}
                     bar={bars[measure.source]}
@@ -193,43 +201,43 @@ function Measure({
   clef: boolean;
 }) {
   const ink = "var(--sheet-ink)";
+  const staffTop = SHEET_STAFF_TOP;
+  const staffBot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (
-        <text x="8" y="16" fontSize="13" fontWeight="800" fill="var(--accent)">
+        <text x="8" y="18" fontSize="13" fontWeight="800" fill="var(--accent)">
           {caption}
         </text>
       ) : null}
-      <Bracket measure={measure} />
       {Array.from({ length: 5 }, (_, line) => (
         <line
           key={line}
-          x1="8"
-          x2={SHEET_MEASURE_W - 6}
-          y1={SHEET_STAFF_TOP + line * SHEET_GAP}
-          y2={SHEET_STAFF_TOP + line * SHEET_GAP}
+          x1={clef ? 4 : 0}
+          x2={SHEET_MEASURE_W - 3}
+          y1={staffTop + line * SHEET_GAP}
+          y2={staffTop + line * SHEET_GAP}
           stroke={ink}
           strokeWidth="1.2"
         />
       ))}
-      <line x1={SHEET_MEASURE_W - 4} y1={SHEET_STAFF_TOP - 2} x2={SHEET_MEASURE_W - 4} y2={SHEET_STAFF_TOP + 4 * SHEET_GAP + 2} stroke={ink} strokeWidth="1.6" />
       {clef ? <Clef /> : null}
-      {measure.kind === "simile" ? (
-        <text x={SHEET_MEASURE_W / 2} y={SHEET_STAFF_TOP + SHEET_GAP * 2} textAnchor="middle" dominantBaseline="middle" fontSize="32" fontWeight="800" fill={ink}>
-          %
-        </text>
+      {measure.repeatStart ? <RepeatStartBar clef={clef} /> : null}
+      {measure.repeatEnd ? (
+        <RepeatEndBar label={measure.repeatText} />
       ) : (
-        bar?.notes.map((note, index) => (
-          <SheetNoteGlyph
-            key={`${note.piece}-${note.t}-${index}`}
-            piece={note.piece}
-            t={note.t}
-            beats={beats}
-            color={colored ? (colors[note.piece as PieceId] ?? DEFAULT_COLORS[note.piece as PieceId] ?? ink) : ink}
-            dimmed={!enabled.has(note.piece)}
-          />
-        ))
+        <line x1={SHEET_MEASURE_W - 3} y1={staffTop - 1} x2={SHEET_MEASURE_W - 3} y2={staffBot + 1} stroke={ink} strokeWidth="1.6" />
       )}
+      {bar?.notes.map((note, index) => (
+        <SheetNoteGlyph
+          key={`${note.piece}-${note.t}-${index}`}
+          piece={note.piece}
+          t={note.t}
+          beats={beats}
+          color={colored ? (colors[note.piece as PieceId] ?? DEFAULT_COLORS[note.piece as PieceId] ?? ink) : ink}
+          dimmed={!enabled.has(note.piece)}
+        />
+      ))}
     </svg>
   );
 }
@@ -239,25 +247,53 @@ function Clef() {
   const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   return (
     <g fill="var(--sheet-ink)">
-      <rect x="8" y={top} width="3.5" height={bot - top} />
-      <rect x="14" y={top} width="3.5" height={bot - top} />
+      <rect x="4" y={top} width="3" height={bot - top} />
+      <rect x="9.5" y={top} width="3" height={bot - top} />
     </g>
   );
 }
 
-function Bracket({ measure }: { measure: SheetMeasure }) {
-  if (!measure.repeatStart && !measure.repeatEnd) return null;
-  const y = 34;
-  const x1 = measure.repeatStart ? 12 : 0;
-  const x2 = measure.repeatEnd ? SHEET_MEASURE_W - 12 : SHEET_MEASURE_W;
-  const startHook = measure.repeatStart ? `M${x1} ${y + 8} V${y}` : `M${x1} ${y}`;
-  const endHook = measure.repeatEnd ? `V${y + 8}` : "";
+/** Opening musical repeat barline (‖:) — thick bar, thin bar, and two dots in staff spaces 2 & 3. */
+function RepeatStartBar({ clef }: { clef: boolean }) {
+  const top = SHEET_STAFF_TOP;
+  const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
+  const x = clef ? 16 : 3;
+  const dotY1 = top + 1.5 * SHEET_GAP;
+  const dotY2 = top + 2.5 * SHEET_GAP;
+  return (
+    <g fill="var(--sheet-ink)" stroke="var(--sheet-ink)">
+      <rect x={x} y={top - 1} width="4" height={bot - top + 2} stroke="none" />
+      <line x1={x + 6.5} y1={top - 1} x2={x + 6.5} y2={bot + 1} strokeWidth="1.6" />
+      <circle cx={x + 11.2} cy={dotY1} r="2.2" stroke="none" />
+      <circle cx={x + 11.2} cy={dotY2} r="2.2" stroke="none" />
+    </g>
+  );
+}
+
+/** Closing musical repeat barline (:‖) with Nx engraving directly above. */
+function RepeatEndBar({ label }: { label: string | null }) {
+  const top = SHEET_STAFF_TOP;
+  const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
+  const dotY1 = top + 1.5 * SHEET_GAP;
+  const dotY2 = top + 2.5 * SHEET_GAP;
   return (
     <g>
-      <path d={`${startHook} H${x2} ${endHook}`} fill="none" stroke="var(--sheet-ink)" strokeWidth="1.7" />
-      {measure.repeatText ? (
-        <text x={SHEET_MEASURE_W / 2} y="30" textAnchor="middle" fontSize="12" fontWeight="800" fill="var(--accent)">
-          {measure.repeatText}
+      <g fill="var(--sheet-ink)" stroke="var(--sheet-ink)">
+        <circle cx={SHEET_MEASURE_W - 15.2} cy={dotY1} r="2.2" stroke="none" />
+        <circle cx={SHEET_MEASURE_W - 15.2} cy={dotY2} r="2.2" stroke="none" />
+        <line x1={SHEET_MEASURE_W - 10.5} y1={top - 1} x2={SHEET_MEASURE_W - 10.5} y2={bot + 1} strokeWidth="1.6" />
+        <rect x={SHEET_MEASURE_W - 7} y={top - 1} width="4" height={bot - top + 2} stroke="none" />
+      </g>
+      {label ? (
+        <text
+          x={SHEET_MEASURE_W - 4}
+          y={top - 10}
+          textAnchor="end"
+          fontSize="14"
+          fontWeight="900"
+          fill="var(--accent)"
+        >
+          {label}
         </text>
       ) : null}
     </g>
@@ -266,10 +302,7 @@ function Bracket({ measure }: { measure: SheetMeasure }) {
 
 function SheetNoteGlyph({ piece, t, beats, color, dimmed }: { piece: string; t: number; beats: number; color: string; dimmed: boolean }) {
   const step = SHEET_STEP[piece] ?? 2;
-  const left = 26;
-  const right = SHEET_MEASURE_W - 16;
-  const span = Math.max(1, beats);
-  const x = left + (Math.min(span, Math.max(0, t)) / span) * (right - left);
+  const x = noteX(t, beats);
   const y = SHEET_STAFF_TOP + step * SHEET_GAP;
   const cymbal = isCymbalPiece(piece);
   const stemDown = piece === "kick" || step < 2;
