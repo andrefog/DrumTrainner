@@ -3,6 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import { DEBOUNCE_MS, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { BindingStore, bookFromLegacy, type Binding, type InputKind } from "./bindings";
+import { CrosstalkFilter } from "./crosstalk";
 import { detectKitProfile } from "./kitProfile";
 import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
@@ -30,6 +31,7 @@ export class InputHub {
   lastKind: InputKind | null = null;
   readonly pads = new PadMap(browserMidiStorage);
   readonly bindings: BindingStore;
+  readonly crosstalk = new CrosstalkFilter();
   listeners: InputListeners = {};
   private denied = false;
   private unsupported = false;
@@ -70,6 +72,10 @@ export class InputHub {
       this.listeners.onStatus?.(this.status);
       console.warn(err);
     }
+  }
+
+  setCrosstalkFilter(on: boolean) {
+    this.crosstalk.setEnabled(on);
   }
 
   armLearn(piece: PieceId | null) {
@@ -160,6 +166,7 @@ export class InputHub {
     if (this.activeInput) this.activeInput.onmidimessage = null;
     this.activeInput = null;
     this.presetId = "generic";
+    this.crosstalk.reset();
   }
 
   private _onMidi(event: MIDIMessageEvent) {
@@ -179,6 +186,16 @@ export class InputHub {
 
     const piece = this.bindings.pieceFor({ kind: "midi", note });
     const label = piece ? PIECES[piece].label : "sem peça";
+    if (piece) {
+      const reason = this.crosstalk.evaluate(piece, velocity, this.nowMs());
+      if (reason) {
+        if (!this.clock.playing || this.clock.paused) {
+          const tag = reason === "hihat_pedal" ? "ignorado: pedal" : "ignorado: crosstalk";
+          this.listeners.onMidiMonitor?.(`Nota ${note} · vel ${velocity} · ${label} (${tag})`);
+        }
+        return;
+      }
+    }
     const text = `Nota ${note} · vel ${velocity} · ${label}`;
     this.noteKind("midi");
     this.listeners.onMidiMonitor?.(text);
@@ -248,11 +265,15 @@ export class InputHub {
     this.listeners.onKind?.(kind);
   }
 
+  private nowMs(): number {
+    return this.clock.ctx ? this.clock.ctx.currentTime * 1000 : performance.now();
+  }
+
   emit(pieceId: PieceId, velocity: number) {
-    const nowSec = this.clock.ctx ? this.clock.ctx.currentTime : performance.now() / 1000;
+    const now = this.nowMs();
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
-    if ((nowSec - last) * 1000 < DEBOUNCE_MS) return;
-    this._lastPieceAt[pieceId] = nowSec;
+    if (now - last < DEBOUNCE_MS) return;
+    this._lastPieceAt[pieceId] = now;
     this.listeners.onPiece?.(pieceId);
     this.judge.registerInput(pieceId, velocity);
   }

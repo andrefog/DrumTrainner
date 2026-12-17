@@ -38,6 +38,8 @@ export type ProfilePrefs = {
   visualEffects: boolean;
   /** 4-level hit-judgment difficulty (Orgulho da Mamãe -> El Estepario Siberiano). */
   judgeDifficulty: JudgeDifficultyId;
+  /** Suppress weak pad-to-pad crosstalk and accidental hi-hat pedal chicks. */
+  crosstalkFilter: boolean;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -62,6 +64,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     festivity: "auto",
     visualEffects: true,
     judgeDifficulty: DEFAULT_JUDGE_DIFFICULTY,
+    crosstalkFilter: true,
   };
 }
 
@@ -102,6 +105,7 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     festivity: isFestivityChoice(value.festivity) ? value.festivity : base.festivity,
     visualEffects: typeof value.visualEffects === "boolean" ? value.visualEffects : base.visualEffects,
     judgeDifficulty: isJudgeDifficulty(value.judgeDifficulty) ? value.judgeDifficulty : base.judgeDifficulty,
+    crosstalkFilter: typeof value.crosstalkFilter === "boolean" ? value.crosstalkFilter : base.crosstalkFilter,
   };
 }
 

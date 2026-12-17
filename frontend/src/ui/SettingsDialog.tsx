@@ -30,6 +30,7 @@ export function SettingsDialog({
   festivity,
   visualEffects,
   judgeDifficulty,
+  crosstalkFilter,
   volume,
   onHitSound,
   onStartMode,
@@ -45,6 +46,7 @@ export function SettingsDialog({
   onFestivity,
   onVisualEffects,
   onJudgeDifficulty,
+  onCrosstalkFilter,
   onVolume,
   onClose,
 }: {
@@ -65,6 +67,7 @@ export function SettingsDialog({
   festivity: FestivityChoice;
   visualEffects: boolean;
   judgeDifficulty: JudgeDifficultyId;
+  crosstalkFilter: boolean;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -80,6 +83,7 @@ export function SettingsDialog({
   onFestivity: (choice: FestivityChoice) => void;
   onVisualEffects: (on: boolean) => void;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
+  onCrosstalkFilter: (on: boolean) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
@@ -90,6 +94,13 @@ export function SettingsDialog({
         <label className="touch-check">
           <input type="checkbox" checked={hitSound} onChange={(event) => onHitSound(event.target.checked)} />
           Som ao bater
+        </label>
+        <label className="touch-check">
+          <input type="checkbox" checked={crosstalkFilter} onChange={(event) => onCrosstalkFilter(event.target.checked)} />
+          <span>
+            Filtro de crosstalk
+            <small className="settings-hint">Ignora vibrações fracas entre pads e chick acidental do pedal do chimbal</small>
+          </span>
         </label>
         <div className="choice-row" role="group" aria-label="Contagem">
           <span>Contagem</span>
