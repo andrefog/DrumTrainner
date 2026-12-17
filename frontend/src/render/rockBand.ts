@@ -58,9 +58,10 @@ export function drawRockBand(paint: Paint) {
       ctx.closePath();
       const wash = ctx.createLinearGradient(0, topY, 0, bedBottom);
       const body = dim ? mixHex(paint.colors[id], palette.dimToward, 0.45) : paint.colors[id];
-      wash.addColorStop(0, rgba(body, dim ? 0.05 : 0.12));
-      wash.addColorStop(0.46, rgba(body, 1));
-      wash.addColorStop(1, rgba(body, 1));
+      const washAlpha = dim ? palette.dimLaneAlpha : palette.laneAlpha;
+      wash.addColorStop(0, rgba(body, washAlpha * 0.22));
+      wash.addColorStop(0.46, rgba(body, washAlpha));
+      wash.addColorStop(1, rgba(body, washAlpha));
       ctx.fillStyle = wash;
       ctx.fill();
       if (palette.decor && !dim) {
