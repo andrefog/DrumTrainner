@@ -165,6 +165,18 @@ function emitRegion(
   }
 }
 
+/** Last expanded (0-based) source bar covered by each visual measure cell. */
+export function measureEndBars(layout: SheetLayout): number[] {
+  const ends = layout.measures.map((m) => m.source);
+  for (let bar = 0; bar < layout.barToMeasure.length; bar++) {
+    const measureIndex = layout.barToMeasure[bar];
+    if (measureIndex >= 0 && measureIndex < ends.length && bar > ends[measureIndex]) {
+      ends[measureIndex] = bar;
+    }
+  }
+  return ends;
+}
+
 function measure(source: number, section: string | null): SheetMeasure {
   return {
     kind: "written",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { extractWaitPassage, type WaitPassage } from "../engine/waitPassage";
 import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "../notation/sheetSeek";
 import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
@@ -33,6 +34,7 @@ import { PieceFooter } from "./PieceFooter";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
 import { SheetView } from "./SheetView";
+import { WaitModeScreen } from "./wait/WaitModeScreen";
 import type { Trainer } from "./useTrainer";
 
 export function GameScreen({
@@ -86,6 +88,7 @@ export function GameScreen({
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
   const stage = useStagePane();
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
+  const [waitPassage, setWaitPassage] = useState<WaitPassage | null>(null);
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
@@ -275,16 +278,44 @@ export function GameScreen({
     commitPieces(togglePiece(latestRef.current.activePieces, id));
   }, [commitPieces]);
 
+  const canTrainSelection = activeSelection != null && !trainer.loop.enabled;
+
+  const handleOpenWaitMode = useCallback(() => {
+    const score = engine.loop.score;
+    if (!score || !activeSelection) return;
+    const { trainer: t } = latestRef.current;
+    engine.clock.pause();
+    const startBar = Math.min(activeSelection.start, activeSelection.end);
+    const endBar = Math.max(activeSelection.start, activeSelection.end);
+    const beatDur = engine.clock.beatDuration(startBar * beats);
+    const baseBpm = beatDur > 0 ? 60 / beatDur : hasAudio ? songBpm : t.bpm;
+    const effectiveBpm = Math.round(baseBpm * (hasAudio ? t.speed : 1));
+    setWaitPassage(
+      extractWaitPassage({
+        title,
+        score,
+        startBar,
+        endBar,
+        bpm: effectiveBpm,
+      }),
+    );
+  }, [activeSelection, beats, engine, hasAudio, songBpm, title]);
+
+  const handleCloseWaitMode = useCallback(() => {
+    setWaitPassage(null);
+  }, []);
+
   return (
+    <>
     <div
-      className={`play-shell${covered ? " is-covered" : ""}`}
+      className={`play-shell${covered || waitPassage != null ? " is-covered" : ""}`}
       data-view={trainer.mode}
       data-separate={trainer.separatePhase}
       data-separate-detail={trainer.separateDetail}
       data-separate-backend={trainer.desk.backend}
       data-separate-hint={trainer.separateHint}
       data-audio-error={trainer.audioError}
-      inert={covered ? true : undefined}
+      inert={covered || waitPassage != null ? true : undefined}
     >
       <PlayTopBar
         title={title}
@@ -428,6 +459,8 @@ export function GameScreen({
             clock={engine.clock}
             selection={activeSelection}
             enabledPieces={activePieces}
+            canTrain={canTrainSelection}
+            onTrain={handleOpenWaitMode}
             onForm={onSheetForm}
             onSelect={onBars}
             onSeek={onSeekBar}
@@ -452,6 +485,21 @@ export function GameScreen({
         </div>
       )}
     </div>
+    {waitPassage ? (
+      <WaitModeScreen
+        passage={waitPassage}
+        engine={engine}
+        colors={colors}
+        colored={trainer.coloredNotes}
+        initialEnabledPieces={activePieces}
+        initialMetronome={trainer.metronome}
+        noteStyle={noteStyle}
+        theme={theme}
+        onNoteStyle={onNoteStyle}
+        onBack={handleCloseWaitMode}
+      />
+    ) : null}
+    </>
   );
 }
 

@@ -1,0 +1,204 @@
+import {
+  WAIT_CHORD_MODE_IDS,
+  WAIT_CHORD_MODE_LABEL,
+  WAIT_DIFFICULTY_IDS,
+  WAIT_DIFFICULTY_LABEL,
+  type WaitChordMode,
+  type WaitDifficulty,
+  type WaitStatus,
+} from "../../engine/waitMode";
+import type { NoteStyle } from "../../prefs/uiPrefs";
+import type { ThemeId } from "../../theme/themes";
+import { NoteStyleSwitch } from "../NoteStyleSwitch";
+import { PauseIcon, PlayIcon } from "../toolIcons";
+import { MetronomeIcon } from "../transportIcons";
+
+type Props = {
+  title: string;
+  barRangeLabel: string;
+  status: WaitStatus;
+  bpm: number;
+  metronome: boolean;
+  difficulty: WaitDifficulty;
+  chordMode: WaitChordMode;
+  noteStyle: NoteStyle;
+  theme: ThemeId;
+  pageIndex: number;
+  pageCount: number;
+  onBack: () => void;
+  onTogglePlay: () => void;
+  onRestart: () => void;
+  onBpmDelta: (delta: number) => void;
+  onBpmReset: () => void;
+  onToggleMetronome: () => void;
+  onDifficulty: (next: WaitDifficulty) => void;
+  onChordMode: (next: WaitChordMode) => void;
+  onNoteStyle: (next: NoteStyle) => void;
+  onPage: (nextIndex: number) => void;
+};
+
+export function WaitModeHeader({
+  title,
+  barRangeLabel,
+  status,
+  bpm,
+  metronome,
+  difficulty,
+  chordMode,
+  noteStyle,
+  theme,
+  pageIndex,
+  pageCount,
+  onBack,
+  onTogglePlay,
+  onRestart,
+  onBpmDelta,
+  onBpmReset,
+  onToggleMetronome,
+  onDifficulty,
+  onChordMode,
+  onNoteStyle,
+  onPage,
+}: Props) {
+  const running = status === "playing" || status === "waiting";
+  return (
+    <header className="wm-header">
+      <div className="wm-header-left">
+        <button type="button" className="wm-back-btn" onClick={onBack}>
+          ← Partitura
+        </button>
+        <div className="wm-title-group" title={`${title} • ${barRangeLabel}`}>
+          <strong className="wm-title">{title}</strong>
+          <span className="wm-range">{barRangeLabel}</span>
+        </div>
+      </div>
+
+      <div className="wm-header-transport">
+        <button
+          type="button"
+          className={`wm-play-btn${running ? " is-running" : ""}`}
+          aria-label={running ? "Pausar" : "Tocar"}
+          title={running ? "Pausar" : "Tocar"}
+          onClick={onTogglePlay}
+        >
+          {running ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        <button
+          type="button"
+          className="wm-icon-btn"
+          aria-label="Reiniciar trecho"
+          title="Reiniciar"
+          onClick={onRestart}
+        >
+          <RestartIcon />
+        </button>
+        <div className="wm-bpm" role="group" aria-label="Andamento em BPM">
+          <button type="button" className="wm-bpm-btn" aria-label="Diminuir BPM" onClick={() => onBpmDelta(-5)}>
+            −
+          </button>
+          <button
+            type="button"
+            className="wm-bpm-val"
+            title="Clique para voltar ao BPM original"
+            onClick={onBpmReset}
+          >
+            {bpm} <small>BPM</small>
+          </button>
+          <button type="button" className="wm-bpm-btn" aria-label="Aumentar BPM" onClick={() => onBpmDelta(5)}>
+            +
+          </button>
+        </div>
+        <button
+          type="button"
+          className={`wm-icon-btn${metronome ? " is-on" : ""}`}
+          aria-label="Metrônomo"
+          title="Metrônomo"
+          aria-pressed={metronome}
+          onClick={onToggleMetronome}
+        >
+          <MetronomeIcon size={20} />
+        </button>
+      </div>
+
+      <div className="wm-header-controls">
+        <div className="wm-seg" role="group" aria-label="Dificuldade do treino">
+          {WAIT_DIFFICULTY_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={difficulty === id ? "is-on" : ""}
+              aria-pressed={difficulty === id}
+              onClick={() => onDifficulty(id)}
+            >
+              {WAIT_DIFFICULTY_LABEL[id]}
+            </button>
+          ))}
+        </div>
+
+        <div className="wm-seg" role="group" aria-label="Modo de acorde">
+          {WAIT_CHORD_MODE_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={chordMode === id ? "is-on" : ""}
+              aria-pressed={chordMode === id}
+              onClick={() => onChordMode(id)}
+            >
+              {WAIT_CHORD_MODE_LABEL[id]}
+            </button>
+          ))}
+        </div>
+
+        <div className="wm-style-wrap">
+          <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} />
+        </div>
+
+        {pageCount > 1 ? (
+          <div className="wm-pager" role="group" aria-label="Páginas do trecho">
+            <button
+              type="button"
+              aria-label="Página anterior"
+              disabled={pageIndex <= 0}
+              onClick={() => onPage(pageIndex - 1)}
+            >
+              ◀
+            </button>
+            <span>
+              {pageIndex + 1}/{pageCount}
+            </span>
+            <button
+              type="button"
+              aria-label="Próxima página"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => onPage(pageIndex + 1)}
+            >
+              ▶
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+function RestartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path
+        d="M5.5 11.5A6.5 6.5 0 1 1 7.4 16.4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M5.2 6.5v5h5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
