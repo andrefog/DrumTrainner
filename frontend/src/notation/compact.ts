@@ -9,20 +9,22 @@ export type SourceBar = {
 export type SheetForm = "compact" | "expanded";
 
 export type SheetMeasure = {
-  kind: "written" | "simile";
+  kind: "written";
   /** Source bar whose notes (or silence) this cell stands for. */
   source: number;
   section: string | null;
   repeatStart: boolean;
   repeatEnd: boolean;
-  /** Printed engraving, e.g. "repeat 8X". */
+  /** Number of passes when this measure closes a repeat block, otherwise null. */
+  repeatCount: number | null;
+  /** Printed engraving above the closing repeat barline, e.g. "4x". */
   repeatText: string | null;
 };
 
 export type SheetLayout = {
   form: SheetForm;
   measures: SheetMeasure[];
-  /** Source bar index → measure index. Repeated bars share a cell. */
+  /** Source bar index → measure index. Repeated bars loop back to the same cells on every pass. */
   barToMeasure: number[];
 };
 
@@ -37,7 +39,7 @@ export function barFingerprint(notes: readonly SheetNote[]): string {
 }
 
 export function repeatLabel(times: number): string {
-  return `repeat ${times}X`;
+  return `${times}x`;
 }
 
 export function barsFromScore(score: {
@@ -77,7 +79,7 @@ export function layoutSheet(bars: readonly SourceBar[], form: SheetForm): SheetL
   if (form === "expanded") {
     return {
       form,
-      measures: bars.map((bar, source) => measure("written", source, bar.section)),
+      measures: bars.map((bar, source) => measure(source, bar.section)),
       barToMeasure: bars.map((_, index) => index),
     };
   }
@@ -86,35 +88,45 @@ export function layoutSheet(bars: readonly SourceBar[], form: SheetForm): SheetL
 
 function compactBars(bars: readonly SourceBar[]): Pick<SheetLayout, "measures" | "barToMeasure"> {
   const keys = bars.map((bar) => barFingerprint(bar.notes));
+  const sections = bars.map((bar) => bar.section);
   const measures: SheetMeasure[] = [];
   const barToMeasure = new Array<number>(bars.length);
   let index = 0;
   while (index < bars.length) {
-    const found = findRepeat(keys, index);
+    const found = findRepeat(keys, sections, index);
     if (!found) {
       barToMeasure[index] = measures.length;
-      measures.push(measure("written", index, bars[index].section));
+      measures.push(measure(index, bars[index].section));
       index += 1;
       continue;
     }
-    emitRegion(bars, keys, index, found.len, found.times, measures, barToMeasure);
+    emitRegion(bars, index, found.len, found.times, measures, barToMeasure);
     index += found.len * found.times;
   }
   return { measures, barToMeasure };
 }
 
 /**
- * Longest run of a short phrase, preferring the smallest cell when two
- * readings cover the same bars (eight identical bars → one bar × 8).
+ * Longest run of a short phrase within the same section, preferring the smallest cell
+ * when two readings cover the same bars (e.g. four identical bars → one bar × 4x).
  */
-function findRepeat(keys: readonly string[], start: number): { len: number; times: number } | null {
-  const remain = keys.length - start;
+function findRepeat(
+  keys: readonly string[],
+  sections: readonly (string | null)[],
+  start: number,
+): { len: number; times: number } | null {
+  const section = sections[start];
+  let sectionEnd = start + 1;
+  while (sectionEnd < keys.length && sections[sectionEnd] === section) {
+    sectionEnd += 1;
+  }
+  const remain = sectionEnd - start;
   const maxLen = Math.min(8, Math.floor(remain / 2));
   let best: { len: number; times: number; cover: number } | null = null;
   for (let len = 1; len <= maxLen; len++) {
     if (best && best.cover === remain) break;
     let times = 1;
-    while (start + (times + 1) * len <= keys.length && sliceEquals(keys, start, start + times * len, len)) {
+    while (start + (times + 1) * len <= sectionEnd && sliceEquals(keys, start, start + times * len, len)) {
       times += 1;
     }
     if (times < 2) continue;
@@ -131,56 +143,36 @@ function sliceEquals(keys: readonly string[], a: number, b: number, len: number)
 
 function emitRegion(
   bars: readonly SourceBar[],
-  keys: readonly string[],
   start: number,
   len: number,
   times: number,
   measures: SheetMeasure[],
   barToMeasure: number[],
 ) {
-  if (len === 1 && times >= 5) {
-    const at = measures.length;
-    const cell = measure("written", start, bars[start].section);
-    cell.repeatStart = true;
-    cell.repeatEnd = true;
-    cell.repeatText = repeatLabel(times);
-    measures.push(cell);
-    for (let n = 0; n < times; n++) barToMeasure[start + n] = at;
-    return;
-  }
-  if (len === 1) {
-    barToMeasure[start] = measures.length;
-    measures.push(measure("written", start, bars[start].section));
-    for (let n = 1; n < times; n++) {
-      barToMeasure[start + n] = measures.length;
-      measures.push(measure("simile", start + n, bars[start + n].section));
-    }
-    return;
-  }
-
   const copyStart = measures.length;
-  const local: number[] = new Array(len);
-  let offset = 0;
-  while (offset < len) {
-    let run = 1;
-    while (offset + run < len && keys[start + offset + run] === keys[start + offset]) run += 1;
-    local[offset] = measures.length;
-    measures.push(measure("written", start + offset, bars[start + offset].section));
-    for (let n = 1; n < run; n++) {
-      local[offset + n] = measures.length;
-      measures.push(measure("simile", start + offset + n, bars[start + offset + n].section));
-    }
-    offset += run;
+  for (let step = 0; step < len; step++) {
+    measures.push(measure(start + step, bars[start + step].section));
   }
   measures[copyStart].repeatStart = true;
   const end = measures.length - 1;
   measures[end].repeatEnd = true;
+  measures[end].repeatCount = times;
   measures[end].repeatText = repeatLabel(times);
   for (let time = 0; time < times; time++) {
-    for (let step = 0; step < len; step++) barToMeasure[start + time * len + step] = local[step];
+    for (let step = 0; step < len; step++) {
+      barToMeasure[start + time * len + step] = copyStart + step;
+    }
   }
 }
 
-function measure(kind: SheetMeasure["kind"], source: number, section: string | null): SheetMeasure {
-  return { kind, source, section, repeatStart: false, repeatEnd: false, repeatText: null };
+function measure(source: number, section: string | null): SheetMeasure {
+  return {
+    kind: "written",
+    source,
+    section,
+    repeatStart: false,
+    repeatEnd: false,
+    repeatCount: null,
+    repeatText: null,
+  };
 }

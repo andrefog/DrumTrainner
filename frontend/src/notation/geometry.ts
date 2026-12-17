@@ -11,8 +11,8 @@ export function measuresPerRow(viewportWidth: number): number {
 
 /** X of a beat inside a measure, in the same space as the noteheads. */
 export function noteX(beat: number, beatsPerBar: number, measureW = SHEET_MEASURE_W): number {
-  const left = 26;
-  const right = measureW - 16;
+  const left = 36;
+  const right = measureW - 24;
   const span = Math.max(1, beatsPerBar);
   const clamped = Math.min(span, Math.max(0, beat));
   return left + (clamped / span) * (right - left);
