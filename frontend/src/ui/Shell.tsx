@@ -64,6 +64,7 @@ export function Shell() {
   const subtle = Boolean(player?.prefs.pro);
   const visualEffects = theme === "infantil" ? (player?.prefs.visualEffects ?? true) : true;
   const judgeDifficulty: JudgeDifficultyId = player?.prefs.judgeDifficulty ?? DEFAULT_JUDGE_DIFFICULTY;
+  const crosstalkFilter = player?.prefs.crosstalkFilter ?? true;
   const playing = trainer.hud.playing;
   useEffect(() => {
     trainer.engine.setVisualEffects(visualEffects);
@@ -71,6 +72,9 @@ export function Shell() {
   useEffect(() => {
     trainer.engine.setJudgeDifficulty(judgeDifficulty);
   }, [trainer.engine, judgeDifficulty]);
+  useEffect(() => {
+    trainer.engine.setCrosstalkFilter(crosstalkFilter);
+  }, [trainer.engine, crosstalkFilter]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.playing = playing ? "1" : "0";
@@ -264,6 +268,7 @@ export function Shell() {
             festivity={player.prefs.festivity}
             visualEffects={player.prefs.visualEffects}
             judgeDifficulty={judgeDifficulty}
+            crosstalkFilter={crosstalkFilter}
             volume={player.prefs.volume}
             onHitSound={(on) => {
               trainer.setHitSound(on);
@@ -299,6 +304,7 @@ export function Shell() {
             onFestivity={(choice) => save({ festivity: choice })}
             onVisualEffects={(on) => save({ visualEffects: on })}
             onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
+            onCrosstalkFilter={(on) => save({ crosstalkFilter: on })}
             onVolume={(value) => {
               trainer.engine.stems.setMaster(value);
               save({ volume: value });

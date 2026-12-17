@@ -133,9 +133,42 @@ describe("4-level judging difficulty", () => {
     expect(judge.miss).toBe(0);
   });
 
-  it("persists judgeDifficulty in ProfilePrefs with safe fallback", () => {
+  it("Level 4 ignores accidental hihat_pedal chicks on charts without hihat_pedal notes when crosstalk filter is on", () => {
+    const { judge } = setup("estepario", [{ t: 0, piece: "kick" }]);
+    judge.registerInput("kick", 100);
+    expect(judge.combo).toBe(1);
+
+    // Resting/closing foot triggers hihat_pedal on a song that has no hihat_pedal notes
+    judge.registerInput("hihat_pedal", 70);
+    expect(judge.miss).toBe(0);
+    expect(judge.combo).toBe(1);
+
+    // Turning off accidental pedal protection restores strict Level 4 penalty
+    judge.ignoreAccidentalPedal = false;
+    judge.registerInput("hihat_pedal", 70);
+    expect(judge.miss).toBe(1);
+    expect(judge.combo).toBe(0);
+  });
+
+  it("Level 4 still judges hihat_pedal strictly when the chart actually contains hihat_pedal notes", () => {
+    const { loop, judge } = setup("estepario", [{ t: 0, piece: "hihat_pedal" }]);
+    judge.registerInput("hihat_pedal", 90);
+    expect(loop.active[0].hit).toBe(true);
+    expect(judge.perfect).toBe(1);
+    expect(judge.miss).toBe(0);
+
+    // Extra off-chart pedal stomp after clearing is penalized on Level 4
+    judge.registerInput("hihat_pedal", 90);
+    expect(judge.miss).toBe(1);
+    expect(judge.combo).toBe(0);
+  });
+
+  it("persists judgeDifficulty and crosstalkFilter in ProfilePrefs with safe fallback", () => {
     expect(parsePrefs({ judgeDifficulty: "estepario" }, "adult").judgeDifficulty).toBe("estepario");
     expect(parsePrefs({ judgeDifficulty: "mamae" }, "kid").judgeDifficulty).toBe("mamae");
     expect(parsePrefs({ judgeDifficulty: "invalid" }, "adult").judgeDifficulty).toBe("baqueta");
+    expect(parsePrefs({}, "adult").crosstalkFilter).toBe(true);
+    expect(parsePrefs({ crosstalkFilter: false }, "adult").crosstalkFilter).toBe(false);
+    expect(parsePrefs({ crosstalkFilter: "yes" }, "kid").crosstalkFilter).toBe(true);
   });
 });

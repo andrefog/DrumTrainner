@@ -809,6 +809,12 @@ export class GameEngine {
     this.judge.difficulty = difficulty;
   }
 
+  /** Toggle MIDI crosstalk & accidental hi-hat pedal chick suppression. */
+  setCrosstalkFilter(on: boolean) {
+    this.input.setCrosstalkFilter(on);
+    this.judge.ignoreAccidentalPedal = on;
+  }
+
   setLanes(lanes: readonly PieceId[]) {
     this.render.lanes = lanes;
   }

@@ -25,6 +25,8 @@ export class HitJudge {
   enabled: ReadonlySet<PieceId> | null = null;
   /** 4-level judgment strictness: mamae (1) -> ninguem (2) -> baqueta (3) -> estepario (4). */
   difficulty: JudgeDifficultyId = DEFAULT_JUDGE_DIFFICULTY;
+  /** Ignore accidental hi-hat pedal chicks on Level 4 when the chart has no hihat_pedal notes. */
+  ignoreAccidentalPedal = true;
   /** Tracks which distinct pads were already used on a chord beat (Level 2). */
   private chordPadsUsed = new Map<number, Set<PieceId>>();
 
@@ -141,16 +143,20 @@ export class HitJudge {
       }
     }
 
-    if (this.difficulty === "estepario") {
-      const inCountIn = this.clock.silentBeforeBeat != null && beatNow < this.clock.silentBeforeBeat - window;
-      if (!inCountIn) {
-        const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow()) : 0;
-        this.recordExtraMiss(pieceId, deltaMs);
-        return;
-      }
+    if (this.difficulty === "estepario" && !this.shouldIgnoreExtraHit(pieceId, beatNow, window)) {
+      const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow()) : 0;
+      this.recordExtraMiss(pieceId, deltaMs);
+      return;
     }
 
     this.listeners.onFlashPiece?.(pieceId);
+  }
+
+  private shouldIgnoreExtraHit(pieceId: PieceId, beatNow: number, window: number): boolean {
+    if (this.clock.silentBeforeBeat != null && beatNow < this.clock.silentBeforeBeat - window) {
+      return true;
+    }
+    return this.ignoreAccidentalPedal && pieceId === "hihat_pedal" && !this.loop.hasPiece("hihat_pedal");
   }
 
   private chordKey(beat: number): number {

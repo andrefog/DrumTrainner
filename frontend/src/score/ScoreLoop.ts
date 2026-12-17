@@ -1,7 +1,7 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
-import type { Note, RuntimeNote, Score, Section } from "../types/score";
+import type { Note, PieceId, RuntimeNote, Score, Section } from "../types/score";
 import { chordUnhitAt, closestUnhit, closestUnhitAny, collectOverdue, indexNotesByBar } from "./noteLookup";
 
 /** Infinite pattern instantiation — always keep ≥6 future bars queued. */
@@ -14,6 +14,7 @@ export class ScoreLoop {
   private _uid = 1;
   private _genThroughBar = -1;
   private byBar = new Map<number, Note[]>();
+  private piecesInChart = new Set<PieceId>();
   /** Beat-sorted view of `active`. Null until the next lookup after a spawn or drop. */
   private sorted: RuntimeNote[] | null = null;
   /** Earliest beat still in `active`. Lets the frame loop skip the drop scan. */
@@ -32,7 +33,13 @@ export class ScoreLoop {
       score.sections.reduce((m, s) => Math.max(m, s.startBar + s.barCount), 1),
     );
     this.byBar = indexNotesByBar(score.notes);
+    this.piecesInChart = new Set(score.notes.map((n) => n.piece));
     this.resetQueue();
+  }
+
+  /** True if the loaded score contains at least one note for `pieceId`. O(1) lookup. */
+  hasPiece(pieceId: PieceId): boolean {
+    return this.piecesInChart.has(pieceId);
   }
 
   resetQueue() {
