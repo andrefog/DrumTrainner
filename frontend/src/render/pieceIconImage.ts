@@ -53,6 +53,15 @@ export function laneIconLayout(hitX: number, rowH: number): { cx: number; size: 
   return { cx: 6 + size / 2, size };
 }
 
+/** Pre-warm rasterized SVG icons outside requestAnimationFrame so playback frames never stall on flushSync. */
+export function prewarmPieceIcons(pieces: readonly PieceId[], colors: Record<PieceId, string>, dimColor?: string) {
+  for (const piece of pieces) {
+    const id = piece === "hihat_pedal" ? "hihat_closed" : piece;
+    pieceIconImage(id, colors[piece]);
+    if (dimColor) pieceIconImage(id, dimColor);
+  }
+}
+
 /** Draw one dock icon. `alpha` fades a disabled piece with its notes. */
 export function drawDrumPieceIcon(
   ctx: CanvasRenderingContext2D,

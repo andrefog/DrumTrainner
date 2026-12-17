@@ -82,6 +82,7 @@ export class GameEngine {
   private flashPiece: PieceId | null = null;
   private flashTimer = 0;
   private started = false;
+  private hudQueued = false;
 
   constructor() {
     this.clock.bind(
@@ -135,7 +136,12 @@ export class GameEngine {
         this.sectionLabel = text;
       },
       onNextSection: (info) => {
+        const changed =
+          info.current !== this.nextSection.current ||
+          info.next !== this.nextSection.next ||
+          info.barsLeft !== this.nextSection.barsLeft;
         this.nextSection = info;
+        if (changed) this.emitHud();
       },
     };
   }
@@ -173,9 +179,16 @@ export class GameEngine {
     });
   }
 
+  /** Coalesce burst updates (e.g. flash + score + MIDI hit in one strike) into a single React commit. */
   private emitHud() {
-    const snap = this.snapshot();
-    for (const l of this.hudListeners) l(snap);
+    if (this.hudQueued || this.hudListeners.size === 0) return;
+    this.hudQueued = true;
+    queueMicrotask(() => {
+      this.hudQueued = false;
+      if (this.hudListeners.size === 0) return;
+      const snap = this.snapshot();
+      for (const l of this.hudListeners) l(snap);
+    });
   }
 
   start(gameCanvas: HTMLCanvasElement, upperCanvas: HTMLCanvasElement) {

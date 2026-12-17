@@ -126,10 +126,8 @@ export function useTrainer() {
     if (!gameRef.current || !upperRef.current) return;
     engine.start(gameRef.current, upperRef.current);
     const unsub = engine.subscribe((snap) => setHud(snap));
-    const soft = window.setInterval(() => setHud(engine.snapshot()), 250);
     return () => {
       unsub();
-      clearInterval(soft);
       engine.stopLoop();
     };
   }, [engine]);

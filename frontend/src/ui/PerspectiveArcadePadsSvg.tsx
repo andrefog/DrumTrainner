@@ -1,4 +1,4 @@
-import { Fragment, type MutableRefObject } from "react";
+import { Fragment, memo, type MutableRefObject } from "react";
 import type { PieceColors } from "../pieces/colors";
 import { PIECES } from "../pieces/mapping";
 import { shadeHex, type ArcadePadGeometry, type PadSvgRefs } from "../render/arcadePads";
@@ -9,7 +9,7 @@ import type { PieceId } from "../types/score";
  * Pure SVG intermediate layer rendering double-tier perspective-projected 3D arcade pads.
  * Supports dynamic piece colors, variable lane counts, pointer taps, and 60fps ref-based depression.
  */
-export function PerspectiveArcadePadsSvg({
+export const PerspectiveArcadePadsSvg = memo(function PerspectiveArcadePadsSvg({
   width,
   height,
   geometries,
@@ -190,4 +190,4 @@ export function PerspectiveArcadePadsSvg({
       })}
     </svg>
   );
-}
+});

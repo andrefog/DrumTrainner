@@ -7,6 +7,7 @@ import {
   type HighwayMetrics,
   type Point2D,
 } from "./arcadePads";
+import { HighwaySurfaceCache } from "./highwayCache";
 import { drawStyledNote } from "./glyphs";
 import { chimbalLane } from "./laneLayout";
 import { drawHatAccent, drawPieceShape } from "./noteShape";
@@ -15,11 +16,16 @@ import { drawMissedCross, missedRunoff3D } from "./missedNote";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import { drawHighwayBackdrop } from "./skyDecor";
-import { mixHex, rgba, stagePalette } from "./stageLook";
+import { mixHex, stagePalette } from "./stageLook";
+
+const surfaceCache = new HighwaySurfaceCache();
+const seenStampKeys = new Set<string>();
+const laneSlots = new Map<PieceId, number>();
+const hitPadCenters = new Map<PieceId, Point2D>();
 
 /**
  * Rock Band–style 3D highway.
- * Layer 1 (paint.ctx / bgCtx): highway surface, lane washes, rails, beat lines, hit line, residual floor magic.
+ * Layer 1 (paint.ctx / bgCtx): cached highway surface, beat lines, residual floor magic.
  * Layer 2 (PerspectiveArcadePadsSvg in React): pure SVG double-tier 3D arcade pads.
  * Layer 3 (paint.fgCtx / fgCtx): falling notes (Instruments / Shapes / Notation) + impact spark bursts.
  */
@@ -31,14 +37,13 @@ export function drawRockBand(paint: Paint) {
   const count = lanes.length;
   const palette = stagePalette(paint.theme);
   const isInfantil = paint.theme === "infantil";
-  const isClaro = paint.theme === "claro";
   const metrics = getHighwayMetrics(w, h, Math.max(1, count));
-  const { topY, bottomY, hitT, hitY, lerpX, lerpY } = metrics;
+  const { topY, bottomY, hitT, lerpX, lerpY } = metrics;
   const spanY = Math.max(1, bottomY - topY);
 
   const wakeAlpha = visualEffects ? (magic.syncLayout(`3d:${w}x${h}:${lanes.join(",")}`), magic.stepWake(playing, dt)) : 0;
   const tSec = nowMs * 0.001;
-  const seenStampKeys = new Set<string>();
+  seenStampKeys.clear();
 
   if (!paint.stageSky) {
     drawHighwayBackdrop(
@@ -59,92 +64,11 @@ export function drawRockBand(paint: Paint) {
 
   if (count === 0) return;
 
-  // 1. Soft base highway backdrop (on bottom canvas)
-  bgCtx.save();
-  bgCtx.beginPath();
-  bgCtx.moveTo(lerpX(0, 0), topY);
-  bgCtx.lineTo(lerpX(1, 0), topY);
-  bgCtx.lineTo(lerpX(1, 1), bottomY);
-  bgCtx.lineTo(lerpX(0, 1), bottomY);
-  bgCtx.closePath();
-
-  const bgGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-  if (isInfantil) {
-    bgGrad.addColorStop(0, "rgba(63, 76, 178, 0)");
-    bgGrad.addColorStop(0.24, "rgba(56, 62, 148, 0.56)");
-    bgGrad.addColorStop(1, "rgba(38, 43, 114, 0.84)");
-  } else if (isClaro) {
-    bgGrad.addColorStop(0, "rgba(38, 50, 68, 0)");
-    bgGrad.addColorStop(0.22, "rgba(30, 41, 59, 0.62)");
-    bgGrad.addColorStop(1, "rgba(22, 32, 48, 0.84)");
-  } else {
-    bgGrad.addColorStop(0, "rgba(15, 21, 36, 0)");
-    bgGrad.addColorStop(0.22, "rgba(13, 18, 32, 0.88)");
-    bgGrad.addColorStop(1, "rgba(9, 13, 24, 0.97)");
-  }
-  bgCtx.fillStyle = bgGrad;
-  bgCtx.fill();
-
-  // 2. Subtle colored lane washes
-  for (let i = 0; i < count; i++) {
-    const id = lanes[i];
-    const color = paint.colors[id];
-    const muted = isDimmed(paint.enabled, id);
-    const f0 = i / count;
-    const f1 = (i + 1) / count;
-
-    bgCtx.beginPath();
-    bgCtx.moveTo(lerpX(f0, 0), topY);
-    bgCtx.lineTo(lerpX(f1, 0), topY);
-    bgCtx.lineTo(lerpX(f1, 1), bottomY);
-    bgCtx.lineTo(lerpX(f0, 1), bottomY);
-    bgCtx.closePath();
-
-    const laneGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-    const baseAlpha = muted ? 0.03 : isInfantil ? 0.34 : isClaro ? 0.24 : 0.16;
-    laneGrad.addColorStop(0, rgba(color, 0));
-    laneGrad.addColorStop(0.28, rgba(color, baseAlpha * 0.35));
-    laneGrad.addColorStop(1, rgba(color, baseAlpha));
-    bgCtx.fillStyle = laneGrad;
-    bgCtx.fill();
-  }
-
-  // 3. Crisp lane dividers + beveled lilac outer rails in Infantil
-  for (let i = 0; i <= count; i++) {
-    const frac = i / count;
-    const isOuter = i === 0 || i === count;
-
-    if (isOuter && isInfantil) {
-      bgCtx.beginPath();
-      bgCtx.moveTo(lerpX(frac, 0), topY);
-      bgCtx.lineTo(lerpX(frac, 1), bottomY);
-      const railGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-      railGrad.addColorStop(0, "rgba(139, 116, 232, 0)");
-      railGrad.addColorStop(0.3, "rgba(139, 116, 232, 0.72)");
-      railGrad.addColorStop(1, "rgba(167, 139, 250, 0.98)");
-      bgCtx.strokeStyle = railGrad;
-      bgCtx.lineWidth = 7;
-      bgCtx.stroke();
-
-      bgCtx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-      bgCtx.lineWidth = 1.6;
-      bgCtx.stroke();
-      continue;
-    }
-
-    bgCtx.beginPath();
-    bgCtx.moveTo(lerpX(frac, 0), topY);
-    bgCtx.lineTo(lerpX(frac, 1), bottomY);
-    const divGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-    divGrad.addColorStop(0, "rgba(255,255,255,0)");
-    divGrad.addColorStop(0.28, isOuter ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.22)");
-    divGrad.addColorStop(1, isOuter ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.34)");
-    bgCtx.strokeStyle = divGrad;
-    bgCtx.lineWidth = isOuter ? 2.4 : 1.25;
-    bgCtx.stroke();
-  }
+  // 1-3 + 5. Blit cached static highway surface (trapezoid, lane washes, rails, hit line, front edge)
+  surfaceCache.draw(bgCtx, w, h, metrics, lanes, paint.colors, paint.enabled, paint.theme);
 
   // 4. Scrolling horizontal beat lines (stay strictly inside the track)
+  bgCtx.save();
   const vis = paint.visibleBeats;
   const firstBeat = Math.floor(beat);
   for (let b = firstBeat; b <= firstBeat + Math.ceil(vis) + 1; b++) {
@@ -163,26 +87,11 @@ export function drawRockBand(paint: Paint) {
     bgCtx.lineWidth = isBar ? 2.1 : 1.05;
     bgCtx.stroke();
   }
-
-  // 5. Subtle hit line beneath the 3D SVG arcade buttons + crisp front track edge
-  bgCtx.beginPath();
-  bgCtx.moveTo(lerpX(0, hitT), hitY);
-  bgCtx.lineTo(lerpX(1, hitT), hitY);
-  bgCtx.strokeStyle = isInfantil ? "rgba(255,255,255,0.4)" : "rgba(56,189,248,0.42)";
-  bgCtx.lineWidth = 2;
-  bgCtx.stroke();
-
-  bgCtx.beginPath();
-  bgCtx.moveTo(lerpX(0, 1), bottomY);
-  bgCtx.lineTo(lerpX(1, 1), bottomY);
-  bgCtx.strokeStyle = isInfantil ? "rgba(196, 181, 253, 0.72)" : "rgba(255, 255, 255, 0.26)";
-  bgCtx.lineWidth = isInfantil ? 3 : 2;
-  bgCtx.stroke();
   bgCtx.restore();
 
   // 6. Collect visible notes with shared perspective coordinates
-  const slot = new Map<PieceId, number>();
-  lanes.forEach((id, index) => slot.set(id, index));
+  laneSlots.clear();
+  for (let i = 0; i < count; i++) laneSlots.set(lanes[i], i);
 
   const visible3D: {
     note: RuntimeNote;
@@ -199,7 +108,7 @@ export function drawRockBand(paint: Paint) {
 
   for (const note of loop.active) {
     const laneId = chimbalLane(note.piece);
-    const laneIdx = slot.get(laneId);
+    const laneIdx = laneSlots.get(laneId);
     if (note.hit || laneIdx == null) continue;
     const beatsAhead = note.beat - beat;
     if (beatsAhead > vis) continue;
@@ -271,13 +180,13 @@ export function drawRockBand(paint: Paint) {
 
   // 9. Impact spark bursts on fgCtx over both SVG pads and notes
   if (visualEffects) {
-    const padCenters = new Map<PieceId, Point2D>();
+    hitPadCenters.clear();
     const padCenterT = Math.min(0.935, hitT + 0.014);
     const cy = lerpY(padCenterT) - 5;
     for (let i = 0; i < count; i++) {
-      padCenters.set(lanes[i], { x: lerpX((i + 0.5) / count, padCenterT), y: cy });
+      hitPadCenters.set(lanes[i], { x: lerpX((i + 0.5) / count, padCenterT), y: cy });
     }
-    magic.syncHitBursts(judge.hitTimes, lanes, padCenters, paint.colors, paint.enabled, isInfantil);
+    magic.syncHitBursts(judge.hitTimes, lanes, hitPadCenters, paint.colors, paint.enabled, isInfantil);
     magic.ageAndDrawParticles(fgCtx, dt);
   }
 }

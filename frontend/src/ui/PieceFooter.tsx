@@ -1,5 +1,4 @@
-import type { CSSProperties } from "react";
-import type { HudSnapshot } from "../engine/GameEngine";
+import { memo, useMemo, type CSSProperties } from "react";
 import { LANE_ORDER } from "../render/laneLayout";
 import { PIECES } from "../pieces/mapping";
 import type { PieceColors } from "../pieces/colors";
@@ -9,8 +8,8 @@ import { DrumPieceIcon } from "./DrumPieceIcon";
 /** Fixed dock order. The pedal chick shares the Chimbal card, so it has no slot of its own. */
 const DOCK_SLOTS: readonly PieceId[] = LANE_ORDER.filter((id) => id !== "hihat_pedal");
 
-export function PieceFooter({
-  hud,
+export const PieceFooter = memo(function PieceFooter({
+  flashPiece,
   colors,
   activePieces,
   onToggle,
@@ -20,7 +19,7 @@ export function PieceFooter({
   showEye = true,
   className = "",
 }: {
-  hud: HudSnapshot;
+  flashPiece: PieceId | null;
   colors: PieceColors;
   activePieces: readonly PieceId[];
   onToggle: (id: PieceId) => void;
@@ -33,8 +32,11 @@ export function PieceFooter({
   showEye?: boolean;
   className?: string;
 }) {
-  const active = new Set(activePieces);
-  const disabledCount = DOCK_SLOTS.reduce((count, id) => count + (active.has(id) ? 0 : 1), 0);
+  const active = useMemo(() => new Set(activePieces), [activePieces]);
+  const disabledCount = useMemo(
+    () => DOCK_SLOTS.reduce((count, id) => count + (active.has(id) ? 0 : 1), 0),
+    [active],
+  );
   const orient = orientation === "column" ? " is-column" : "";
   return (
     <footer className={`piece-dock${orient}${className ? ` ${className}` : ""}`} data-dock="pieces" data-lanes={slots.length} data-orient={orientation}>
@@ -52,37 +54,59 @@ export function PieceFooter({
         </button>
       ) : null}
       {slots.map((id) => {
-        const piece = PIECES[id];
-        const enabled = active.has(id);
-        const color = colors[id];
         const isHit =
-          hud.flashPiece === id ||
-          (id === "hihat_closed" && (hud.flashPiece === "hihat_open" || hud.flashPiece === "hihat_pedal"));
+          flashPiece === id ||
+          (id === "hihat_closed" && (flashPiece === "hihat_open" || flashPiece === "hihat_pedal"));
         return (
-          <button
+          <PieceCard
             key={id}
-            type="button"
-            className={`piece-btn${isHit ? " flash" : ""}${enabled ? "" : " is-off dock-card-muted"}`}
-            style={{ "--piece-color": color } as CSSProperties}
-            data-piece={id}
-            data-on={enabled ? "1" : "0"}
-            data-hit={isHit ? "true" : "false"}
-            aria-pressed={enabled}
-            aria-label={`${piece.label}, ${enabled ? "ligada" : "desligada"}`}
-            title={piece.label}
-            onClick={() => onToggle(id)}
-          >
-            {enabled ? null : <MuteMark />}
-            <span className="piece-art-wrap">
-              <DrumPieceIcon className="piece-art" piece={id} color={color} size={52} decorative />
-            </span>
-            <span className="name label-stroke-sm">{piece.label}</span>
-          </button>
+            id={id}
+            color={colors[id]}
+            enabled={active.has(id)}
+            isHit={isHit}
+            onToggle={onToggle}
+          />
         );
       })}
     </footer>
   );
-}
+});
+
+const PieceCard = memo(function PieceCard({
+  id,
+  color,
+  enabled,
+  isHit,
+  onToggle,
+}: {
+  id: PieceId;
+  color: string;
+  enabled: boolean;
+  isHit: boolean;
+  onToggle: (id: PieceId) => void;
+}) {
+  const piece = PIECES[id];
+  return (
+    <button
+      type="button"
+      className={`piece-btn${isHit ? " flash" : ""}${enabled ? "" : " is-off dock-card-muted"}`}
+      style={{ "--piece-color": color } as CSSProperties}
+      data-piece={id}
+      data-on={enabled ? "1" : "0"}
+      data-hit={isHit ? "true" : "false"}
+      aria-pressed={enabled}
+      aria-label={`${piece.label}, ${enabled ? "ligada" : "desligada"}`}
+      title={piece.label}
+      onClick={() => onToggle(id)}
+    >
+      {enabled ? null : <MuteMark />}
+      <span className="piece-art-wrap">
+        <DrumPieceIcon className="piece-art" piece={id} color={color} size={52} decorative />
+      </span>
+      <span className="name label-stroke-sm">{piece.label}</span>
+    </button>
+  );
+});
 
 function EyeIcon() {
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { barsToSeconds } from "../train/passage";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
@@ -8,6 +8,8 @@ import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
 import { LANE_ORDER, foldOpenHihat, piecesInScore, visibleLanes } from "../render/laneLayout";
+import { prewarmPieceIcons } from "../render/pieceIconImage";
+import { mixHex, stagePalette } from "../render/stageLook";
 import {
   animateArcadePads,
   buildArcadePadGeometry,
@@ -95,6 +97,18 @@ export function GameScreen({
   useEffect(() => {
     engine.setNoteStyle(noteStyle);
   }, [engine, noteStyle]);
+
+  // Pre-warm piece icon rasters outside rAF so no frame ever stalls on SVG flushSync during playback.
+  useEffect(() => {
+    if (noteStyle !== "instruments") return;
+    const dimToward = stagePalette(theme).dimToward;
+    const timer = window.setTimeout(() => {
+      for (const id of LANE_ORDER) {
+        prewarmPieceIcons([id], colors, mixHex(colors[id], dimToward, 0.25));
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [colors, noteStyle, theme]);
 
   const skyRef = useRef<HTMLCanvasElement>(null);
   const fgRef = useRef<HTMLCanvasElement>(null);
@@ -199,28 +213,44 @@ export function GameScreen({
   const beats = engine.loop.score?.timeSignature[0] ?? 4;
   const separating = trainer.separatePhase === "download" || trainer.separatePhase === "separate";
 
-  function applyMode(id: VisualMode) {
-    if (trainer.mode !== "staff") highwayMode.current = trainer.mode;
-    trainer.setMode(id);
-    engine.setMode(id);
-    onMode(id);
-  }
+  const latestRef = useRef({ onMode, stage, trainer, activePieces });
+  useLayoutEffect(() => {
+    latestRef.current = { onMode, stage, trainer, activePieces };
+  });
 
-  function toggleScore() {
-    if (trainer.mode === "staff") {
+  const applyMode = useCallback((id: VisualMode) => {
+    const { trainer: t, onMode: notifyMode } = latestRef.current;
+    if (t.mode !== "staff") highwayMode.current = t.mode;
+    t.setMode(id);
+    engine.setMode(id);
+    notifyMode(id);
+  }, [engine]);
+
+  const toggleScore = useCallback(() => {
+    const { trainer: t, stage: s } = latestRef.current;
+    if (t.mode === "staff") {
       applyMode(highwayMode.current);
-      if (stage.pane !== "highway") stage.toggle();
+      if (s.pane !== "highway") s.toggle();
       return;
     }
-    stage.toggle();
-  }
+    s.toggle();
+  }, [applyMode]);
 
-  function onBars(start: number, end: number) {
+  const onBars = useCallback((start: number, end: number) => {
+    const { trainer: t } = latestRef.current;
     setBars({ start, end });
-    const span = barsToSeconds(start, end, hasAudio ? songBpm : trainer.bpm, beats);
-    trainer.applyLoop({ aSec: span.aSec, bSec: span.bSec, enabled: trainer.loop.enabled });
-    trainer.setLoopError("");
-  }
+    const span = barsToSeconds(start, end, hasAudio ? songBpm : t.bpm, beats);
+    t.applyLoop({ aSec: span.aSec, bSec: span.bSec, enabled: t.loop.enabled });
+    t.setLoopError("");
+  }, [beats, hasAudio, songBpm]);
+
+  const handlePadClick = useCallback((pieceId: PieceId) => {
+    engine.input.emit(pieceId, 110);
+  }, [engine]);
+
+  const handleTogglePiece = useCallback((id: PieceId) => {
+    commitPieces(togglePiece(latestRef.current.activePieces, id));
+  }, [commitPieces]);
 
   return (
     <div
@@ -323,7 +353,7 @@ export function GameScreen({
           aria-label="Pista"
         >
           {trainer.mode === "melodics" ? (
-            <LaneRail lanes={lanes} hud={hud} colors={colors} activePieces={activePieces} onToggle={(id) => commitPieces(togglePiece(activePieces, id))} onEnableAll={enableAllPieces} />
+            <LaneRail lanes={lanes} flashPiece={hud.flashPiece} colors={colors} activePieces={activePieces} onToggle={handleTogglePiece} onEnableAll={enableAllPieces} />
           ) : null}
           <div ref={stageWrapRef} className="highway-stage">
             <canvas ref={gameRef} className="game-canvas" />
@@ -336,7 +366,7 @@ export function GameScreen({
                 enabledPieces={enabledSet}
                 theme={theme}
                 padRefsMap={padRefsMap}
-                onPadClick={(pieceId) => engine.input.emit(pieceId, 110)}
+                onPadClick={handlePadClick}
               />
             ) : null}
             <canvas ref={fgRef} className="fg-canvas" />
@@ -389,10 +419,10 @@ export function GameScreen({
             <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
           ) : null}
           <PieceFooter
-            hud={hud}
+            flashPiece={hud.flashPiece}
             colors={colors}
             activePieces={activePieces}
-            onToggle={(id) => commitPieces(togglePiece(activePieces, id))}
+            onToggle={handleTogglePiece}
             onEnableAll={enableAllPieces}
           />
         </div>
@@ -411,14 +441,14 @@ function extraPieces(lanes: readonly PieceId[]): PieceId[] {
 
 function LaneRail({
   lanes,
-  hud,
+  flashPiece,
   colors,
   activePieces,
   onToggle,
   onEnableAll,
 }: {
   lanes: readonly PieceId[];
-  hud: Trainer["hud"];
+  flashPiece: PieceId | null;
   colors: PieceColors;
   activePieces: readonly PieceId[];
   onToggle: (id: PieceId) => void;
@@ -430,7 +460,7 @@ function LaneRail({
     <>
       {extras.length > 0 ? (
         <PieceFooter
-          hud={hud}
+          flashPiece={flashPiece}
           colors={colors}
           activePieces={activePieces}
           slots={extras}
@@ -443,7 +473,7 @@ function LaneRail({
       ) : null}
       <div className="lane-rail" data-lanes={column.length}>
         <PieceFooter
-          hud={hud}
+          flashPiece={flashPiece}
           colors={colors}
           activePieces={activePieces}
           slots={column}
