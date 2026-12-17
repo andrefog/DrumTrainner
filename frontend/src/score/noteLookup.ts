@@ -52,6 +52,67 @@ export function closestUnhit(
 }
 
 /**
+ * Closest unhit note matching `filter` inside the window (any piece).
+ * On equal beat distance, prefers `preferredPiece`, then smaller id.
+ * `sorted` must be ordered by beat, then id.
+ */
+export function closestUnhitAny(
+  sorted: readonly RuntimeNote[],
+  aroundBeat: number,
+  windowBeats: number,
+  filter: (note: RuntimeNote) => boolean,
+  preferredPiece?: string,
+): RuntimeNote | null {
+  if (!sorted.length || !(windowBeats >= 0)) return null;
+  const start = lowerBoundBeat(sorted, aroundBeat - windowBeats);
+  let best: RuntimeNote | null = null;
+  let bestAbs = Infinity;
+  let bestPref = false;
+  for (let i = start; i < sorted.length; i++) {
+    const note = sorted[i];
+    if (note.beat - aroundBeat > windowBeats) break;
+    if (note.hit || note.missed || note.ignored || !filter(note)) continue;
+    const abs = Math.abs(note.beat - aroundBeat);
+    if (abs > windowBeats) continue;
+    const pref = preferredPiece != null && note.piece === preferredPiece;
+    const tie = Math.abs(abs - bestAbs) < 1e-4;
+    if (
+      best == null ||
+      abs < bestAbs - 1e-4 ||
+      (tie && pref && !bestPref) ||
+      (tie && pref === bestPref && note.id < best.id)
+    ) {
+      best = note;
+      bestAbs = abs;
+      bestPref = pref;
+    }
+  }
+  return best;
+}
+
+/**
+ * All unhit notes at the same musical moment (within `chordEps` beats of `targetBeat`).
+ * Used by Level 1 ("Orgulho da Mamãe") so one timely hit clears simultaneous notes.
+ */
+export function chordUnhitAt(
+  sorted: readonly RuntimeNote[],
+  targetBeat: number,
+  filter: (note: RuntimeNote) => boolean,
+  chordEps = 0.02,
+): RuntimeNote[] {
+  if (!sorted.length) return [];
+  const start = lowerBoundBeat(sorted, targetBeat - chordEps);
+  const chord: RuntimeNote[] = [];
+  for (let i = start; i < sorted.length; i++) {
+    const note = sorted[i];
+    if (note.beat - targetBeat > chordEps) break;
+    if (note.hit || note.missed || note.ignored || !filter(note)) continue;
+    chord.push(note);
+  }
+  return chord;
+}
+
+/**
  * Unhit notes whose AudioContext time is strictly before `deadlineAc`, in spawn order.
  * `timeAt` must be monotonic with beat. Notes at or after the deadline are left for a later frame.
  */

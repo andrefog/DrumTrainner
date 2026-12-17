@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { barsToSeconds } from "../train/passage";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
+import type { JudgeDifficultyId } from "../judge/difficulty";
 import { useStagePane } from "../layout/useStagePane";
 import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
@@ -44,6 +45,8 @@ export function GameScreen({
   onLearn,
   learnLabel,
   theme,
+  judgeDifficulty,
+  onJudgeDifficulty,
   countAnimation,
   character,
   accessory,
@@ -66,6 +69,8 @@ export function GameScreen({
   /** Compact learn entry. Null hides it; the menu still has the item. */
   learnLabel: string | null;
   theme: ThemeId;
+  judgeDifficulty: JudgeDifficultyId;
+  onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   countAnimation: boolean;
   character: CountCharacterId;
   accessory: "hat" | null;
@@ -232,6 +237,8 @@ export function GameScreen({
         title={title}
         canEdit={Boolean(trainer.chart)}
         learnLabel={learnLabel}
+        judgeDifficulty={judgeDifficulty}
+        onJudgeDifficulty={onJudgeDifficulty}
         playing={hud.playing}
         countIn={Boolean(hud.countIn)}
         loop={trainer.loop}

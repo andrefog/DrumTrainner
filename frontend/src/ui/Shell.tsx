@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
 import type { KitProfileId } from "../input/kitProfile";
+import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
 import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
 import { useLearnBridge } from "../learn/ui/bridge";
@@ -62,10 +63,14 @@ export function Shell() {
   const accessory = festivity === "natal" ? "hat" as const : null;
   const subtle = Boolean(player?.prefs.pro);
   const visualEffects = theme === "infantil" ? (player?.prefs.visualEffects ?? true) : true;
+  const judgeDifficulty: JudgeDifficultyId = player?.prefs.judgeDifficulty ?? DEFAULT_JUDGE_DIFFICULTY;
   const playing = trainer.hud.playing;
   useEffect(() => {
     trainer.engine.setVisualEffects(visualEffects);
   }, [trainer.engine, visualEffects]);
+  useEffect(() => {
+    trainer.engine.setJudgeDifficulty(judgeDifficulty);
+  }, [trainer.engine, judgeDifficulty]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.playing = playing ? "1" : "0";
@@ -167,6 +172,8 @@ export function Shell() {
           character={character}
           accessory={accessory}
           theme={theme}
+          judgeDifficulty={judgeDifficulty}
+          onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
           learnLabel={trainer.chart ? COPY.song.learnThis : player?.kind === "kid" ? COPY.trail.entry : null}
           onLearn={() => openLearn(trainer.chart ? "song" : "trail")}
           onMenu={() => { setMenuError(""); setMenu(true); }}
@@ -256,6 +263,7 @@ export function Shell() {
             regionAutomatic={false}
             festivity={player.prefs.festivity}
             visualEffects={player.prefs.visualEffects}
+            judgeDifficulty={judgeDifficulty}
             volume={player.prefs.volume}
             onHitSound={(on) => {
               trainer.setHitSound(on);
@@ -290,6 +298,7 @@ export function Shell() {
             onRegion={(choice) => save({ region: choice })}
             onFestivity={(choice) => save({ festivity: choice })}
             onVisualEffects={(on) => save({ visualEffects: on })}
+            onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
             onVolume={(value) => {
               trainer.engine.stems.setMaster(value);
               save({ volume: value });

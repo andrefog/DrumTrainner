@@ -8,6 +8,7 @@ import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
+import type { JudgeDifficultyId } from "../judge/difficulty";
 import type { PieceColors } from "../pieces/colors";
 import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
@@ -788,6 +789,11 @@ export class GameEngine {
   /** Toggle decorative visual effects (star trails, drifting clouds, blinking background notes). */
   setVisualEffects(on: boolean) {
     this.render.setVisualEffects(on);
+  }
+
+  /** Set the 4-level hit-judgment difficulty. */
+  setJudgeDifficulty(difficulty: JudgeDifficultyId) {
+    this.judge.difficulty = difficulty;
   }
 
   setLanes(lanes: readonly PieceId[]) {

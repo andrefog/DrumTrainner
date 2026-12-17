@@ -1,3 +1,4 @@
+import { DEFAULT_JUDGE_DIFFICULTY, isJudgeDifficulty, type JudgeDifficultyId } from "../judge/difficulty";
 import type { CountInStyle } from "../train/countIn";
 import { isCountInStyle } from "../train/countIn";
 import type { CountCharacterChoice } from "../ui/countIn/cast";
@@ -35,6 +36,8 @@ export type ProfilePrefs = {
   festivity: FestivityChoice;
   /** Infantil visual effects (star trails, drifting clouds, and blinking background notes). */
   visualEffects: boolean;
+  /** 4-level hit-judgment difficulty (Orgulho da Mamãe -> El Estepario Siberiano). */
+  judgeDifficulty: JudgeDifficultyId;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -58,6 +61,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     region: "auto",
     festivity: "auto",
     visualEffects: true,
+    judgeDifficulty: DEFAULT_JUDGE_DIFFICULTY,
   };
 }
 
@@ -97,6 +101,7 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     region: isRegionChoice(value.region) ? value.region : base.region,
     festivity: isFestivityChoice(value.festivity) ? value.festivity : base.festivity,
     visualEffects: typeof value.visualEffects === "boolean" ? value.visualEffects : base.visualEffects,
+    judgeDifficulty: isJudgeDifficulty(value.judgeDifficulty) ? value.judgeDifficulty : base.judgeDifficulty,
   };
 }
 
