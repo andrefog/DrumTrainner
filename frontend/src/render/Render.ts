@@ -5,7 +5,8 @@ import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
-import { INFANTIL_BED_DROP, highwayFrame } from "./highwayFrame";
+import { getHighwayMetrics } from "./arcadePads";
+import { FloorMagicController } from "./floorMagic";
 import { drawMelodics } from "./melodics";
 import type { Paint } from "./paint";
 import { drawRockBand } from "./rockBand";
@@ -24,6 +25,8 @@ export class Render {
   noteStyle: NoteStyle = "instruments";
   /** Highway sky. The shell sets this with the profile theme. */
   stageTheme: ThemeId = "escuro";
+  /** Decorative effects (star trails, impact bursts, drifting clouds, blinking sky notes). */
+  visualEffects = true;
   /** Replaced by the shell when the chart or the lane setting changes. Not read every allocation. */
   lanes: readonly PieceId[] = [];
   colors: PieceColors = DEFAULT_COLORS;
@@ -31,6 +34,8 @@ export class Render {
   enabledPieces: ReadonlySet<PieceId> | null = null;
   canvas: HTMLCanvasElement | null = null;
   ctx: CanvasRenderingContext2D | null = null;
+  fgCanvas: HTMLCanvasElement | null = null;
+  fgCtx: CanvasRenderingContext2D | null = null;
   upper: HTMLCanvasElement | null = null;
   uctx: CanvasRenderingContext2D | null = null;
   /** One Infantil sky behind the highway and the score. Null on other themes. */
@@ -43,6 +48,9 @@ export class Render {
   private _uW = 0;
   private _uH = 0;
   private _ro: ResizeObserver | null = null;
+  private _magic = new FloorMagicController();
+  private _padAnimator: ((nowMs: number, hitTimes: Partial<Record<PieceId, number>>) => void) | null = null;
+  private _staticSkySig = "";
 
   constructor(
     private clock: AudioClock,
@@ -60,13 +68,34 @@ export class Render {
     this._ro = new ResizeObserver(() => this._resize());
     this._ro.observe(gameCanvas);
     this._ro.observe(upperCanvas);
+    if (this.fgCanvas) this._ro.observe(this.fgCanvas);
     if (this.sky) this._ro.observe(this.sky);
+  }
+
+  /** Foreground canvas sitting above the 3D SVG pads for falling notes & hit sparks. */
+  attachForeground(canvas: HTMLCanvasElement) {
+    this.fgCanvas = canvas;
+    this.fgCtx = canvas.getContext("2d");
+    this._ro?.observe(canvas);
+    this._resize();
+  }
+
+  detachForeground() {
+    if (this.fgCanvas && this._ro) this._ro.unobserve(this.fgCanvas);
+    this.fgCanvas = null;
+    this.fgCtx = null;
+  }
+
+  /** Register zero-rerender 60fps SVG pad depression callback. */
+  attachPadAnimator(fn: ((nowMs: number, hitTimes: Partial<Record<PieceId, number>>) => void) | null) {
+    this._padAnimator = fn;
   }
 
   /** Infantil stage sky. The highway canvas stays clear so this drawing shows through. */
   attachSky(canvas: HTMLCanvasElement) {
     this.sky = canvas;
     this.skyCtx = canvas.getContext("2d");
+    this._staticSkySig = "";
     this._ro?.observe(canvas);
     this._resize();
   }
@@ -75,6 +104,14 @@ export class Render {
     if (this.sky && this._ro) this._ro.unobserve(this.sky);
     this.sky = null;
     this.skyCtx = null;
+    this._staticSkySig = "";
+  }
+
+  setVisualEffects(on: boolean) {
+    if (this.visualEffects === on) return;
+    this.visualEffects = on;
+    this._staticSkySig = "";
+    if (!on) this._magic.clear();
   }
 
   detach() {
@@ -93,6 +130,13 @@ export class Render {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this._cssW = w;
     this._cssH = h;
+
+    const fgActive = this.isFgActive();
+    if (fgActive && this.fgCanvas && this.fgCtx) {
+      this.fgCanvas.width = Math.max(1, Math.floor(w * dpr));
+      this.fgCanvas.height = Math.max(1, Math.floor(h * dpr));
+      this.fgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     if (!this.upper || !this.uctx || !this.upper.offsetParent) return;
     const wrap = this.upper.parentElement;
@@ -115,15 +159,25 @@ export class Render {
     // Re-measure only while the stage is actually on screen. A hidden canvas
     // must not force a layout read on every frame.
     if ((this._cssW < 2 || this._cssH < 2) && this.canvas?.offsetParent) this._resize();
+    const dtSec = Math.min(0.05, Math.max(0.001, dt || 1 / 60));
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     const beat = this.clock.currentBeat();
     this.loop.ensureFuture(beat);
     if (this.clock.playing && !this.clock.paused) this.judge.scanMisses();
-    this.judge.updateVisuals(dt);
+    this.judge.updateVisuals(dtSec);
     this.refreshSoft(beat);
     this.drawStageSky();
     if (this.mode === "staff" || this._cssW < 2 || this._cssH < 2) return;
 
-    const paint = this.paint(beat);
+    const fgActive = this.isFgActive();
+    if (fgActive && this.fgCtx) {
+      this.fgCtx.clearRect(0, 0, this._cssW, this._cssH);
+    }
+    if (fgActive && this.mode === "rockband") {
+      this._padAnimator?.(nowMs, this.judge.hitTimes);
+    }
+
+    const paint = this.paint(beat, dtSec, nowMs, fgActive);
     if (this.mode === "rockband") drawRockBand(paint);
     else drawMelodics(paint);
 
@@ -132,12 +186,28 @@ export class Render {
     }
   }
 
-  private paint(beat: number): Paint {
+  private isFgActive(): boolean {
+    return Boolean(
+      this.fgCanvas &&
+        this.fgCtx &&
+        this.canvas &&
+        this.fgCanvas.parentElement === this.canvas.parentElement,
+    );
+  }
+
+  private paint(beat: number, dt: number, nowMs: number, fgActive: boolean): Paint {
     return {
       ctx: this.ctx!,
+      fgCtx: fgActive && this.fgCtx ? this.fgCtx : this.ctx!,
       w: this._cssW,
       h: this._cssH,
       beat,
+      dt,
+      nowMs,
+      playing: this.clock.playing && !this.clock.paused,
+      hasSvgPads: Boolean(fgActive && this._padAnimator),
+      visualEffects: this.visualEffects,
+      magic: this._magic,
       clock: this.clock,
       loop: this.loop,
       judge: this.judge,
@@ -157,12 +227,31 @@ export class Render {
     if (this.stageTheme !== "infantil" || !this.sky || !this.skyCtx || !this.skyLive()) return;
     const size = this.fit(this.sky, this.skyCtx);
     if (!size) return;
+    const palette = stagePalette("infantil");
+    if (!this.visualEffects) {
+      // Static gradient only — paint once per canvas size to save CPU/GPU.
+      const sig = `${size.w}x${size.h}`;
+      if (this._staticSkySig === sig) return;
+      this._staticSkySig = sig;
+      drawHighwayBackdrop(
+        this.skyCtx,
+        size.w,
+        size.h,
+        { ...palette, decor: false },
+        () => ({ left: Number.POSITIVE_INFINITY, right: Number.NEGATIVE_INFINITY }),
+        0,
+        size.h,
+        0,
+      );
+      return;
+    }
+    this._staticSkySig = "";
     const road = this.stageRoad(size.h);
     drawHighwayBackdrop(
       this.skyCtx,
       size.w,
       size.h,
-      stagePalette("infantil"),
+      palette,
       road.at,
       road.topY,
       road.bottomY,
@@ -202,14 +291,19 @@ export class Render {
       return nowhere;
     }
     const origin = this.originOf(game, sky);
-    const bed = this.stageTheme === "infantil" ? INFANTIL_BED_DROP : 20;
-    const frame = highwayFrame(game.clientWidth, game.clientHeight, this.lanes.length, bed);
+    const metrics = getHighwayMetrics(game.clientWidth, game.clientHeight, this.lanes.length);
+    const spanY = Math.max(1, metrics.bottomY - metrics.topY);
     return {
-      topY: origin.y + frame.topY,
-      bottomY: origin.y + frame.bedBottom,
+      topY: origin.y + metrics.topY,
+      bottomY: origin.y + metrics.bottomY,
       at: (y) => {
         const edgeY = y - origin.y;
-        return { left: origin.x + frame.xAt(edgeY, 0), right: origin.x + frame.xAt(edgeY, 1) };
+        const persp = Math.max(0, Math.min(1, (edgeY - metrics.topY) / spanY));
+        const curW = metrics.topW + (metrics.baseW - metrics.topW) * persp;
+        return {
+          left: origin.x + metrics.cx - curW / 2,
+          right: origin.x + metrics.cx + curW / 2,
+        };
       },
     };
   }

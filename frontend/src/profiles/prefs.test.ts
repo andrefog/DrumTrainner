@@ -17,6 +17,9 @@ describe("profile preferences", () => {
     expect(created.player.prefs.countCharacter).toBe("ghostSpider");
     expect(created.player.prefs.region).toBe("auto");
     expect(created.player.prefs.festivity).toBe("auto");
+    expect(created.player.prefs.visualEffects).toBe(true);
+    expect(parsePrefs({ visualEffects: false }, "kid").visualEffects).toBe(false);
+    expect(parsePrefs({ visualEffects: "invalid" }, "kid").visualEffects).toBe(true);
   });
 
   it("gives an adult the printed-sheet theme and keeps lessons when prefs change", () => {
@@ -34,6 +37,10 @@ describe("profile preferences", () => {
     expect(again.active()?.prefs.lastPresetId).toBe("groove_verso");
     expect(again.starsOf("c1-pulso")).toBeGreaterThan(0);
     expect(parsePrefs({ theme: "nope", volume: 4 }, "kid").theme).toBe("infantil");
+    expect(parsePrefs({ theme: "escuro" }, "kid").theme).toBe("infantil");
+    expect(parsePrefs({ theme: "infantil" }, "adult").theme).toBe("claro");
+    expect(parsePrefs({ theme: "escuro" }, "adult").theme).toBe("escuro");
+    expect(parsePrefs({ theme: "claro" }, "adult").theme).toBe("claro");
     expect(parsePrefs({ theme: "nope", volume: 4 }, "kid").volume).toBe(1);
   });
 });

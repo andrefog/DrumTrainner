@@ -90,31 +90,45 @@ export function PlayTopBar({
         </div>
       </div>
       <div className="top-center">
-        <div className="transport-row">
-          <button type="button" className="round-btn play-btn" data-tone="red" aria-label={playLabel} title={playLabel} onClick={onPlay}>
+        <div className="transport-group">
+          <button
+            type="button"
+            className="round-btn play-btn candy-btn"
+            aria-label={playLabel}
+            title={playLabel}
+            onClick={onPlay}
+          >
             {playing && !countIn ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <div className="transport-side">
-            <button type="button" className="round-btn" data-tone="orange" aria-label="Parar" title="Parar" onClick={onStop}>
-              <StopIcon />
-            </button>
-            <button
-              type="button"
-              className={`round-btn loop-btn${loop.enabled ? " is-on" : ""}`}
-              aria-label="Loop"
-              title="Loop"
-              aria-pressed={loop.enabled}
-              onClick={() => {
-                const result = toggleLoop(loop);
-                onLoop(result.marks, result.error ?? "");
-              }}
-            >
-              <LoopIcon />
-              {passage ? <span className="loop-ab">A-B</span> : null}
-            </button>
+          <div className="transport-stack">
+            <div className="transport-side">
+              <button
+                type="button"
+                className="round-btn stop-btn candy-btn"
+                aria-label="Parar"
+                title="Parar"
+                onClick={onStop}
+              >
+                <StopIcon />
+              </button>
+              <button
+                type="button"
+                className={`round-btn loop-btn${loop.enabled ? " is-on candy-btn" : " candy-pill-white"}`}
+                aria-label="Loop"
+                title="Loop"
+                aria-pressed={loop.enabled}
+                onClick={() => {
+                  const result = toggleLoop(loop);
+                  onLoop(result.marks, result.error ?? "");
+                }}
+              >
+                <LoopIcon size={18} />
+                {passage ? <span className="loop-ab">AB</span> : null}
+              </button>
+            </div>
+            <BpmStepper songBpm={songBpm} rate={rate} freeBpm={freeBpm} hasAudio={hasAudio} onTempo={onTempo} />
           </div>
         </div>
-        <BpmStepper songBpm={songBpm} rate={rate} freeBpm={freeBpm} hasAudio={hasAudio} onTempo={onTempo} />
         {loopError ? <p className="transport-error" role="status">{loopError}</p> : null}
       </div>
       <div className="top-right">

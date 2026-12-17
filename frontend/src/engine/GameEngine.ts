@@ -772,6 +772,11 @@ export class GameEngine {
     this.render.stageTheme = theme;
   }
 
+  /** Toggle decorative visual effects (star trails, drifting clouds, blinking background notes). */
+  setVisualEffects(on: boolean) {
+    this.render.setVisualEffects(on);
+  }
+
   setLanes(lanes: readonly PieceId[]) {
     this.render.lanes = lanes;
   }

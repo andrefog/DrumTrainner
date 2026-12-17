@@ -5,12 +5,24 @@ import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId } from "../types/score";
+import type { FloorMagicController } from "./floorMagic";
 
 export type Paint = {
+  /** Background layer canvas (lanes, dividers, beat lines, hit line, floor magic). */
   ctx: CanvasRenderingContext2D;
+  /** Foreground layer canvas (falling notes and impact sparks). Falls back to ctx when unattached. */
+  fgCtx: CanvasRenderingContext2D;
   w: number;
   h: number;
   beat: number;
+  dt: number;
+  nowMs: number;
+  playing: boolean;
+  /** True when the pure SVG 3D arcade pads layer sits between ctx and fgCtx. */
+  hasSvgPads: boolean;
+  /** Decorative effects (star trails, hit bursts, sky clouds & blinking notes). */
+  visualEffects: boolean;
+  magic: FloorMagicController;
   clock: AudioClock;
   loop: ScoreLoop;
   judge: HitJudge;

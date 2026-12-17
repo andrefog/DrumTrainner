@@ -7,6 +7,13 @@ import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
 import { LANE_ORDER, foldOpenHihat, piecesInScore, visibleLanes } from "../render/laneLayout";
+import {
+  animateArcadePads,
+  buildArcadePadGeometry,
+  getHighwayMetrics,
+  type ArcadePadGeometry,
+  type PadSvgRefs,
+} from "../render/arcadePads";
 import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
@@ -17,6 +24,7 @@ import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
 import { NoteStyleSwitch } from "./NoteStyleSwitch";
+import { PerspectiveArcadePadsSvg } from "./PerspectiveArcadePadsSvg";
 import { PieceFooter } from "./PieceFooter";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
@@ -84,6 +92,12 @@ export function GameScreen({
   }, [engine, noteStyle]);
 
   const skyRef = useRef<HTMLCanvasElement>(null);
+  const fgRef = useRef<HTMLCanvasElement>(null);
+  const stageWrapRef = useRef<HTMLDivElement>(null);
+  const padRefsMap = useRef<Partial<Record<PieceId, PadSvgRefs>>>({});
+  const pressedStateRef = useRef<Partial<Record<PieceId, boolean>>>({});
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+
   useLayoutEffect(() => {
     engine.setStageTheme(theme);
     const sky = skyRef.current;
@@ -94,6 +108,27 @@ export function GameScreen({
     engine.render.attachSky(sky);
     return () => engine.render.detachSky();
   }, [engine, theme]);
+
+  useLayoutEffect(() => {
+    const fg = fgRef.current;
+    if (!fg) return;
+    engine.render.attachForeground(fg);
+    return () => engine.render.detachForeground();
+  }, [engine]);
+
+  useEffect(() => {
+    const wrap = stageWrapRef.current;
+    if (!wrap) return;
+    const measure = () => {
+      const width = wrap.clientWidth;
+      const height = wrap.clientHeight;
+      setStageSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     onProfile(profileId ?? "generic");
@@ -121,10 +156,34 @@ export function GameScreen({
     () => visibleLanes({ mode: laneLayout, songPieces: piecesInScore(songNotes ?? []), kitPieces }),
     [laneLayout, songNotes, kitPieces],
   );
+  const foldedLanes = useMemo(() => foldOpenHihat(lanes), [lanes]);
+  const enabledSet = useMemo(() => new Set<PieceId>(activePieces), [activePieces]);
+  const padGeometries = useMemo<ArcadePadGeometry[]>(() => {
+    if (trainer.mode !== "rockband" || stageSize.width <= 0 || stageSize.height <= 0 || foldedLanes.length === 0) {
+      return [];
+    }
+    const metrics = getHighwayMetrics(stageSize.width, stageSize.height, foldedLanes.length);
+    return foldedLanes.map((pieceId, idx) =>
+      buildArcadePadGeometry(metrics, pieceId, idx, foldedLanes.length),
+    );
+  }, [trainer.mode, stageSize.width, stageSize.height, foldedLanes]);
+
   useLayoutEffect(() => {
-    engine.setLanes(foldOpenHihat(lanes));
+    engine.setLanes(foldedLanes);
     engine.setPieceColors(colors);
-  }, [engine, lanes, colors]);
+  }, [engine, foldedLanes, colors]);
+
+  useLayoutEffect(() => {
+    pressedStateRef.current = {};
+    if (trainer.mode !== "rockband" || padGeometries.length === 0) {
+      engine.render.attachPadAnimator(null);
+      return;
+    }
+    engine.render.attachPadAnimator((nowMs, hitTimes) => {
+      animateArcadePads(nowMs, padGeometries, padRefsMap.current, pressedStateRef.current, hitTimes);
+    });
+    return () => engine.render.attachPadAnimator(null);
+  }, [engine, trainer.mode, padGeometries]);
 
   const anchor = overlayAnchor(trainer.mode, "right");
   const title = songTitle(trainer);
@@ -260,7 +319,22 @@ export function GameScreen({
           {trainer.mode === "melodics" ? (
             <LaneRail lanes={lanes} hud={hud} colors={colors} activePieces={activePieces} onToggle={(id) => commitPieces(togglePiece(activePieces, id))} onEnableAll={enableAllPieces} />
           ) : null}
-          <canvas ref={gameRef} className="game-canvas" />
+          <div ref={stageWrapRef} className="highway-stage">
+            <canvas ref={gameRef} className="game-canvas" />
+            {trainer.mode === "rockband" ? (
+              <PerspectiveArcadePadsSvg
+                width={stageSize.width}
+                height={stageSize.height}
+                geometries={padGeometries}
+                colors={colors}
+                enabledPieces={enabledSet}
+                theme={theme}
+                padRefsMap={padRefsMap}
+                onPadClick={(pieceId) => engine.input.emit(pieceId, 110)}
+              />
+            ) : null}
+            <canvas ref={fgRef} className="fg-canvas" />
+          </div>
           <canvas ref={upperRef} className="upper-canvas" hidden />
           {trainer.mode === "melodics" && (trainer.separatePhase === "download" || trainer.separatePhase === "separate") ? (
             <p className="sep-pill lane-sep" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>

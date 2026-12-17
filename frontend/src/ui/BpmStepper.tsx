@@ -50,7 +50,7 @@ export function BpmStepper({
 
   return (
     <div
-      className={`bpm-step${open ? " is-open" : ""}`}
+      className={`bpm-step candy-pill-white${open ? " is-open" : ""}`}
       data-screen="bpm"
       onBlur={(event) => {
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -58,7 +58,7 @@ export function BpmStepper({
         setOpen(false);
       }}
     >
-      <button type="button" aria-label="Diminuir 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), -1, bounds))}>
+      <button type="button" className="bpm-minus" aria-label="Diminuir 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), -1, bounds))}>
         −
       </button>
       <input
@@ -78,7 +78,7 @@ export function BpmStepper({
           if (event.key === "Escape") setOpen(false);
         }}
       />
-      <button type="button" aria-label="Aumentar 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), 1, bounds))}>
+      <button type="button" className="bpm-plus" aria-label="Aumentar 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), 1, bounds))}>
         +
       </button>
       {open ? (
