@@ -36,7 +36,6 @@ import { sha256Hex } from "../separate/hash";
 import { readSeparation } from "../separate/idb";
 import { clearLoop, emptyLoop, type LoopMarks } from "../train/loop";
 import { pieceToggleCue, rememberHeldPieces } from "../train/pieceToggle";
-import { isOriginalSpeed } from "../train/speed";
 import { emptyHud } from "./emptyHud";
 
 const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocals: null };
@@ -197,8 +196,9 @@ export function useTrainer() {
     const plan = guideDrumPlan({
       guide: on,
       bed: currentBed(),
-      kitSuspended: stemsReadyRef.current && (!isFullKit(piecesRef.current) || !isOriginalSpeed(engine.clock.playbackRate)),
+      kitSuspended: stemsReadyRef.current && !isFullKit(piecesRef.current),
     });
+    pushMix(mix);
     engine.clock.setGuide(plan.midiGuide);
     if (plan.stemMuted != null) {
       engine.setStemMuted("drums", plan.stemMuted);
@@ -206,7 +206,6 @@ export function useTrainer() {
     }
     engine.syncAudible(piecesRef.current, stemsReadyRef.current);
     setGuideNotice(plan.offerSeparation);
-    pushMix(mix);
   };
 
   function rowsFor(mode: ListenMode): MixRow[] {
@@ -744,6 +743,11 @@ export function useTrainer() {
     guidePlanRef.current(on, mix);
   }
 
+  function applySpeed(rate: number) {
+    setSpeed(rate);
+    void engine.setPlaybackRate(rate);
+  }
+
   function toggleSolo(id: StemId) {
     const mix = soloTrack(mixRef.current, id);
     setSolo(mix.solo === id ? id : null);
@@ -809,6 +813,7 @@ export function useTrainer() {
     activeStems,
     speed,
     setSpeed,
+    applySpeed,
     countIn,
     setCountIn,
     countInOnLoop,

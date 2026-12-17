@@ -3,7 +3,7 @@ import { clampSpeed, isOriginalSpeed, needsPitchStretch } from "../train/speed";
 import type { ScoreAudio, StemId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
 import { monoPrefix, stereoToBuffer, sumMono } from "./mixBuffers";
-import { stretchBuffer } from "./timeStretch";
+import { StretchPlayer, sumStereoStems, type StemBufferInput, type StereoMix } from "./stretchPlayer";
 import {
   DEFAULT_STEM_MUTE,
   MIXER_STEM_IDS,
@@ -14,7 +14,11 @@ import {
   type StemMuteState,
 } from "./stemCatalog";
 import { StemRouter } from "./stemRouting";
+import { prerollDelay } from "./transport";
 import { planStemStart } from "./stemSync";
+
+/** Master headroom before the soft limiter so summed stems + synth never clip digitally. */
+const MASTER_HEADROOM = 0.85;
 
 export {
   DEFAULT_STEM_MUTE,
@@ -35,10 +39,10 @@ export class StemMixer {
   private sources = new Map<StemId, AudioBufferSourceNode>();
   private fullMixBuffer: AudioBuffer | null = null;
   private master: GainNode | null = null;
+  private stretcher = new StretchPlayer();
   private playing = false;
   private loadGeneration = 0;
-  private stretched = new Map<string, AudioBuffer>();
-  private stretchToken = 0;
+  private lastStretchMixKey = "";
   private decodedKey = "";
   private audibleCache: { samples: Float32Array; sampleRate: number } | null | undefined = undefined;
   private analysisCache: { samples: Float32Array; sampleRate: number; kind: "drums" | "raw" } | null | undefined = undefined;
@@ -152,12 +156,16 @@ export class StemMixer {
     this.applyMaster();
   }
 
+  private effectiveMasterGain(): number {
+    const audible = !this.router.suspended && !this.router.silenced;
+    return audible ? this.router.masterVolume * MASTER_HEADROOM : 0;
+  }
+
   private applyMaster() {
     if (!this.master || !this.clock.ctx) return;
     const now = this.clock.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
-    const audible = !this.router.suspended && !this.router.silenced;
-    this.master.gain.setValueAtTime(audible ? this.router.masterVolume : 0, now);
+    this.master.gain.setValueAtTime(this.effectiveMasterGain(), now);
   }
 
   /** The chosen file replaces every stem. It is the new full mix on the accompaniment bus. */
@@ -172,13 +180,12 @@ export class StemMixer {
     this.playbackError = null;
     this.decodedKey = "";
     this.ensureGraph();
-    this.applyGains();
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
   }
 
   setFullMix(on: boolean) {
     this.router.setFullMix(on, this.fullMixBuffer != null);
-    this.applyGains();
+    this.applyGains(false);
     if (this.clock.playing && !this.clock.paused) this.syncToTransport();
   }
 
@@ -218,28 +225,6 @@ export class StemMixer {
     this.applyGains();
   }
 
-  async preparePlaybackRate(rate: number): Promise<void> {
-    const next = clampSpeed(rate);
-    const token = ++this.stretchToken;
-    if (!needsPitchStretch(next)) return;
-    const ctx = this.clock.ensure();
-    const jobs: { key: string; buffer: AudioBuffer }[] = [];
-    for (const [id, buffer] of this.buffers) {
-      const key = this.stretchKey(id, buffer, next);
-      if (!this.stretched.has(key)) jobs.push({ key, buffer });
-    }
-    if (this.fullMixBuffer) {
-      const key = this.stretchKey("__full", this.fullMixBuffer, next);
-      if (!this.stretched.has(key)) jobs.push({ key, buffer: this.fullMixBuffer });
-    }
-    for (const job of jobs) {
-      if (token !== this.stretchToken) return;
-      const stretched = await stretchBuffer(ctx, job.buffer, next);
-      if (token !== this.stretchToken) return;
-      this.stretched.set(job.key, stretched);
-    }
-  }
-
   longestDuration(): number {
     let longest = this.fullMixBuffer?.duration ?? 0;
     for (const buffer of this.buffers.values()) longest = Math.max(longest, buffer.duration);
@@ -248,17 +233,37 @@ export class StemMixer {
 
   syncToTransport() {
     if (!this.buffers.size && !this.fullMixBuffer) return;
-    if (!this.clock.playing || this.clock.paused || !isOriginalSpeed(this.clock.playbackRate)) {
+    if (!this.clock.playing || this.clock.paused) {
       this.stopSources();
       return;
     }
     this.startFromBeat(this.clock.currentBeat());
   }
 
-  hasStretchForRate(rate: number): boolean {
-    const next = clampSpeed(rate);
-    if (!needsPitchStretch(next)) return true;
-    return this.hasStretchFor(next);
+  /**
+   * Apply a live playbackRate change while transport is running.
+   * Uses the cached AudioWorklet stretcher for glitch-free instant BPM updates when already stretched.
+   */
+  syncLiveRate() {
+    if (!this.buffers.size && !this.fullMixBuffer) return;
+    if (!this.clock.playing || this.clock.paused) return;
+    const rate = clampSpeed(this.clock.playbackRate);
+    const ctx = this.clock.ctx;
+    if (
+      ctx &&
+      ctx.state === "running" &&
+      needsPitchStretch(rate) &&
+      StretchPlayer.isSupported(ctx) &&
+      this.stretcher.isPlaying()
+    ) {
+      const mixKey = this.currentMixKey();
+      const filePos = this.clock.audioTimeForBeat(this.clock.currentBeat());
+      if (filePos >= 0 && this.stretcher.updateLiveRate(ctx, mixKey, filePos, rate)) {
+        this.playing = true;
+        return;
+      }
+    }
+    this.syncToTransport();
   }
 
   stop() {
@@ -266,7 +271,7 @@ export class StemMixer {
   }
 
   isPlaying() {
-    return this.playing;
+    return this.playing || this.stretcher.isPlaying();
   }
 
   private noteDecode(entryCount: number, failures: string[], key: string) {
@@ -284,8 +289,19 @@ export class StemMixer {
     const ctx = this.clock.ensure();
     if (!this.master) {
       this.master = ctx.createGain();
-      this.master.gain.value = this.router.suspended ? 0 : this.router.masterVolume;
-      this.master.connect(ctx.destination);
+      this.master.gain.value = this.effectiveMasterGain();
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -2;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.12;
+        this.master.connect(limiter);
+        limiter.connect(ctx.destination);
+      } else {
+        this.master.connect(ctx.destination);
+      }
     }
     for (const id of this.buffers.keys()) {
       if (!this.gains.has(id)) {
@@ -294,10 +310,10 @@ export class StemMixer {
         this.gains.set(id, gain);
       }
     }
-    this.applyGains();
+    this.applyGains(false);
   }
 
-  private applyGains() {
+  private applyGains(refreshStretch = true) {
     const ctx = this.clock.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -305,9 +321,22 @@ export class StemMixer {
       gain.gain.cancelScheduledValues(now);
       gain.gain.setValueAtTime(this.router.gainFor(id), now);
     }
+    // When playing through the summed-bus time-stretcher, refresh the summed buffer if stem mix changed.
+    if (
+      refreshStretch &&
+      this.clock.playing &&
+      !this.clock.paused &&
+      needsPitchStretch(clampSpeed(this.clock.playbackRate)) &&
+      StretchPlayer.isSupported(ctx)
+    ) {
+      const nextKey = this.currentMixKey();
+      if (nextKey !== this.lastStretchMixKey) {
+        this.startFromBeat(this.clock.currentBeat());
+      }
+    }
   }
 
-  private stopSources() {
+  private stopNativeSources() {
     for (const src of this.sources.values()) {
       try {
         src.stop();
@@ -321,14 +350,19 @@ export class StemMixer {
       }
     }
     this.sources.clear();
+  }
+
+  private stopSources() {
+    this.stopNativeSources();
+    this.stretcher.stop();
     this.playing = false;
   }
 
   private startFromBeat(beat: number) {
     this.ensureGraph();
-    this.stopSources();
     const ctx = this.clock.ctx;
     if (!ctx || ctx.state !== "running") {
+      this.stopSources();
       this.playbackError = "O navegador ainda não liberou o áudio. Clique em Play outra vez.";
       return;
     }
@@ -342,26 +376,70 @@ export class StemMixer {
       audioNow: ctx.currentTime,
       beatTime: this.clock.timeForBeat(beat),
       durations: playable,
-      stretchReady: this.hasStretchFor(rate),
+      stretchReady: true,
     });
     if (plan.error === "past-end") {
+      this.stopSources();
       this.playbackError = "O playhead já passou do fim do áudio. Use Parar e Zerar para ouvir do início.";
       return;
     }
-    // When plan.error === "stretching", start immediately using native playbackRate
-    // so live tempo changes take effect right away; pitch-stretched audio hot-swaps once ready.
+
+    // Altered tempo: stream summed active stems through a single SignalsmithStretch AudioWorklet.
+    if (needsPitchStretch(rate) && StretchPlayer.isSupported(ctx) && this.master) {
+      this.stopNativeSources();
+      const mixKey = this.currentMixKey();
+      this.lastStretchMixKey = mixKey;
+      const duration = this.longestDuration();
+      this.playbackError = null;
+      this.playing = true;
+      const liveSchedule = () => {
+        if (!this.clock.playing || this.clock.paused) return null;
+        const liveRate = clampSpeed(this.clock.playbackRate);
+        const liveBeat = this.clock.currentBeat();
+        const rawPos = this.clock.audioTimeForBeat(liveBeat);
+        const clampedPos = rawPos > -1e-4 && rawPos < 0 ? 0 : rawPos;
+        const beatTime = this.clock.timeForBeat(liveBeat);
+        const now = ctx.currentTime;
+        const when = Math.max(now, beatTime) + prerollDelay(clampedPos, liveRate);
+        const offsetSec = clampedPos < 0 ? 0 : clampedPos;
+        return { when, offsetSec, rate: liveRate, duration };
+      };
+      void this.stretcher
+        .sync(ctx, this.master, mixKey, () => this.buildStereoMix(ctx.sampleRate), liveSchedule)
+        .then((status) => {
+          if (status === "superseded") return;
+          if (status === "empty") {
+            this.playing = false;
+            return;
+          }
+          if (status === "unsupported" && this.clock.playing && !this.clock.paused && !this.stretcher.isPlaying()) {
+            if (this.hasAudibleMix()) {
+              const live = liveSchedule();
+              if (live) this.startNativeAt(ctx, live.when, live.offsetSec, live.rate);
+            } else {
+              this.playing = false;
+            }
+          }
+        });
+      return;
+    }
+
+    // Original tempo (1x) or fallback without AudioWorklet: zero-overhead native AudioBufferSourceNodes.
+    this.stretcher.stop();
+    this.startNativeAt(ctx, plan.when, plan.offsetSec, isOriginalSpeed(rate) ? 1 : rate);
+  }
+
+  private startNativeAt(ctx: AudioContext, when: number, offsetSec: number, playbackRate: number) {
+    this.stopNativeSources();
     let started = 0;
-    const startOne = (sourceId: StemId, stretchId: string, buf: AudioBuffer, gain: GainNode) => {
-      const play = this.bufferForPlayback(stretchId, buf, rate);
-      if (plan.offsetSec >= buf.duration) return;
-      const bufferOffset = plan.offsetSec / play.stretch;
-      if (bufferOffset >= play.buffer.duration) return;
+    const startOne = (sourceId: StemId, buf: AudioBuffer, gain: GainNode) => {
+      if (offsetSec >= buf.duration) return;
       try {
         const src = ctx.createBufferSource();
-        src.buffer = play.buffer;
-        src.playbackRate.value = play.playbackRate;
+        src.buffer = buf;
+        src.playbackRate.value = playbackRate;
         src.connect(gain);
-        src.start(plan.when, bufferOffset);
+        src.start(when, offsetSec);
         this.sources.set(sourceId, src);
         started += 1;
       } catch (err) {
@@ -370,11 +448,11 @@ export class StemMixer {
       }
     };
     if (this.router.fullMixEnabled && this.fullMixBuffer) {
-      startOne("vocals", "__full", this.fullMixBuffer, this.fullMixGain(ctx));
+      startOne("vocals", this.fullMixBuffer, this.fullMixGain(ctx));
     } else {
       for (const [id, buf] of this.buffers) {
         const gain = this.gains.get(id);
-        if (gain) startOne(id, id, buf, gain);
+        if (gain) startOne(id, buf, gain);
       }
     }
     if (started > 0) this.playbackError = null;
@@ -396,26 +474,37 @@ export class StemMixer {
     return this.fullMixNode;
   }
 
-  private stretchKey(id: string, buffer: AudioBuffer, rate: number): string {
-    return `${id}:${buffer.length}:${buffer.sampleRate}:${rate.toFixed(3)}`;
-  }
-
-  private hasStretchFor(rate: number): boolean {
+  private activeMixInputs(): StemBufferInput[] {
     if (this.router.fullMixEnabled && this.fullMixBuffer) {
-      return this.stretched.has(this.stretchKey("__full", this.fullMixBuffer, rate));
+      return [{ buffer: this.fullMixBuffer, gain: 1 }];
     }
-    for (const [id, buffer] of this.buffers) {
-      if (!this.stretched.has(this.stretchKey(id, buffer, rate))) return false;
+    const inputs: StemBufferInput[] = [];
+    for (const id of MIXER_STEM_IDS) {
+      const buffer = this.buffers.get(id);
+      if (!buffer) continue;
+      const gain = this.router.gainFor(id);
+      if (gain > 1e-4) inputs.push({ buffer, gain });
     }
-    return true;
+    return inputs;
   }
 
-  private bufferForPlayback(id: string, original: AudioBuffer, rate: number): { buffer: AudioBuffer; stretch: number; playbackRate: number } {
-    if (Math.abs(rate - 1) < 0.001) return { buffer: original, stretch: 1, playbackRate: 1 };
-    if (!needsPitchStretch(rate)) return { buffer: original, stretch: 1, playbackRate: rate };
-    const cached = this.stretched.get(this.stretchKey(id, original, rate));
-    if (!cached) return { buffer: original, stretch: 1, playbackRate: rate };
-    return { buffer: cached, stretch: rate, playbackRate: 1 };
+  private hasAudibleMix(): boolean {
+    return this.activeMixInputs().length > 0;
+  }
+
+  private currentMixKey(): string {
+    if (this.router.fullMixEnabled && this.fullMixBuffer) {
+      return `g${this.loadGeneration}:full:${this.fullMixBuffer.length}:${this.fullMixBuffer.sampleRate}`;
+    }
+    const parts = MIXER_STEM_IDS.map((id) => {
+      const buf = this.buffers.get(id);
+      return buf ? `${id}:${this.router.gainFor(id).toFixed(3)}:${buf.length}` : "";
+    }).filter(Boolean);
+    return `g${this.loadGeneration}:${parts.join("|")}`;
+  }
+
+  private buildStereoMix(targetSampleRate: number): StereoMix | null {
+    return sumStereoStems(this.activeMixInputs(), targetSampleRate);
   }
 
   private async decodeUrl(url: string, generation: number, failures: string[], label: string): Promise<AudioBuffer | null> {
@@ -439,7 +528,8 @@ export class StemMixer {
 
   private dropLoadedAudio() {
     this.stopSources();
-    this.stretched.clear();
+    this.stretcher.invalidate();
+    this.lastStretchMixKey = "";
     this.buffers.clear();
     this.fullMixBuffer = null;
     this.router.fullMixEnabled = false;
