@@ -47,10 +47,16 @@ export class Render {
   private _cssH = 0;
   private _uW = 0;
   private _uH = 0;
+  private _skyW = 0;
+  private _skyH = 0;
+  private _skyOriginX = 0;
+  private _skyOriginY = 0;
   private _ro: ResizeObserver | null = null;
   private _magic = new FloorMagicController();
   private _padAnimator: ((nowMs: number, hitTimes: Partial<Record<PieceId, number>>) => void) | null = null;
   private _staticSkySig = "";
+  private _lastSoftBar = -1;
+  private _lastSoftScore: object | null = null;
 
   constructor(
     private clock: AudioClock,
@@ -104,6 +110,8 @@ export class Render {
     if (this.sky && this._ro) this._ro.unobserve(this.sky);
     this.sky = null;
     this.skyCtx = null;
+    this._skyW = 0;
+    this._skyH = 0;
     this._staticSkySig = "";
   }
 
@@ -136,6 +144,29 @@ export class Render {
       this.fgCanvas.width = Math.max(1, Math.floor(w * dpr));
       this.fgCanvas.height = Math.max(1, Math.floor(h * dpr));
       this.fgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    if (this.sky && this.skyCtx && this.sky.offsetParent) {
+      const sw = this.sky.clientWidth;
+      const sh = this.sky.clientHeight;
+      if (sw >= 2 && sh >= 2) {
+        const bw = Math.max(1, Math.floor(sw * dpr));
+        const bh = Math.max(1, Math.floor(sh * dpr));
+        if (this.sky.width !== bw || this.sky.height !== bh) {
+          this.sky.width = bw;
+          this.sky.height = bh;
+        }
+        this.skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this._skyW = sw;
+        this._skyH = sh;
+        const origin = this.originOf(this.canvas, this.sky);
+        this._skyOriginX = origin.x;
+        this._skyOriginY = origin.y;
+        this._staticSkySig = "";
+      }
+    } else {
+      this._skyW = 0;
+      this._skyH = 0;
     }
 
     if (!this.upper || !this.uctx || !this.upper.offsetParent) return;
@@ -222,35 +253,34 @@ export class Render {
     };
   }
 
-  /** One sky for the whole Infantil stage. The highway does not paint a second one. */
+  /** One sky for the whole Infantil stage. Uses ResizeObserver-cached geometry (zero 60fps layout reads). */
   private drawStageSky() {
     if (this.stageTheme !== "infantil" || !this.sky || !this.skyCtx || !this.skyLive()) return;
-    const size = this.fit(this.sky, this.skyCtx);
-    if (!size) return;
+    const w = this._skyW;
+    const h = this._skyH;
     const palette = stagePalette("infantil");
     if (!this.visualEffects) {
-      // Static gradient only — paint once per canvas size to save CPU/GPU.
-      const sig = `${size.w}x${size.h}`;
+      const sig = `${w}x${h}`;
       if (this._staticSkySig === sig) return;
       this._staticSkySig = sig;
       drawHighwayBackdrop(
         this.skyCtx,
-        size.w,
-        size.h,
+        w,
+        h,
         { ...palette, decor: false },
         () => ({ left: Number.POSITIVE_INFINITY, right: Number.NEGATIVE_INFINITY }),
         0,
-        size.h,
+        h,
         0,
       );
       return;
     }
     this._staticSkySig = "";
-    const road = this.stageRoad(size.h);
+    const road = this.stageRoad(h);
     drawHighwayBackdrop(
       this.skyCtx,
-      size.w,
-      size.h,
+      w,
+      h,
       palette,
       road.at,
       road.topY,
@@ -260,12 +290,11 @@ export class Render {
   }
 
   private skyLive(): boolean {
-    return Boolean(this.sky?.offsetParent && this.sky.clientWidth >= 2 && this.sky.clientHeight >= 2);
+    return Boolean(this.sky && this._skyW >= 2 && this._skyH >= 2);
   }
 
   /**
-   * Road edges in stage-sky pixels, so clouds stay off the 3D lanes
-   * and still drift through the score column.
+   * Road edges in stage-sky pixels (computed from ResizeObserver-cached offsets, no reflow in rAF).
    */
   private stageRoad(height: number): {
     topY: number;
@@ -277,32 +306,30 @@ export class Render {
       bottomY: height,
       at: () => ({ left: Number.POSITIVE_INFINITY, right: Number.NEGATIVE_INFINITY }),
     };
-    const game = this.canvas;
-    const sky = this.sky;
-    if (!game || !sky || !game.offsetParent || this.mode === "staff" || this.mode === "melodics") {
-      if (this.mode === "melodics" && game?.offsetParent && sky) {
-        const origin = this.originOf(game, sky);
-        return {
-          topY: origin.y,
-          bottomY: origin.y + game.clientHeight,
-          at: () => ({ left: origin.x, right: origin.x + game.clientWidth }),
-        };
-      }
+    if (this._cssW < 2 || this._cssH < 2 || this.mode === "staff") {
       return nowhere;
     }
-    const origin = this.originOf(game, sky);
-    const metrics = getHighwayMetrics(game.clientWidth, game.clientHeight, this.lanes.length);
+    const ox = this._skyOriginX;
+    const oy = this._skyOriginY;
+    if (this.mode === "melodics") {
+      return {
+        topY: oy,
+        bottomY: oy + this._cssH,
+        at: () => ({ left: ox, right: ox + this._cssW }),
+      };
+    }
+    const metrics = getHighwayMetrics(this._cssW, this._cssH, this.lanes.length);
     const spanY = Math.max(1, metrics.bottomY - metrics.topY);
     return {
-      topY: origin.y + metrics.topY,
-      bottomY: origin.y + metrics.bottomY,
+      topY: oy + metrics.topY,
+      bottomY: oy + metrics.bottomY,
       at: (y) => {
-        const edgeY = y - origin.y;
+        const edgeY = y - oy;
         const persp = Math.max(0, Math.min(1, (edgeY - metrics.topY) / spanY));
         const curW = metrics.topW + (metrics.baseW - metrics.topW) * persp;
         return {
-          left: origin.x + metrics.cx - curW / 2,
-          right: origin.x + metrics.cx + curW / 2,
+          left: ox + metrics.cx - curW / 2,
+          right: ox + metrics.cx + curW / 2,
         };
       },
     };
@@ -314,25 +341,12 @@ export class Render {
     return { x: childBox.left - parentBox.left, y: childBox.top - parentBox.top };
   }
 
-  private fit(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): { w: number; h: number } | null {
-    if (!canvas.offsetParent) return null;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (w < 2 || h < 2) return null;
-    const bufferW = Math.max(1, Math.floor(w * dpr));
-    const bufferH = Math.max(1, Math.floor(h * dpr));
-    if (canvas.width !== bufferW || canvas.height !== bufferH) {
-      canvas.width = bufferW;
-      canvas.height = bufferH;
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { w, h };
-  }
-
   private refreshSoft(beat: number) {
     if (!this.loop.score) return;
     const absBar = Math.floor(beat / this.clock.beatsPerBar);
+    if (absBar === this._lastSoftBar && this.loop.score === this._lastSoftScore) return;
+    this._lastSoftBar = absBar;
+    this._lastSoftScore = this.loop.score;
     const { section, localBar } = this.loop.sectionAtBar(absBar);
     this.soft.onSectionLabel?.(
       `Seção: ${section.name} · compasso ${localBar - section.startBar + 1}/${section.barCount}`,

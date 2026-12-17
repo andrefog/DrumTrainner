@@ -27,6 +27,20 @@ export class Synth {
   constructor(private clock: AudioClock) {}
 
   private sticks: Array<{ stop: (when?: number) => void }> = [];
+  private noiseCtx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  /** Reusable 1-second white-noise buffer per AudioContext (zero per-hit buffer allocations or RNG loops). */
+  private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseCtx === ctx) return this.noiseBuffer;
+    const len = Math.max(1, Math.floor(ctx.sampleRate));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.noiseCtx = ctx;
+    this.noiseBuffer = buf;
+    return buf;
+  }
 
   /** Short stick click for the 4-beat count-in. Tracked so a cancel can cut it. */
   stick(when: number, accent: boolean) {
@@ -43,19 +57,14 @@ export class Synth {
     osc.start(when);
     osc.stop(when + 0.05);
 
-    const noiseLen = Math.max(1, Math.floor(ctx.sampleRate * 0.03));
-    const buffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < noiseLen; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / noiseLen);
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = this.getNoiseBuffer(ctx);
     const noise = ctx.createGain();
     noise.gain.setValueAtTime(accent ? 0.28 : 0.16, when);
     noise.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
     src.connect(noise);
     noise.connect(ctx.destination);
-    src.start(when);
-    src.stop(when + 0.04);
+    src.start(when, Math.random() * 0.5, 0.04);
     this.sticks.push(osc, src);
   }
 
@@ -116,12 +125,11 @@ export class Synth {
     g.connect(ctx.destination);
 
     if (s.noise) {
-      const len = Math.max(1, Math.floor(ctx.sampleRate * s.dur));
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const buf = this.getNoiseBuffer(ctx);
       const src = ctx.createBufferSource();
       src.buffer = buf;
+      const maxOffset = Math.max(0, buf.duration - s.dur - 0.02);
+      const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
       if (s.type === "highpass") {
         const f = ctx.createBiquadFilter();
         f.type = "highpass";
@@ -131,8 +139,7 @@ export class Synth {
       } else {
         src.connect(g);
       }
-      src.start(t);
-      src.stop(t + s.dur);
+      src.start(t, offset, s.dur);
     }
     if (s.type !== "highpass") {
       const o = ctx.createOscillator();

@@ -4,19 +4,18 @@ import type { Render } from "../render/Render";
 /** requestAnimationFrame bridge. Drawing never advances the musical clock. */
 export class RenderBridge {
   private raf = 0;
-  private lastFrameAC: number | null = null;
+  private lastFrameMs: number | null = null;
 
-  start(clock: AudioClock, render: Render) {
+  start(_clock: AudioClock, render: Render) {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.lastFrameAC = null;
-    const frame = () => {
-      const now = clock.ctx ? clock.ctx.currentTime : 0;
+    this.lastFrameMs = null;
+    const frame = (nowMs: number) => {
       let dt = 1 / 60;
-      if (this.lastFrameAC != null && clock.ctx) {
-        dt = Math.min(0.05, Math.max(0, now - this.lastFrameAC));
+      if (this.lastFrameMs != null) {
+        dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001));
       }
-      this.lastFrameAC = now;
+      this.lastFrameMs = nowMs;
       render.draw(dt);
       this.raf = requestAnimationFrame(frame);
     };
@@ -26,7 +25,7 @@ export class RenderBridge {
   stop(render: Render) {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
-    this.lastFrameAC = null;
+    this.lastFrameMs = null;
     render.detach();
   }
 }
