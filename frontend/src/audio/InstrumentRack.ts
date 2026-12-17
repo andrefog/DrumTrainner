@@ -9,6 +9,7 @@ import type { InstrumentNote, InstrumentPart } from "./instrumentParts";
 export class InstrumentRack {
   private parts: InstrumentPart[] = [];
   private audible = new Set<string>();
+  private forceAllAudible = false;
   private scheduled = new Set<string>();
   private cursor = new Map<string, number>();
   private gains = new Map<string, GainNode>();
@@ -26,6 +27,18 @@ export class InstrumentRack {
   setAudible(ids: ReadonlySet<string>) {
     this.audible = new Set(ids);
     this.applyGains();
+  }
+
+  /** When recorded audio is suspended (e.g. altered tempo), unmute all MIDI melodic parts. */
+  setForceAllAudible(on: boolean) {
+    if (this.forceAllAudible === on) return;
+    this.forceAllAudible = on;
+    if (!on) this.silence();
+    this.applyGains();
+  }
+
+  private isPartAudible(id: string): boolean {
+    return this.forceAllAudible || this.audible.has(id);
   }
 
   silence() {
@@ -50,7 +63,7 @@ export class InstrumentRack {
     const now = this.clock.now();
     const horizon = now + LOOKAHEAD_S + 0.02;
     for (const part of this.parts) {
-      if (!this.audible.has(part.id)) continue;
+      if (!this.isPartAudible(part.id)) continue;
       const gain = this.gains.get(part.id);
       if (!gain) continue;
       let index = this.cursor.get(part.id) ?? 0;
@@ -83,7 +96,7 @@ export class InstrumentRack {
     for (const part of this.parts) {
       if (this.gains.has(part.id)) continue;
       const gain = ctx.createGain();
-      gain.gain.value = this.audible.has(part.id) ? 1 : 0;
+      gain.gain.value = this.isPartAudible(part.id) ? 1 : 0;
       gain.connect(this.master);
       this.gains.set(part.id, gain);
     }
@@ -95,7 +108,7 @@ export class InstrumentRack {
     const now = ctx.currentTime;
     for (const [id, gain] of this.gains) {
       gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(this.audible.has(id) ? 1 : 0, now);
+      gain.gain.setValueAtTime(this.isPartAudible(id) ? 1 : 0, now);
     }
   }
 
@@ -105,7 +118,8 @@ export class InstrumentRack {
     osc.type = note.midi < 52 ? "triangle" : "sine";
     osc.frequency.setValueAtTime(440 * 2 ** ((note.midi - 69) / 12), when);
     const peak = 0.08 + (note.velocity / 127) * 0.12;
-    const dur = Math.max(0.06, Math.min(1.6, note.durationBeats * this.clock.beatDuration(note.beat)));
+    const rate = Math.max(0.05, this.clock.playbackRate || 1);
+    const dur = Math.max(0.06, Math.min(1.6, (note.durationBeats * this.clock.beatDuration(note.beat)) / rate));
     tone.gain.setValueAtTime(0.0001, when);
     tone.gain.exponentialRampToValueAtTime(peak, when + 0.02);
     tone.gain.exponentialRampToValueAtTime(0.0001, when + dur);

@@ -259,7 +259,7 @@ export function GameScreen({
             void engine.setPlaybackRate(rate);
           } else {
             trainer.setBpm(bpm);
-            engine.clock.setBpm(bpm);
+            engine.setLiveBpm(bpm);
           }
         }}
         onMetronome={onMetronome}

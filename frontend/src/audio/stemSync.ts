@@ -1,4 +1,4 @@
-import { clampSpeed } from "../train/speed";
+import { clampSpeed, needsPitchStretch } from "../train/speed";
 import { prerollDelay } from "./transport";
 import { playbackSkipReason } from "./stemCatalog";
 
@@ -28,7 +28,7 @@ export function planStemStart(input: {
   if (playbackSkipReason(offsetSec, input.durations) === "past-end") {
     return { error: "past-end", offsetSec, when };
   }
-  if (rate < 0.999 && !input.stretchReady) {
+  if (needsPitchStretch(rate) && !input.stretchReady) {
     return { error: "stretching", offsetSec, when };
   }
   return { error: null, offsetSec, when };

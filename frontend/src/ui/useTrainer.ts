@@ -36,6 +36,7 @@ import { sha256Hex } from "../separate/hash";
 import { readSeparation } from "../separate/idb";
 import { clearLoop, emptyLoop, type LoopMarks } from "../train/loop";
 import { pieceToggleCue, rememberHeldPieces } from "../train/pieceToggle";
+import { isOriginalSpeed } from "../train/speed";
 import { emptyHud } from "./emptyHud";
 
 const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocals: null };
@@ -194,7 +195,7 @@ export function useTrainer() {
     const plan = guideDrumPlan({
       guide: on,
       bed: currentBed(),
-      kitSuspended: stemsReadyRef.current && !isFullKit(piecesRef.current),
+      kitSuspended: stemsReadyRef.current && (!isFullKit(piecesRef.current) || !isOriginalSpeed(engine.clock.playbackRate)),
     });
     engine.clock.setGuide(plan.midiGuide);
     if (plan.stemMuted != null) {
@@ -365,6 +366,8 @@ export function useTrainer() {
     setPresetId("");
     resetPracticeLoop();
     resetRoute();
+    setSpeed(1);
+    engine.clock.setPlaybackRate(1);
     setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
     setSeparateHint("");
     setGuideNotice(false);
@@ -694,6 +697,8 @@ export function useTrainer() {
     setBoundPackage(false);
     resetPracticeLoop();
     resetRoute();
+    setSpeed(1);
+    engine.clock.setPlaybackRate(1);
     void engine.loadPreset(id);
     const score = scoreById(id);
     if (score) setBpm(score.bpm);

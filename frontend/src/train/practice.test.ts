@@ -53,13 +53,16 @@ describe("count-in", () => {
 });
 
 describe("playback speed", () => {
-  it("clamps to 50–100% and slows the felt BPM", () => {
+  it("accepts unrestricted positive rates and computes the felt BPM", () => {
     expect(SPEED_PRESETS).toEqual([0.5, 0.65, 0.75, 0.85, 1]);
-    expect(clampSpeed(0.1)).toBe(0.5);
-    expect(clampSpeed(1.4)).toBe(1);
+    expect(clampSpeed(0.1)).toBe(0.1);
+    expect(clampSpeed(1.4)).toBe(1.4);
     expect(clampSpeed(0.753)).toBe(0.753);
+    expect(clampSpeed(0)).toBe(1);
+    expect(clampSpeed(-2)).toBe(1);
     expect(clampSpeed(Number.NaN)).toBe(1);
     expect(effectiveBpm(100, 0.75)).toBeCloseTo(75, 5);
+    expect(effectiveBpm(100, 2)).toBeCloseTo(200, 5);
   });
 });
 
