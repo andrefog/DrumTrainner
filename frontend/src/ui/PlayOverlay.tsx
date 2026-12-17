@@ -1,22 +1,27 @@
 import type { HudSnapshot } from "../engine/GameEngine";
 import type { ThemeId } from "../theme/themes";
-import { castById, type CountCharacterId } from "./countIn/cast";
-import { useCastSheet } from "./countIn/useCastSheet";
-import { formatHudScore, hudFeedback, songProgressRatio } from "./hudFeedback";
+import { playMascotArt, playMascotLabel } from "./mascot/art";
+import { meterZone, type MascotExpression, type PlayMascotId } from "./mascot/mood";
+import { formatHudScore, hudFeedback } from "./hudFeedback";
 
 export function PlayOverlay({
   hud,
   pro,
   anchor,
   theme,
-  character,
+  mascot,
+  expression,
+  meter,
 }: {
   hud: HudSnapshot;
   pro: boolean;
   anchor: "spread" | "left" | "right";
   theme: ThemeId;
-  /** Count-in art, shown on the Infantil 3D stage. Null hides it. */
-  character: CountCharacterId | null;
+  /** Infantil play mascot. Null hides it. The face follows the meter. */
+  mascot: PlayMascotId | null;
+  expression: MascotExpression;
+  /** Same 0–100 meter as the mascot face. Fills the combo bar. */
+  meter: number;
 }) {
   const feedback = hudFeedback({
     judgment: hud.judgment,
@@ -25,35 +30,49 @@ export function PlayOverlay({
     theme,
     msText: hud.msText,
   });
-  const sheet = useCastSheet(character);
-  const showMascot = character != null && sheet != null;
+  const showMascot = mascot != null;
   const playful = theme === "infantil";
-  const progress = Math.round(songProgressRatio(hud.positionSec, hud.durationSec) * 100);
+  const stackHud = showMascot && playful;
   const needle = ((hud.timingGauge + 1) / 2) * 76;
   const wordKey = feedback.word ? `${feedback.word}-${hud.perfect}-${hud.good}-${hud.miss}` : "idle";
   return (
     <div className={`play-overlay is-${anchor}${playful ? " is-playful" : ""}${showMascot ? " has-mascot" : ""}`} aria-live="polite">
-      {showMascot ? <StageMascot sheet={sheet} label={castById(character)?.aria ?? "Mascote"} /> : null}
+      {stackHud ? (
+        <div className="mascot-stack">
+          <StageMascot id={mascot} expression={expression} />
+          <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+            <span style={{ width: `${meter}%` }} />
+          </span>
+          <span className="combo-play">{hud.combo}x COMBO!</span>
+          <span className="score-quiet">{formatHudScore(hud.score)}</span>
+        </div>
+      ) : showMascot ? (
+        <StageMascot id={mascot} expression={expression} />
+      ) : null}
+      {stackHud && !pro ? null : (
       <div className="combo-card">
-        {playful ? (
+        {stackHud ? null : playful ? (
           <span className="combo-play">{hud.combo}x COMBO!</span>
         ) : (
           <span className="score-num">{formatHudScore(hud.score)}</span>
         )}
-        {playful ? (
+        {stackHud ? null : playful ? (
           <span className="score-quiet">{formatHudScore(hud.score)}</span>
         ) : (
           <span className="combo-sub">{hud.combo}×</span>
         )}
-        <span className="song-progress" aria-hidden="true">
-          <span style={{ width: `${progress}%` }} />
-        </span>
+        {stackHud ? null : (
+          <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+            <span style={{ width: `${meter}%` }} />
+          </span>
+        )}
         {pro ? (
           <span className="combo-meta">
             {hud.mult}× · {formatHudScore(hud.score)}
           </span>
         ) : null}
       </div>
+      )}
       <div key={wordKey} className={`judgment-pop ${feedback.tone}${feedback.word ? "" : " is-idle"}`}>
         {feedback.offset ? <span className="hit-offset">{feedback.offset}</span> : null}
         {feedback.word ? <span className="hit-word">{feedback.word}</span> : null}
@@ -77,16 +96,15 @@ export function PlayOverlay({
   );
 }
 
-/** One still frame of the count-in sheet. No per-frame work. */
-function StageMascot({ sheet, label }: { sheet: string; label: string }) {
+function StageMascot({ id, expression }: { id: PlayMascotId; expression: MascotExpression }) {
   return (
-    <div className="stage-mascot" role="img" aria-label={label}>
+    <div className="stage-mascot" data-mascot={id} data-expression={expression} role="img" aria-label={playMascotLabel(id, expression)}>
       <span className="mascot-halo" aria-hidden="true" />
       <span className="mascot-spark mascot-spark-a" aria-hidden="true" />
       <span className="mascot-spark mascot-spark-b" aria-hidden="true" />
       <span className="mascot-spark mascot-spark-c" aria-hidden="true" />
       <span className="mascot-frame">
-        <img src={sheet} alt="" draggable={false} />
+        <img src={playMascotArt(id, expression)} alt="" draggable={false} />
       </span>
     </div>
   );

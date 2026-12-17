@@ -23,6 +23,11 @@ export type Paint = {
   colors: PieceColors;
   /** Visual theme for the highway sky and lane tints. */
   theme: ThemeId;
+  /**
+   * The stage already painted the shared sky behind this canvas.
+   * The highway stays transparent so that one sky shows through.
+   */
+  stageSky: boolean;
 };
 
 /** Notes of a piece the drummer turned off. Still drawn, never scored. */

@@ -8,8 +8,9 @@ import type { PieceId } from "../types/score";
 export const ALESIS_NITRO_PRO_XL: Record<PieceId, readonly number[]> = {
   kick: [36],
   snare: [38, 40],
-  hihat_closed: [42, 44],
+  hihat_closed: [42],
   hihat_open: [46],
+  hihat_pedal: [44],
   tom_high: [48, 50],
   tom_mid: [45, 47],
   tom_floor: [43, 58],
@@ -23,6 +24,7 @@ export const GM_COMPAT_NOTES: Record<PieceId, readonly number[]> = {
   snare: [37],
   hihat_closed: [22, 23],
   hihat_open: [26],
+  hihat_pedal: [],
   tom_high: [],
   tom_mid: [],
   tom_floor: [41],

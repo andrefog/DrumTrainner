@@ -8,6 +8,7 @@ export const DEFAULT_COLORS: Record<PieceId, string> = {
   snare: "#ef4444",
   hihat_closed: "#eab308",
   hihat_open: "#ec4899",
+  hihat_pedal: "#06b6d4",
   tom_high: "#a855f7",
   tom_mid: "#3b82f6",
   tom_floor: "#14b8a6",

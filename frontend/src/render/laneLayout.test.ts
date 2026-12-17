@@ -63,6 +63,7 @@ describe("lane set", () => {
       "snare",
       "hihat_closed",
       "hihat_open",
+      "hihat_pedal",
       "tom_high",
       "tom_mid",
       "tom_floor",
@@ -78,6 +79,7 @@ describe("lane set", () => {
   it("folds an open hi-hat lane into the closed hi-hat lane", () => {
     expect(foldOpenHihat(["kick", "hihat_closed", "hihat_open", "crash"])).toEqual(["kick", "hihat_closed", "crash"]);
     expect(foldOpenHihat(["hihat_open", "snare"])).toEqual(["hihat_closed", "snare"]);
+    expect(foldOpenHihat(["hihat_pedal", "hihat_closed"])).toEqual(["hihat_closed"]);
   });
 
   it("returns no lanes for an empty chart in song mode", () => {

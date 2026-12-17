@@ -90,52 +90,60 @@ export function PlayTopBar({
         </div>
       </div>
       <div className="top-center">
-        <button type="button" className="round-btn play-btn" data-tone="red" aria-label={playLabel} title={playLabel} onClick={onPlay}>
-          {playing && !countIn ? <PauseIcon /> : <PlayIcon />}
-        </button>
-        <button type="button" className="round-btn" data-tone="orange" aria-label="Parar" title="Parar" onClick={onStop}>
-          <StopIcon />
-        </button>
-        <button
-          type="button"
-          className={`round-btn loop-btn${loop.enabled ? " is-on" : ""}`}
-          aria-label="Loop"
-          title="Loop"
-          aria-pressed={loop.enabled}
-          onClick={() => {
-            const result = toggleLoop(loop);
-            onLoop(result.marks, result.error ?? "");
-          }}
-        >
-          <LoopIcon />
-          {passage ? <span className="loop-ab">A-B</span> : null}
-        </button>
+        <div className="transport-row">
+          <button type="button" className="round-btn play-btn" data-tone="red" aria-label={playLabel} title={playLabel} onClick={onPlay}>
+            {playing && !countIn ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <div className="transport-side">
+            <button type="button" className="round-btn" data-tone="orange" aria-label="Parar" title="Parar" onClick={onStop}>
+              <StopIcon />
+            </button>
+            <button
+              type="button"
+              className={`round-btn loop-btn${loop.enabled ? " is-on" : ""}`}
+              aria-label="Loop"
+              title="Loop"
+              aria-pressed={loop.enabled}
+              onClick={() => {
+                const result = toggleLoop(loop);
+                onLoop(result.marks, result.error ?? "");
+              }}
+            >
+              <LoopIcon />
+              {passage ? <span className="loop-ab">A-B</span> : null}
+            </button>
+          </div>
+        </div>
         <BpmStepper songBpm={songBpm} rate={rate} freeBpm={freeBpm} hasAudio={hasAudio} onTempo={onTempo} />
         {loopError ? <p className="transport-error" role="status">{loopError}</p> : null}
       </div>
       <div className="top-right">
-        <button
-          type="button"
-          className={`round-btn is-metro${metronome ? " is-on" : ""}`}
-          aria-label="Metrônomo"
-          title="Metrônomo"
-          aria-pressed={metronome}
-          onClick={() => onMetronome(!metronome)}
-        >
-          <MetronomeIcon />
-        </button>
-        {mixer}
-        <ViewModeSwitch mode={mode} onMode={onMode} />
-        <button
-          type="button"
-          className="round-btn"
-          aria-label={scoreLabel}
-          title={scoreLabel}
-          aria-pressed={scoreOpen}
-          onClick={onToggleScore}
-        >
-          <CollapseIcon />
-        </button>
+        <div className="top-right-row">
+          <button
+            type="button"
+            className={`round-btn is-metro${metronome ? " is-on" : ""}`}
+            aria-label="Metrônomo"
+            title="Metrônomo"
+            aria-pressed={metronome}
+            onClick={() => onMetronome(!metronome)}
+          >
+            <MetronomeIcon />
+          </button>
+          {mixer}
+        </div>
+        <div className="top-right-row">
+          <ViewModeSwitch mode={mode} onMode={onMode} />
+          <button
+            type="button"
+            className="round-btn"
+            aria-label={scoreLabel}
+            title={scoreLabel}
+            aria-pressed={scoreOpen}
+            onClick={onToggleScore}
+          >
+            <CollapseIcon />
+          </button>
+        </div>
       </div>
     </header>
   );

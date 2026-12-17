@@ -8,14 +8,15 @@ export type PieceDef = {
   keys: string[];
   color: string;
   lane: number;
-  kind: "kick" | "pad" | "cymbal" | "cymbal_open";
+  kind: "kick" | "pad" | "cymbal" | "cymbal_open" | "cymbal_pedal";
 };
 
 export const PIECES: Record<PieceId, PieceDef> = {
   kick: { id: "kick", label: "Bumbo", midi: [36, 35], keys: [" ", "Space"], color: DEFAULT_COLORS.kick, lane: -1, kind: "kick" },
   snare: { id: "snare", label: "Caixa", midi: [38, 40, 37], keys: ["f", "d"], color: DEFAULT_COLORS.snare, lane: 0, kind: "pad" },
-  hihat_closed: { id: "hihat_closed", label: "Chimbal", midi: [42, 44, 22, 23], keys: ["j"], color: DEFAULT_COLORS.hihat_closed, lane: 1, kind: "cymbal" },
+  hihat_closed: { id: "hihat_closed", label: "Chimbal", midi: [42, 22, 23], keys: ["j"], color: DEFAULT_COLORS.hihat_closed, lane: 1, kind: "cymbal" },
   hihat_open: { id: "hihat_open", label: "Chimbal aberto", midi: [46, 26], keys: ["u"], color: DEFAULT_COLORS.hihat_open, lane: 1, kind: "cymbal_open" },
+  hihat_pedal: { id: "hihat_pedal", label: "Pedal do chimbal", midi: [44], keys: ["y"], color: DEFAULT_COLORS.hihat_pedal, lane: 1, kind: "cymbal_pedal" },
   tom_high: { id: "tom_high", label: "Tom 1", midi: [48, 50], keys: ["g"], color: DEFAULT_COLORS.tom_high, lane: 1, kind: "pad" },
   ride: { id: "ride", label: "Ride", midi: [51, 53, 59], keys: ["l"], color: DEFAULT_COLORS.ride, lane: 2, kind: "cymbal" },
   tom_mid: { id: "tom_mid", label: "Tom 2", midi: [45, 47], keys: ["h"], color: DEFAULT_COLORS.tom_mid, lane: 2, kind: "pad" },
@@ -28,6 +29,7 @@ export const PIECE_ORDER: PieceId[] = [
   "snare",
   "hihat_closed",
   "hihat_open",
+  "hihat_pedal",
   "tom_high",
   "ride",
   "tom_mid",

@@ -3,9 +3,10 @@ import { measuresPerRow, noteX, playheadBox } from "./geometry";
 
 describe("sheet geometry", () => {
   it("fits fewer measures on a narrow screen", () => {
-    expect(measuresPerRow(390)).toBe(2);
-    expect(measuresPerRow(800)).toBe(3);
-    expect(measuresPerRow(1280)).toBe(4);
+    expect(measuresPerRow(180)).toBe(1);
+    expect(measuresPerRow(390)).toBe(1);
+    expect(measuresPerRow(800)).toBe(4);
+    expect(measuresPerRow(1280)).toBe(6);
   });
 
   it("walks the playhead through the current measure and down to the next system", () => {

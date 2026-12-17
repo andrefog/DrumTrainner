@@ -4,11 +4,9 @@ export const SHEET_SYSTEM_H = 156;
 export const SHEET_STAFF_TOP = 58;
 export const SHEET_GAP = 11;
 
-/** How many measures fit a system at this viewport width. */
+/** How many full measures fit this width. Always at least one. */
 export function measuresPerRow(viewportWidth: number): number {
-  if (viewportWidth < 720) return 2;
-  if (viewportWidth < 1100) return 3;
-  return 4;
+  return Math.max(1, Math.floor(viewportWidth / SHEET_MEASURE_W));
 }
 
 /** X of a beat inside a measure, in the same space as the noteheads. */

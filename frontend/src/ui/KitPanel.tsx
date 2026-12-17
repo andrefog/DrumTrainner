@@ -25,7 +25,7 @@ export function KitPanel({
         Kit completo
       </button>
       <ul className="kit-list">
-        {PIECE_ORDER.map((id) => (
+        {PIECE_ORDER.filter((id) => id !== "hihat_pedal").map((id) => (
           <li key={id}>
             <label className="touch-check">
               <input type="checkbox" checked={enabled.has(id)} onChange={() => onChange(togglePiece(active, id))} />

@@ -65,14 +65,14 @@ describe("playback speed", () => {
 
 describe("beginner piece filter", () => {
   it("offers the kit presets and ignores disabled pieces", () => {
-    expect(piecesForPreset("full")).toHaveLength(9);
+    expect(piecesForPreset("full")).toHaveLength(10);
     const kickSnare = piecesForPreset("kick-snare");
     expect(kickSnare).toEqual(["kick", "snare"]);
     expect(isPieceEnabled(kickSnare, "crash")).toBe(false);
     expect(isPieceEnabled(kickSnare, "kick")).toBe(true);
 
     const hats = piecesForPreset("kick-hat");
-    expect(hats).toEqual(["kick", "snare", "hihat_closed", "hihat_open"]);
+    expect(hats).toEqual(["kick", "snare", "hihat_closed", "hihat_open", "hihat_pedal"]);
     expect(matchingPreset(hats)).toBe("kick-hat");
 
     const custom = togglePiece(kickSnare, "crash");

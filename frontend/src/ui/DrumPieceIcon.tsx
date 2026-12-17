@@ -7,6 +7,7 @@ export type DrumPieceId =
   | "snare"
   | "hihat_closed"
   | "hihat_open"
+  | "hihat_pedal"
   | "tom_high"
   | "tom_mid"
   | "tom_floor"
@@ -37,6 +38,7 @@ export const DRUM_PIECE_CATALOG: Record<DrumPieceId, DrumPieceMeta> = {
   snare: { id: "snare", label: "Caixa", category: "kit", defaultColor: "#EF4444" },
   hihat_closed: { id: "hihat_closed", label: "Chimbal", category: "kit", defaultColor: "#EAB308" },
   hihat_open: { id: "hihat_open", label: "Chimbal aberto", category: "kit", defaultColor: "#EC4899" },
+  hihat_pedal: { id: "hihat_pedal", label: "Pedal do chimbal", category: "kit", defaultColor: "#06B6D4" },
   tom_high: { id: "tom_high", label: "Tom 1", category: "kit", defaultColor: "#A855F7" },
   tom_mid: { id: "tom_mid", label: "Tom 2", category: "kit", defaultColor: "#3B82F6" },
   tom_floor: { id: "tom_floor", label: "Surdo", category: "kit", defaultColor: "#14B8A6" },
@@ -112,6 +114,8 @@ function renderPieceGlyph(piece: DrumPieceId, color: string) {
       return <HiHatGlyph color={color} isOpen={false} />;
     case "hihat_open":
       return <HiHatGlyph color={color} isOpen={true} />;
+    case "hihat_pedal":
+      return <HiHatGlyph color={color} isOpen={false} />;
     case "tom_high":
       return <RackTomGlyph color={color} rx={21} height={26} tiltDeg={-8} mountSide="right" />;
     case "tom_mid":

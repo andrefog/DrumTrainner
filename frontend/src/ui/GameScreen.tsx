@@ -11,6 +11,8 @@ import { scoreById } from "../score/catalog";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
+import { useMascotMood } from "./mascot/useMascotMood";
+import { pickPlayMascot } from "./mascot/mood";
 import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
@@ -70,6 +72,10 @@ export function GameScreen({
   const [bars, setBars] = useState<{ start: number; end: number } | null>(null);
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
+  const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
+  const [sessionMascot, setSessionMascot] = useState(() => ({ key: songKey, id: pickPlayMascot() }));
+  if (sessionMascot.key !== songKey) setSessionMascot({ key: songKey, id: pickPlayMascot() });
+  const mood = useMascotMood(songKey, hud.perfect + hud.good, hud.miss);
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
 
@@ -77,8 +83,16 @@ export function GameScreen({
     engine.setNoteStyle(noteStyle);
   }, [engine, noteStyle]);
 
+  const skyRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     engine.setStageTheme(theme);
+    const sky = skyRef.current;
+    if (theme !== "infantil" || !sky) {
+      engine.render.detachSky();
+      return;
+    }
+    engine.render.attachSky(sky);
+    return () => engine.render.detachSky();
   }, [engine, theme]);
 
   useEffect(() => {
@@ -108,7 +122,7 @@ export function GameScreen({
     [laneLayout, songNotes, kitPieces],
   );
   useLayoutEffect(() => {
-    engine.setLanes(lanes);
+    engine.setLanes(foldOpenHihat(lanes));
     engine.setPieceColors(colors);
   }, [engine, lanes, colors]);
 
@@ -236,6 +250,7 @@ export function GameScreen({
         }
       />
       <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
+        {theme === "infantil" ? <canvas ref={skyRef} className="stage-sky" aria-hidden="true" /> : null}
         <section
           className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`}
           data-highway={trainer.mode}
@@ -256,7 +271,9 @@ export function GameScreen({
             pro={pro}
             anchor={anchor}
             theme={theme}
-            character={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? character : null}
+            mascot={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? sessionMascot.id : null}
+            expression={mood.expression}
+            meter={mood.meter}
           />
           {hud.countIn ? (
             <CountInOverlay
@@ -308,6 +325,7 @@ export function GameScreen({
 function extraPieces(lanes: readonly PieceId[]): PieceId[] {
   const shown = new Set(foldOpenHihat(lanes));
   shown.add("hihat_open");
+  shown.add("hihat_pedal");
   return LANE_ORDER.filter((id) => !shown.has(id));
 }
 

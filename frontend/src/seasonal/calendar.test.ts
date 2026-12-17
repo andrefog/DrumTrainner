@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { carnivalWindow, easterSunday, isCarnaval, isHalloween, isNatal, isNamorados } from "./calendar";
-import { resolveFestivity, SEASONAL_THEMES } from "./registry";
+import { activeFestivity, FESTIVITIES_ENABLED, resolveFestivity, SEASONAL_THEMES } from "./registry";
 
 function day(year: number, month: number, date: number): Date {
   return new Date(year, month - 1, date, 12);
@@ -44,5 +44,8 @@ describe("seasonal registry", () => {
     expect(resolveFestivity("auto", day(2026, 2, 14), "portugal")).toBe("namorados");
     expect(resolveFestivity("auto", carnivalWindow(2026).tuesday, "brasil")).toBe("carnaval");
     expect(resolveFestivity("halloween", day(2026, 3, 1), "outro")).toBe("halloween");
+    expect(FESTIVITIES_ENABLED).toBe(false);
+    expect(activeFestivity("auto", day(2026, 12, 15), "brasil")).toBeNull();
+    expect(activeFestivity("natal", day(2026, 3, 1), "outro")).toBeNull();
   });
 });

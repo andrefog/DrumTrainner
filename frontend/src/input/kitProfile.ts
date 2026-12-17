@@ -20,6 +20,7 @@ const PRO_PIECES: readonly PieceId[] = [
   "snare",
   "hihat_closed",
   "hihat_open",
+  "hihat_pedal",
   "tom_high",
   "tom_floor",
   "crash",
