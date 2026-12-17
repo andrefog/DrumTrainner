@@ -93,7 +93,10 @@ export function SettingsDialog({
         <DifficultyPicker value={judgeDifficulty} onChange={onJudgeDifficulty} variant="settings" />
         <label className="touch-check">
           <input type="checkbox" checked={hitSound} onChange={(event) => onHitSound(event.target.checked)} />
-          Som ao bater
+          <span>
+            Som ao bater
+            <small className="settings-hint">Teclado, joystick e toques na tela (bateria MIDI usa o som do próprio módulo)</small>
+          </span>
         </label>
         <label className="touch-check">
           <input type="checkbox" checked={crosstalkFilter} onChange={(event) => onCrosstalkFilter(event.target.checked)} />

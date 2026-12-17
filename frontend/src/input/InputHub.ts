@@ -4,6 +4,7 @@ import { DEBOUNCE_MS, PIECES } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { BindingStore, bookFromLegacy, type Binding, type InputKind } from "./bindings";
 import { CrosstalkFilter } from "./crosstalk";
+import type { InputSource } from "./hitAudio";
 import { detectKitProfile } from "./kitProfile";
 import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
@@ -34,7 +35,7 @@ export class InputHub {
   readonly crosstalk = new CrosstalkFilter();
   listeners: InputListeners = {};
   /** Optional modal/mode interceptor that receives debounced hits instead of HitJudge. */
-  private hitInterceptor: ((pieceId: PieceId, velocity: number) => void) | null = null;
+  private hitInterceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null = null;
   private denied = false;
   private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
@@ -81,7 +82,7 @@ export class InputHub {
   }
 
   /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
-  setHitInterceptor(interceptor: ((pieceId: PieceId, velocity: number) => void) | null) {
+  setHitInterceptor(interceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null) {
     this.hitInterceptor = interceptor;
   }
 
@@ -208,7 +209,7 @@ export class InputHub {
     this.listeners.onMidiMonitor?.(text);
     this.listeners.onHit?.(text);
     if (!piece) return;
-    this.emit(piece, velocity);
+    this.emit(piece, velocity, "midi");
   }
 
   private _bindKeyboard() {
@@ -228,7 +229,7 @@ export class InputHub {
       if (!piece) return;
       event.preventDefault();
       this.noteKind("keyboard");
-      this.emit(piece, 110);
+      this.emit(piece, 110, "keyboard");
     });
   }
 
@@ -251,7 +252,7 @@ export class InputHub {
           const piece = this.bindings.pieceFor({ kind: "gamepad", button: index });
           if (!piece) return;
           this.noteKind("gamepad");
-          this.emit(piece, 110);
+          this.emit(piece, 110, "gamepad");
         });
       }
     };
@@ -276,16 +277,16 @@ export class InputHub {
     return this.clock.ctx ? this.clock.ctx.currentTime * 1000 : performance.now();
   }
 
-  emit(pieceId: PieceId, velocity: number) {
+  emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
     const now = this.nowMs();
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
     if (now - last < DEBOUNCE_MS) return;
     this._lastPieceAt[pieceId] = now;
     if (this.hitInterceptor) {
-      this.hitInterceptor(pieceId, velocity);
+      this.hitInterceptor(pieceId, velocity, source);
       return;
     }
     this.listeners.onPiece?.(pieceId);
-    this.judge.registerInput(pieceId, velocity);
+    this.judge.registerInput(pieceId, velocity, source);
   }
 }
