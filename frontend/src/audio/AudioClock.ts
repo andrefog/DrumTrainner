@@ -215,7 +215,8 @@ export class AudioClock {
   effectiveBeat(): number {
     if (!this.playing || this.paused) return this.pausedBeats;
     const elapsed = this.effectiveNow() - this.origin;
-    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + elapsed);
+    if (elapsed <= 0) return this.pausedBeats;
+    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + fileAdvance(elapsed, this.playbackRate));
   }
 
   /**

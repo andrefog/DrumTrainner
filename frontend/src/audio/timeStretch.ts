@@ -14,7 +14,7 @@ function hann(length: number): Float32Array {
 }
 
 export async function stretchChannel(input: Float32Array, rate: number): Promise<Float32Array> {
-  if (!(rate > 0) || rate >= 0.999 || input.length < 8) return new Float32Array(input);
+  if (!(rate > 0) || Math.abs(rate - 1) < 0.001 || input.length < 8) return new Float32Array(input);
   const frame = input.length >= 4096 ? 2048 : Math.max(64, Math.floor(input.length / 4));
   const hopOut = Math.max(1, Math.floor(frame / 4));
   const hopIn = Math.max(1, Math.round(hopOut * rate));

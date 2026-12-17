@@ -1,5 +1,5 @@
 import type { Stereo } from "../separate/audio";
-import { clampSpeed } from "../train/speed";
+import { clampSpeed, isOriginalSpeed, needsPitchStretch } from "../train/speed";
 import type { ScoreAudio, StemId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
 import { monoPrefix, stereoToBuffer, sumMono } from "./mixBuffers";
@@ -221,7 +221,7 @@ export class StemMixer {
   async preparePlaybackRate(rate: number): Promise<void> {
     const next = clampSpeed(rate);
     const token = ++this.stretchToken;
-    if (next >= 0.999) return;
+    if (!needsPitchStretch(next)) return;
     const ctx = this.clock.ensure();
     const jobs: { key: string; buffer: AudioBuffer }[] = [];
     for (const [id, buffer] of this.buffers) {
@@ -247,12 +247,18 @@ export class StemMixer {
   }
 
   syncToTransport() {
-    if (!this.buffers.size) return;
-    if (!this.clock.playing || this.clock.paused) {
+    if (!this.buffers.size && !this.fullMixBuffer) return;
+    if (!this.clock.playing || this.clock.paused || !isOriginalSpeed(this.clock.playbackRate)) {
       this.stopSources();
       return;
     }
     this.startFromBeat(this.clock.currentBeat());
+  }
+
+  hasStretchForRate(rate: number): boolean {
+    const next = clampSpeed(rate);
+    if (!needsPitchStretch(next)) return true;
+    return this.hasStretchFor(next);
   }
 
   stop() {
@@ -342,10 +348,8 @@ export class StemMixer {
       this.playbackError = "O playhead já passou do fim do áudio. Use Parar e Zerar para ouvir do início.";
       return;
     }
-    if (plan.error === "stretching") {
-      this.playbackError = "A velocidade ainda está sendo preparada. Clique em Play outra vez.";
-      return;
-    }
+    // When plan.error === "stretching", start immediately using native playbackRate
+    // so live tempo changes take effect right away; pitch-stretched audio hot-swaps once ready.
     let started = 0;
     const startOne = (sourceId: StemId, stretchId: string, buf: AudioBuffer, gain: GainNode) => {
       const play = this.bufferForPlayback(stretchId, buf, rate);
@@ -355,7 +359,7 @@ export class StemMixer {
       try {
         const src = ctx.createBufferSource();
         src.buffer = play.buffer;
-        src.playbackRate.value = 1;
+        src.playbackRate.value = play.playbackRate;
         src.connect(gain);
         src.start(plan.when, bufferOffset);
         this.sources.set(sourceId, src);
@@ -406,11 +410,12 @@ export class StemMixer {
     return true;
   }
 
-  private bufferForPlayback(id: string, original: AudioBuffer, rate: number): { buffer: AudioBuffer; stretch: number } {
-    if (rate >= 0.999) return { buffer: original, stretch: 1 };
+  private bufferForPlayback(id: string, original: AudioBuffer, rate: number): { buffer: AudioBuffer; stretch: number; playbackRate: number } {
+    if (Math.abs(rate - 1) < 0.001) return { buffer: original, stretch: 1, playbackRate: 1 };
+    if (!needsPitchStretch(rate)) return { buffer: original, stretch: 1, playbackRate: rate };
     const cached = this.stretched.get(this.stretchKey(id, original, rate));
-    if (!cached) return { buffer: original, stretch: 1 };
-    return { buffer: cached, stretch: rate };
+    if (!cached) return { buffer: original, stretch: 1, playbackRate: rate };
+    return { buffer: cached, stretch: rate, playbackRate: 1 };
   }
 
   private async decodeUrl(url: string, generation: number, failures: string[], label: string): Promise<AudioBuffer | null> {

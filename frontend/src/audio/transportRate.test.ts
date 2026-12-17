@@ -44,4 +44,27 @@ describe("transport rate", () => {
     clock.now = () => 18;
     expect(clock.currentBeat()).toBe(8);
   });
+
+  it("applies live playbackRate changes immediately while playing without pausing", () => {
+    const clock = new AudioClock();
+    let now = 10;
+    clock.now = () => now;
+    clock.bpm = 120;
+    clock.pausedBeats = 0;
+    clock.origin = 10;
+    clock.playing = true;
+    clock.paused = false;
+
+    now = 11; // 1s at 120 BPM (rate 1) => 2 beats
+    expect(clock.currentBeat()).toBeCloseTo(2, 5);
+
+    clock.setPlaybackRate(2); // immediately switch to 240 BPM while playing
+    expect(clock.playing).toBe(true);
+    expect(clock.paused).toBe(false);
+    expect(clock.currentBeat()).toBeCloseTo(2, 5);
+
+    now = 12; // 1s at 240 BPM (rate 2) => +4 beats => beat 6
+    expect(clock.currentBeat()).toBeCloseTo(6, 5);
+    expect(clock.effectiveBeat()).toBeCloseTo(6, 5);
+  });
 });

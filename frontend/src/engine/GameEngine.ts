@@ -26,7 +26,7 @@ import { buildHudSnapshot, type HudSnapshot } from "./hudSnapshot";
 import { RenderBridge } from "./renderBridge";
 import { loopShouldRestart, songShouldFinish } from "./sessionWatch";
 import { activeLoopSpan, emptyLoop, positionInPattern, type LoopMarks } from "../train/loop";
-import { clampSpeed } from "../train/speed";
+import { clampSpeed, isOriginalSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
@@ -67,7 +67,8 @@ export class GameEngine {
   private summary: SessionSummary | null = null;
   private summarySeq = 0;
   private restartPending = false;
-  private rateToken = 0;
+  private lastEnabled: readonly PieceId[] = PIECE_ORDER;
+  private lastAudioLoaded = false;
   private hudListeners = new Set<HudListener>();
   private sectionLabel = "Seção: —";
   private nextSection = { next: "—", current: "—", barsLeft: 0 };
@@ -224,12 +225,10 @@ export class GameEngine {
     else this.loop.ensureFuture(this.clock.startBeat);
     this.emitHud();
     if (keepAudio) {
-      if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
       this.emitHud();
       return this.hasStems();
     }
     const ready = await this.stems.loadFromScoreAudio(score.audio);
-    if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
     this.emitHud();
     return ready;
   }
@@ -390,12 +389,17 @@ export class GameEngine {
   }
 
   syncAudible(enabled: readonly PieceId[], audioLoaded: boolean) {
+    this.lastEnabled = enabled;
+    this.lastAudioLoaded = audioLoaded;
+    const original = isOriginalSpeed(this.clock.playbackRate);
     const full = isFullKit(enabled);
-    const choice = kitAudioChoice(audioLoaded, full);
+    const choice = kitAudioChoice(audioLoaded, full, original);
     this.stems.setSuspended(choice.suspendAudio);
-    this.loop.autoVoice = audioLoaded && !full;
+    if (choice.suspendAudio) this.stems.stop();
+    this.instruments.setForceAllAudible(audioLoaded && !original);
+    this.loop.autoVoice = audioLoaded && (!full || !original);
     this.loop.voiced = new Set(
-      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled }),
+      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled, originalSpeed: original }),
     );
     return choice;
   }
@@ -468,7 +472,6 @@ export class GameEngine {
   async replaceStemsLive(parts: Parameters<StemMixer["loadLocal"]>[0]) {
     this.stems.setVolume("drums", 0.7);
     this.stems.loadLocal(parts);
-    if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
     this.emitHud();
   }
 
@@ -480,7 +483,6 @@ export class GameEngine {
     this.stopBackline();
     this.stems.loadLocal(parts);
     this.stems.setVolume("drums", 0);
-    if (this.clock.playbackRate < 0.999) await this.stems.preparePlaybackRate(this.clock.playbackRate);
     this.loop.resetQueue();
     this.judge.reset();
     if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
@@ -509,13 +511,25 @@ export class GameEngine {
   }
 
   async setPlaybackRate(rate: number) {
-    const token = ++this.rateToken;
     const next = clampSpeed(rate);
     if (this.countIn.counting) this.abortCountIn();
-    await this.stems.preparePlaybackRate(next);
-    if (token !== this.rateToken) return;
+    // Apply immediately so visuals, metronome, scoring, and MIDI/audio source switch live without pausing.
+    // Outside original tempo (1x), recorded MP3/Demucs audio is suspended to avoid distortion and MIDI synth plays.
+    this.instruments.silence();
     this.clock.setPlaybackRate(next);
-    if (this.clock.playing && !this.clock.paused) this.stems.syncToTransport();
+    const audioLoaded = this.hasStems() || this.lastAudioLoaded;
+    const choice = this.syncAudible(this.lastEnabled, audioLoaded);
+    if (this.clock.playing && !this.clock.paused) {
+      if (!choice.suspendAudio && isOriginalSpeed(next)) this.stems.syncToTransport();
+      else this.stems.stop();
+    }
+    this.emitHud();
+  }
+
+  /** Live BPM change when playing a preset or chart without decoded audio stems. */
+  setLiveBpm(bpm: number) {
+    this.instruments.silence();
+    this.clock.setBpm(bpm);
     this.emitHud();
   }
 
@@ -597,6 +611,7 @@ export class GameEngine {
   }
 
   setActivePieces(pieces: readonly PieceId[]) {
+    this.lastEnabled = pieces;
     const enabled = new Set(pieces);
     this.judge.enabled = enabled;
     this.render.enabledPieces = enabled;

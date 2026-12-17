@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
-  TEMPO_PERCENTS,
+  bpmPresets,
   feltBpm,
-  percentOfSong,
+  originalTempo,
+  sanitizeBpm,
   stepFelt,
-  tempoBounds,
   tempoFromFelt,
-  type TempoPercent,
 } from "../train/tempoControl";
 
 export function BpmStepper({
@@ -22,21 +21,27 @@ export function BpmStepper({
   hasAudio: boolean;
   onTempo: (bpm: number, rate: number) => void;
 }) {
+  const originalBpm = sanitizeBpm(songBpm, 120);
   const felt = feltBpm(songBpm, rate, hasAudio, freeBpm);
-  const bounds = tempoBounds(hasAudio ? songBpm : freeBpm, hasAudio);
+  const presets = bpmPresets(originalBpm);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? String(felt);
+  const isOriginal = felt === originalBpm;
 
   function applyFelt(nextFelt: number) {
-    const clamped = Math.min(bounds.max, Math.max(bounds.min, Math.round(nextFelt)));
-    const next = tempoFromFelt(songBpm, clamped, hasAudio);
+    if (!Number.isFinite(nextFelt) || nextFelt < 1) {
+      setDraft(null);
+      return;
+    }
+    const next = tempoFromFelt(songBpm, nextFelt, hasAudio);
     onTempo(next.bpm, next.rate);
     setDraft(null);
   }
 
-  function applyPercent(percent: TempoPercent) {
-    const next = percentOfSong(songBpm, percent, hasAudio);
+  function applyOriginal() {
+    const next = originalTempo(songBpm, hasAudio);
     onTempo(next.bpm, next.rate);
     setDraft(null);
     setOpen(false);
@@ -45,7 +50,7 @@ export function BpmStepper({
   function typedOrFelt(): number {
     if (draft == null || draft === "") return felt;
     const typed = Number(draft);
-    return Number.isFinite(typed) ? typed : felt;
+    return Number.isFinite(typed) && typed >= 1 ? typed : felt;
   }
 
   return (
@@ -58,36 +63,84 @@ export function BpmStepper({
         setOpen(false);
       }}
     >
-      <button type="button" className="bpm-minus" aria-label="Diminuir 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), -1, bounds))}>
+      <button
+        type="button"
+        className="bpm-minus"
+        aria-label="Diminuir 5 BPM"
+        onClick={() => applyFelt(stepFelt(typedOrFelt(), -1))}
+      >
         −
       </button>
-      <input
-        aria-label="BPM"
-        inputMode="numeric"
-        value={shown}
-        onFocus={() => setOpen(true)}
-        onChange={(event) => {
+      <div
+        className="bpm-readout"
+        onClick={() => {
           setOpen(true);
-          setDraft(event.target.value.replace(/[^\d]/g, "").slice(0, 3));
+          inputRef.current?.focus();
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            applyFelt(Number(shown));
-            setOpen(false);
-          }
-          if (event.key === "Escape") setOpen(false);
-        }}
-      />
-      <button type="button" className="bpm-plus" aria-label="Aumentar 5 BPM" onClick={() => applyFelt(stepFelt(typedOrFelt(), 1, bounds))}>
+      >
+        <input
+          ref={inputRef}
+          aria-label="BPM"
+          inputMode="numeric"
+          value={shown}
+          size={Math.max(3, shown.length)}
+          onFocus={(event) => {
+            setOpen(true);
+            event.currentTarget.select();
+          }}
+          onChange={(event) => {
+            setOpen(true);
+            setDraft(event.target.value.replace(/[^\d]/g, ""));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              applyFelt(Number(shown));
+              setOpen(false);
+              event.currentTarget.blur();
+            }
+            if (event.key === "Escape") {
+              setDraft(null);
+              setOpen(false);
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <span className="bpm-unit" aria-hidden="true">BPM</span>
+      </div>
+      <button
+        type="button"
+        className="bpm-plus"
+        aria-label="Aumentar 5 BPM"
+        onClick={() => applyFelt(stepFelt(typedOrFelt(), 1))}
+      >
         +
       </button>
       {open ? (
-        <div className="bpm-presets" role="group" aria-label="Atalhos de andamento">
-          {TEMPO_PERCENTS.map((percent) => (
-            <button key={percent} type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => applyPercent(percent)}>
-              {percent}%
-            </button>
-          ))}
+        <div className="bpm-presets" role="group" aria-label="Atalhos de BPM">
+          <button
+            type="button"
+            className={`bpm-preset-original${isOriginal ? " is-on" : ""}`}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={applyOriginal}
+          >
+            ↺ Original ({originalBpm} BPM)
+          </button>
+          <div className="bpm-preset-row">
+            {presets.map((bpm) => (
+              <button
+                key={bpm}
+                type="button"
+                className={felt === bpm ? "is-on" : undefined}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  applyFelt(bpm);
+                  setOpen(false);
+                }}
+              >
+                {bpm} BPM
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
