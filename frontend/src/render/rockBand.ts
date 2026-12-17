@@ -11,6 +11,7 @@ import { drawStyledNote } from "./glyphs";
 import { chimbalLane } from "./laneLayout";
 import { drawHatAccent, drawPieceShape } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
+import { drawMissedCross, missedRunoff3D } from "./missedNote";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import { drawHighwayBackdrop } from "./skyDecor";
@@ -143,14 +144,14 @@ export function drawRockBand(paint: Paint) {
     bgCtx.stroke();
   }
 
-  // 4. Scrolling horizontal beat lines
+  // 4. Scrolling horizontal beat lines (stay strictly inside the track)
   const vis = paint.visibleBeats;
   const firstBeat = Math.floor(beat);
   for (let b = firstBeat; b <= firstBeat + Math.ceil(vis) + 1; b++) {
     const ahead = b - beat;
-    if (ahead < -0.1 || ahead > vis) continue;
+    if (ahead < -vis * 0.25 || ahead > vis) continue;
     const dT = (1 - ahead / vis) * hitT;
-    if (dT < 0.05) continue;
+    if (dT < 0.05 || dT > 1) continue;
     const y = lerpY(dT);
     const isBar = b % clock.beatsPerBar === 0;
     bgCtx.beginPath();
@@ -163,12 +164,19 @@ export function drawRockBand(paint: Paint) {
     bgCtx.stroke();
   }
 
-  // 5. Subtle hit line beneath the 3D SVG arcade buttons
+  // 5. Subtle hit line beneath the 3D SVG arcade buttons + crisp front track edge
   bgCtx.beginPath();
   bgCtx.moveTo(lerpX(0, hitT), hitY);
   bgCtx.lineTo(lerpX(1, hitT), hitY);
   bgCtx.strokeStyle = isInfantil ? "rgba(255,255,255,0.4)" : "rgba(56,189,248,0.42)";
   bgCtx.lineWidth = 2;
+  bgCtx.stroke();
+
+  bgCtx.beginPath();
+  bgCtx.moveTo(lerpX(0, 1), bottomY);
+  bgCtx.lineTo(lerpX(1, 1), bottomY);
+  bgCtx.strokeStyle = isInfantil ? "rgba(196, 181, 253, 0.72)" : "rgba(255, 255, 255, 0.26)";
+  bgCtx.lineWidth = isInfantil ? 3 : 2;
   bgCtx.stroke();
   bgCtx.restore();
 
@@ -186,6 +194,7 @@ export function drawRockBand(paint: Paint) {
     noteSize: number;
     dimmed: boolean;
     missed: boolean;
+    runoffAlpha: number;
   }[] = [];
 
   for (const note of loop.active) {
@@ -193,24 +202,25 @@ export function drawRockBand(paint: Paint) {
     const laneIdx = slot.get(laneId);
     if (note.hit || laneIdx == null) continue;
     const beatsAhead = note.beat - beat;
-    if (beatsAhead < -0.22 || beatsAhead > vis) continue;
+    if (beatsAhead > vis) continue;
     const depthT = (1 - beatsAhead / vis) * hitT;
-    if (depthT < 0.06) continue;
+    const dimmed = Boolean(note.ignored) || hatDimmed(paint.enabled, note.piece);
+    const missed = Boolean(note.missed) && !dimmed;
+    const runoff = missedRunoff3D(depthT, missed, dimmed);
+    if (!runoff.visible) continue;
     const persp = Math.pow(depthT, metrics.perspPow);
     const nx = lerpX((laneIdx + 0.5) / count, depthT);
     const ny = lerpY(depthT);
     const baseSize = count <= 4 ? 19 : 14;
     const noteSize = baseSize * (0.44 + persp * 0.78);
-    const dimmed = Boolean(note.ignored) || hatDimmed(paint.enabled, note.piece);
-    const missed = Boolean(note.missed) && !dimmed;
-    visible3D.push({ note, laneIdx, beatsAhead, depthT, nx, ny, noteSize, dimmed, missed });
+    visible3D.push({ note, laneIdx, beatsAhead, depthT, nx, ny, noteSize, dimmed, missed, runoffAlpha: runoff.alpha });
   }
 
   // 7. Stamp stationary residual stars + soft light pool directly onto bgCtx (under pads & notes)
   if (visualEffects) {
     bgCtx.save();
     for (const item of visible3D) {
-      if (item.dimmed || item.missed) continue;
+      if (item.dimmed || item.missed || item.beatsAhead < 0) continue;
       magic.note3D(bgCtx, {
         key: `${item.note.id}-${item.note.piece}`,
         noteBeat: item.note.beat,
@@ -243,13 +253,26 @@ export function drawRockBand(paint: Paint) {
 
   // 8. Layer 3 (fgCtx): Falling notes on top of SVG pads
   for (const item of visible3D) {
-    drawNote3D(paint, item.note, item.depthT, item.nx, item.ny, item.laneIdx, count, metrics, item.dimmed, item.missed, palette.dimToward);
+    drawNote3D(
+      paint,
+      item.note,
+      item.depthT,
+      item.nx,
+      item.ny,
+      item.laneIdx,
+      count,
+      metrics,
+      item.dimmed,
+      item.missed,
+      item.runoffAlpha,
+      palette.dimToward,
+    );
   }
 
   // 9. Impact spark bursts on fgCtx over both SVG pads and notes
   if (visualEffects) {
     const padCenters = new Map<PieceId, Point2D>();
-    const padCenterT = Math.min(0.925, hitT + 0.014);
+    const padCenterT = Math.min(0.935, hitT + 0.014);
     const cy = lerpY(padCenterT) - 5;
     for (let i = 0; i < count; i++) {
       padCenters.set(lanes[i], { x: lerpX((i + 0.5) / count, padCenterT), y: cy });
@@ -275,27 +298,29 @@ function drawNote3D(
   metrics: HighwayMetrics,
   dimmed: boolean,
   missed: boolean,
+  runoffAlpha: number,
   dimToward: string,
 ) {
   const piece = PIECES[note.piece];
   if (!piece) return;
   const ctx = paint.fgCtx;
   const persp = Math.pow(Math.max(0, depthT), metrics.perspPow);
-  const scale = 0.62 + 0.42 * Math.max(0, Math.min(1.12, persp));
+  const scale = 0.62 + 0.42 * Math.max(0, Math.min(1.16, persp));
   const x0 = metrics.lerpX(index / count, depthT);
   const x1 = metrics.lerpX((index + 1) / count, depthT);
   const laneW = Math.max(12, x1 - x0);
   const color = dimmed ? mixHex(paint.colors[note.piece], dimToward, 0.25) : paint.colors[note.piece];
   const padW = Math.min(laneW * 0.74, 48 * scale);
   const padH = Math.max(10, Math.min(22, 16 * scale));
+  const shapeSize = Math.min(52, laneW * 0.62) * scale;
 
   ctx.save();
-  if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
-  else if (missed) ctx.globalAlpha = 0.4;
+  if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA * runoffAlpha;
+  else if (missed) ctx.globalAlpha = 0.86 * runoffAlpha;
+  else ctx.globalAlpha = runoffAlpha;
 
   if (paint.noteStyle === "shapes") {
-    const shape = Math.min(52, laneW * 0.62) * scale;
-    drawPieceShape(ctx, piece.kind, cx, y, shape, laneW, color);
+    drawPieceShape(ctx, piece.kind, cx, y, shapeSize, laneW, color);
   } else {
     drawGlowPad(ctx, cx, y, padW, padH, color, !dimmed && !missed);
     if (paint.noteStyle === "instruments") {
@@ -308,18 +333,21 @@ function drawNote3D(
       drawHatAccent(ctx, note.piece, cx, y, padW, padH);
     }
   }
+  ctx.restore();
 
   if (missed) {
-    ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(cx - 8, y - 8);
-    ctx.lineTo(cx + 8, y + 8);
-    ctx.moveTo(cx + 8, y - 8);
-    ctx.lineTo(cx - 8, y + 8);
-    ctx.stroke();
+    const frameW = paint.noteStyle === "shapes"
+      ? piece.kind === "kick"
+        ? Math.max(Math.max(10, shapeSize * 0.4) * 2.1, Math.min(laneW * 0.62, shapeSize * 1.7))
+        : Math.max(14, shapeSize * 0.84)
+      : padW;
+    const frameH = paint.noteStyle === "shapes"
+      ? piece.kind === "kick"
+        ? Math.max(10, shapeSize * 0.4)
+        : Math.max(14, shapeSize * 0.84)
+      : padH;
+    drawMissedCross(ctx, cx, y, frameW, frameH, runoffAlpha);
   }
-  ctx.restore();
 }
 
 /** Lightweight Canvas2D fallback when the SVG overlay is not mounted (e.g. LessonPlayer). */
