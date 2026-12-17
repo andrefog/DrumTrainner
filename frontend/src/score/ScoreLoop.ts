@@ -2,7 +2,7 @@ import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
 import type { Note, RuntimeNote, Score, Section } from "../types/score";
-import { closestUnhit, collectOverdue, indexNotesByBar } from "./noteLookup";
+import { chordUnhitAt, closestUnhit, closestUnhitAny, collectOverdue, indexNotesByBar } from "./noteLookup";
 
 /** Infinite pattern instantiation — always keep ≥6 future bars queued. */
 export class ScoreLoop {
@@ -128,6 +128,19 @@ export class ScoreLoop {
 
   upcomingUnhit(pieceId: string, aroundBeat: number, windowBeats: number): RuntimeNote | null {
     return closestUnhit(this.ordered(), pieceId, aroundBeat, windowBeats);
+  }
+
+  upcomingUnhitAny(
+    aroundBeat: number,
+    windowBeats: number,
+    filter: (note: RuntimeNote) => boolean,
+    preferredPiece?: string,
+  ): RuntimeNote | null {
+    return closestUnhitAny(this.ordered(), aroundBeat, windowBeats, filter, preferredPiece);
+  }
+
+  chordAt(targetBeat: number, filter: (note: RuntimeNote) => boolean): RuntimeNote[] {
+    return chordUnhitAt(this.ordered(), targetBeat, filter);
   }
 
   /** Unhit notes that have already left the hit window, in the order they were spawned. */

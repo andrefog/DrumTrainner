@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
 import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StarIcon, StopIcon } from "./toolIcons";
 import { LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
+import { DifficultyPicker } from "./DifficultyPicker";
 import { ViewModeSwitch } from "./ViewModeSwitch";
 import type { VisualMode } from "../types/score";
 
@@ -10,6 +12,8 @@ export function PlayTopBar({
   title,
   canEdit,
   learnLabel,
+  judgeDifficulty,
+  onJudgeDifficulty,
   playing,
   countIn,
   loop,
@@ -37,6 +41,8 @@ export function PlayTopBar({
   title: string;
   canEdit: boolean;
   learnLabel: string | null;
+  judgeDifficulty: JudgeDifficultyId;
+  onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   playing: boolean;
   countIn: boolean;
   loop: LoopMarks;
@@ -81,12 +87,15 @@ export function PlayTopBar({
               </button>
             ) : null}
           </div>
-          {learnLabel ? (
-            <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
-              <StarIcon />
-              <span>Aprender</span>
-            </button>
-          ) : null}
+          <div className="song-sub-row">
+            {learnLabel ? (
+              <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
+                <StarIcon />
+                <span>Aprender</span>
+              </button>
+            ) : null}
+            <DifficultyPicker value={judgeDifficulty} onChange={onJudgeDifficulty} variant="topbar" />
+          </div>
         </div>
       </div>
       <div className="top-center">

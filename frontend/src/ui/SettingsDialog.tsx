@@ -1,5 +1,7 @@
 import { START_MODES, type StartMode } from "../audio/leadIn";
+import type { JudgeDifficultyId } from "../judge/difficulty";
 import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
+import { DifficultyPicker } from "./DifficultyPicker";
 import type { LaneLayoutMode } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { CountCharacterChoice } from "./countIn/cast";
@@ -27,6 +29,7 @@ export function SettingsDialog({
   regionAutomatic,
   festivity,
   visualEffects,
+  judgeDifficulty,
   volume,
   onHitSound,
   onStartMode,
@@ -41,6 +44,7 @@ export function SettingsDialog({
   onRegion,
   onFestivity,
   onVisualEffects,
+  onJudgeDifficulty,
   onVolume,
   onClose,
 }: {
@@ -60,6 +64,7 @@ export function SettingsDialog({
   regionAutomatic: boolean;
   festivity: FestivityChoice;
   visualEffects: boolean;
+  judgeDifficulty: JudgeDifficultyId;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -74,12 +79,14 @@ export function SettingsDialog({
   onRegion: (choice: RegionChoice) => void;
   onFestivity: (choice: FestivityChoice) => void;
   onVisualEffects: (on: boolean) => void;
+  onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
   return (
     <Modal title="Configurações" onClose={onClose}>
       <div className="settings" data-screen="settings">
+        <DifficultyPicker value={judgeDifficulty} onChange={onJudgeDifficulty} variant="settings" />
         <label className="touch-check">
           <input type="checkbox" checked={hitSound} onChange={(event) => onHitSound(event.target.checked)} />
           Som ao bater

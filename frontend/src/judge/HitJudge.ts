@@ -2,7 +2,8 @@ import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { GOOD_MS, PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
-import type { Floater, Judgment, PieceId } from "../types/score";
+import type { Floater, Judgment, PieceId, RuntimeNote } from "../types/score";
+import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "./difficulty";
 import { Scoreboard, classifyDelta, hitDeltaMs, windowBeats } from "./scoring";
 
 export type JudgeListeners = {
@@ -22,6 +23,10 @@ export class HitJudge {
   listeners: JudgeListeners = {};
   /** Pieces that score. Notes outside this set are dimmed and never count as misses. */
   enabled: ReadonlySet<PieceId> | null = null;
+  /** 4-level judgment strictness: mamae (1) -> ninguem (2) -> baqueta (3) -> estepario (4). */
+  difficulty: JudgeDifficultyId = DEFAULT_JUDGE_DIFFICULTY;
+  /** Tracks which distinct pads were already used on a chord beat (Level 2). */
+  private chordPadsUsed = new Map<number, Set<PieceId>>();
 
   constructor(
     private clock: AudioClock,
@@ -57,6 +62,7 @@ export class HitJudge {
     this.kickFlash = 0;
     this.pieceFlash = {};
     this.hitTimes = {};
+    this.chordPadsUsed.clear();
   }
 
   multiplier(): number {
@@ -85,29 +91,119 @@ export class HitJudge {
 
     const beatNow = this.clock.effectiveBeat();
     const window = windowBeats(GOOD_MS, this.clock.beatDuration(beatNow), this.clock.playbackRate);
+
+    if (this.difficulty === "mamae") {
+      const anchor = this.loop.upcomingUnhitAny(beatNow, window, (n) => this.allows(n.piece), pieceId);
+      if (!anchor) {
+        this.listeners.onFlashPiece?.(pieceId);
+        return;
+      }
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(anchor.beat), this.clock.effectiveNow());
+      const judgment = classifyDelta(deltaMs);
+      if (judgment === "miss") {
+        this.listeners.onFlashPiece?.(pieceId);
+        return;
+      }
+      const chord = this.loop.chordAt(anchor.beat, (n) => this.allows(n.piece));
+      this.recordHit(chord.length ? chord : [anchor], judgment, deltaMs, pieceId);
+      return;
+    }
+
+    if (this.difficulty === "ninguem") {
+      const note = this.loop.upcomingUnhitAny(
+        beatNow,
+        window,
+        (n) => this.allows(n.piece) && !this.isPadUsedForBeat(n.beat, pieceId),
+        pieceId,
+      );
+      if (!note) {
+        this.listeners.onFlashPiece?.(pieceId);
+        return;
+      }
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
+      const judgment = classifyDelta(deltaMs);
+      if (judgment === "miss") {
+        this.listeners.onFlashPiece?.(pieceId);
+        return;
+      }
+      this.markPadUsed(note.beat, pieceId);
+      this.recordHit([note], judgment, deltaMs, pieceId);
+      return;
+    }
+
     const note = this.loop.upcomingUnhit(pieceId, beatNow, window);
-    if (!note || !this.allows(note.piece)) {
-      this.listeners.onFlashPiece?.(pieceId);
-      return;
+    if (note && this.allows(note.piece)) {
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
+      const judgment = classifyDelta(deltaMs);
+      if (judgment !== "miss") {
+        this.recordHit([note], judgment, deltaMs, pieceId);
+        return;
+      }
     }
 
-    const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
-    const judgment = classifyDelta(deltaMs);
-    if (judgment === "miss") {
-      this.listeners.onFlashPiece?.(pieceId);
-      return;
+    if (this.difficulty === "estepario") {
+      const inCountIn = this.clock.silentBeforeBeat != null && beatNow < this.clock.silentBeforeBeat - window;
+      if (!inCountIn) {
+        const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow()) : 0;
+        this.recordExtraMiss(pieceId, deltaMs);
+        return;
+      }
     }
 
-    note.hit = true;
-    note.judgment = judgment;
+    this.listeners.onFlashPiece?.(pieceId);
+  }
+
+  private chordKey(beat: number): number {
+    return Math.round(beat * 50);
+  }
+
+  private isPadUsedForBeat(beat: number, pieceId: PieceId): boolean {
+    return this.chordPadsUsed.get(this.chordKey(beat))?.has(pieceId) ?? false;
+  }
+
+  private markPadUsed(beat: number, pieceId: PieceId) {
+    const key = this.chordKey(beat);
+    let set = this.chordPadsUsed.get(key);
+    if (!set) {
+      set = new Set<PieceId>();
+      this.chordPadsUsed.set(key, set);
+      if (this.chordPadsUsed.size > 64) {
+        const first = this.chordPadsUsed.keys().next().value;
+        if (first !== undefined) this.chordPadsUsed.delete(first);
+      }
+    }
+    set.add(pieceId);
+  }
+
+  private recordHit(notes: readonly RuntimeNote[], judgment: "perfect" | "good", deltaMs: number, pieceId: PieceId) {
+    for (const note of notes) {
+      note.hit = true;
+      note.judgment = judgment;
+      this.board.register(judgment, deltaMs);
+    }
     this.lastJudgment = judgment;
     this.lastMs = Math.round(deltaMs);
-    this.board.register(judgment, deltaMs);
     this.floaters.push({
       text: judgment === "perfect" ? "PERFEITO" : "BOM",
       color: judgment === "perfect" ? "#4ade80" : "#fbbf24",
       x: 0.5,
       y: 0.55,
+      life: 1,
+      piece: pieceId,
+    });
+    this.listeners.onFlashPiece?.(pieceId);
+    this.listeners.onHud?.();
+  }
+
+  private recordExtraMiss(pieceId: PieceId, deltaMs: number) {
+    this.board.markMiss();
+    this.lastJudgment = "miss";
+    this.lastMs = Math.round(deltaMs);
+    this.floaters.push({
+      text: "ERRO",
+      color: "#f87171",
+      x: 0.5,
+      y: 0.5,
       life: 1,
       piece: pieceId,
     });
