@@ -13,6 +13,7 @@ export type GuideDrumPlan = {
  * "Ouvir guia" against the audio that is actually loaded.
  * A partial kit already drops the mp3 and speaks MIDI; the stem stays shut so
  * restoring the full kit does not surprise her with the recorded drums.
+ * On separated stems, the real drum stem is always used (including at altered tempos via time-stretch).
  */
 export function guideDrumPlan(input: {
   guide: boolean;

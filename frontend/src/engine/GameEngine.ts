@@ -26,7 +26,7 @@ import { buildHudSnapshot, type HudSnapshot } from "./hudSnapshot";
 import { RenderBridge } from "./renderBridge";
 import { loopShouldRestart, songShouldFinish } from "./sessionWatch";
 import { activeLoopSpan, emptyLoop, positionInPattern, type LoopMarks } from "../train/loop";
-import { clampSpeed, isOriginalSpeed } from "../train/speed";
+import { clampSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
@@ -391,15 +391,14 @@ export class GameEngine {
   syncAudible(enabled: readonly PieceId[], audioLoaded: boolean) {
     this.lastEnabled = enabled;
     this.lastAudioLoaded = audioLoaded;
-    const original = isOriginalSpeed(this.clock.playbackRate);
     const full = isFullKit(enabled);
-    const choice = kitAudioChoice(audioLoaded, full, original);
+    const choice = kitAudioChoice(audioLoaded, full);
     this.stems.setSuspended(choice.suspendAudio);
     if (choice.suspendAudio) this.stems.stop();
-    this.instruments.setForceAllAudible(audioLoaded && !original);
-    this.loop.autoVoice = audioLoaded && (!full || !original);
+    this.instruments.setForceAllAudible(false);
+    this.loop.autoVoice = audioLoaded && !full;
     this.loop.voiced = new Set(
-      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled, originalSpeed: original }),
+      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled }),
     );
     return choice;
   }
@@ -513,14 +512,13 @@ export class GameEngine {
   async setPlaybackRate(rate: number) {
     const next = clampSpeed(rate);
     if (this.countIn.counting) this.abortCountIn();
-    // Apply immediately so visuals, metronome, scoring, and MIDI/audio source switch live without pausing.
-    // Outside original tempo (1x), recorded MP3/Demucs audio is suspended to avoid distortion and MIDI synth plays.
+    // Apply immediately so visuals, metronome, scoring, and stretched audio update live without pausing.
     this.instruments.silence();
     this.clock.setPlaybackRate(next);
     const audioLoaded = this.hasStems() || this.lastAudioLoaded;
     const choice = this.syncAudible(this.lastEnabled, audioLoaded);
     if (this.clock.playing && !this.clock.paused) {
-      if (!choice.suspendAudio && isOriginalSpeed(next)) this.stems.syncToTransport();
+      if (!choice.suspendAudio) this.stems.syncLiveRate();
       else this.stems.stop();
     }
     this.emitHud();

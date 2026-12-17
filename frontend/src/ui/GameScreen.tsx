@@ -255,8 +255,7 @@ export function GameScreen({
         }}
         onTempo={(bpm, rate) => {
           if (hasAudio) {
-            trainer.setSpeed(rate);
-            void engine.setPlaybackRate(rate);
+            trainer.applySpeed(rate);
           } else {
             trainer.setBpm(bpm);
             engine.setLiveBpm(bpm);
