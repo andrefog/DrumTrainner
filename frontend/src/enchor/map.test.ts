@@ -9,6 +9,7 @@ const HIT = {
   charter: "sylvexite",
   song_length: 162557,
   md5: "f8a4f5fbef83f0ea9e50cb063c8bbb2e",
+  albumArtMd5: "b207e560c97aacd0346e69b93f686583",
   encoderVersion: 2,
   hasVideoBackground: true,
   notesData: {
@@ -26,6 +27,7 @@ describe("Enchor search mapping", () => {
     expect(enchorSearchBody("  birds  ", 2)).toEqual({
       search: "birds",
       instrument: "drums",
+      drumsReviewed: false,
       page: 2,
       per_page: 20,
       source: "api",
@@ -43,6 +45,7 @@ describe("Enchor search mapping", () => {
     expect(hit.downloadUrl).toBe(sngDownloadUrl(hit.md5, 2, true));
     expect(hit.downloadUrl).toBe("https://files.enchor.us/charts/v2/f8a4f5fbef83f0ea9e50cb063c8bbb2e_novideo.sng");
     expect(hit.videoUrl).toContain("/charts/v2/f8a4f5fbef83f0ea9e50cb063c8bbb2e.sng");
+    expect(hit.albumArtUrl).toBe("/enchor-files/b207e560c97aacd0346e69b93f686583.jpg");
     expect(hit.pageUrl).toBe("https://www.enchor.us/chart/f8a4f5fbef83f0ea9e50cb063c8bbb2e");
     expect(sngFileName(hit)).toBe("Killswitch Engage - Discordant Nation.sng");
     expect(sngDownloadUrl("abc", 0, false)).toBe("https://files.enchor.us/abc.sng");
@@ -66,6 +69,7 @@ describe("Enchor client", () => {
     expect(page.hits[0]?.title).toBe("Discordant Nation");
     expect(calls.map((call) => call.url)).toEqual(["https://api.enchor.us/search", "/enchor-api/search"]);
     expect(JSON.parse(calls[0]?.body ?? "").instrument).toBe("drums");
+    expect(JSON.parse(calls[0]?.body ?? "").drumsReviewed).toBe(false);
   });
 
   it("does not touch the proxy when the public host answers", async () => {

@@ -147,10 +147,17 @@ export async function proxyEnchor(
     return new Response(null, { status: upstream.status, statusText: upstream.statusText, headers });
   }
 
+  const headers = buildProxyHeaders(upstream.headers, kind, upstream.status);
+  if (kind === "files" && target.toLowerCase().endsWith(".jpg")) {
+    const type = headers.get("content-type")?.toLowerCase() ?? "";
+    if (!type || type.startsWith("application/octet-stream")) {
+      headers.set("content-type", "image/jpeg");
+    }
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: buildProxyHeaders(upstream.headers, kind, upstream.status),
+    headers,
   });
 }
 
