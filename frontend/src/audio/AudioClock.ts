@@ -39,7 +39,7 @@ export class AudioClock {
   songOffsetSec = 0;
   /** Beat at audio position 0. Negative when the chart is offset later. */
   startBeat = 0;
-  metronome = true;
+  metronome = false;
   guide = false;
   hitSound = true;
 

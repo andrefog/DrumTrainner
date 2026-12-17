@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { drumBedOf, guideDrumPlan } from "../audio/guideDrums";
 import type { InstrumentPart } from "../audio/instrumentParts";
 import { bandChoices, initialMixRoute, stemGains, type MixRoute } from "../audio/mixRouting";
@@ -43,7 +43,7 @@ const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocal
 
 /** Session state for the trainer shell. The screen components only render what this returns. */
 export function useTrainer() {
-  const engine = useMemo(() => new GameEngine(), []);
+  const [engine] = useState(() => new GameEngine());
   const gameRef = useRef<HTMLCanvasElement>(null);
   const upperRef = useRef<HTMLCanvasElement>(null);
   const [hud, setHud] = useState(emptyHud);
@@ -52,7 +52,7 @@ export function useTrainer() {
   const [latency, setLatency] = useState(0);
   const [zoom, setZoom] = useState(1.2);
   const [mode, setMode] = useState<VisualMode>("rockband");
-  const [metronome, setMetronome] = useState(true);
+  const [metronome, setMetronome] = useState(false);
   const [hitSound, setHitSound] = useState(true);
   const [guide, setGuide] = useState(false);
   const [coloredNotes, setColoredNotes] = useState(true);
@@ -128,14 +128,16 @@ export function useTrainer() {
     engine.start(gameRef.current, upperRef.current);
     const unsub = engine.subscribe((snap) => setHud(snap));
     const soft = window.setInterval(() => setHud(engine.snapshot()), 250);
-    engine.setCountInStyle("classic");
-    engine.setActivePieces(PIECE_ORDER);
     return () => {
       unsub();
       clearInterval(soft);
       engine.stopLoop();
     };
   }, [engine]);
+
+  useEffect(() => {
+    engine.clock.setMetronome(metronome);
+  }, [engine, metronome]);
 
   function quietClick() {
     engine.clock.setMetronome(false);

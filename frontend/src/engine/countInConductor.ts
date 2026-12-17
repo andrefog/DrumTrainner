@@ -72,6 +72,7 @@ export async function conductCountIn(host: CountHost, emit: () => void): Promise
   loop.ensureFuture(lead);
   gate.counting = true;
   finished = false;
+  clock.silentBeforeBeat = songBeat;
   const started = await clock.play();
   if (!started) {
     gate.stopCounting();
@@ -95,7 +96,6 @@ export async function conductCountIn(host: CountHost, emit: () => void): Promise
     beatsPerBar: beats,
     style: gate.style === "simple" ? "simple" : "classic",
   };
-  clock.silentBeforeBeat = songBeat;
   gate.arm(view);
   emit();
   return { error: stems.playbackError, leadParked, phraseAnchor, finished };
