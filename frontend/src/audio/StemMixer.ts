@@ -370,11 +370,15 @@ export class StemMixer {
     const playable = this.router.fullMixEnabled && this.fullMixBuffer
       ? [this.fullMixBuffer.duration]
       : [...this.buffers.values()].map((buf) => buf.duration);
+    const anchorBeat =
+      this.clock.silentBeforeBeat != null && beat < this.clock.silentBeforeBeat
+        ? this.clock.silentBeforeBeat
+        : beat;
     const plan = planStemStart({
-      filePos: this.clock.audioTimeForBeat(beat),
+      filePos: this.clock.audioTimeForBeat(anchorBeat),
       rate,
       audioNow: ctx.currentTime,
-      beatTime: this.clock.timeForBeat(beat),
+      beatTime: this.clock.timeForBeat(anchorBeat),
       durations: playable,
       stretchReady: true,
     });
@@ -395,7 +399,11 @@ export class StemMixer {
       const liveSchedule = () => {
         if (!this.clock.playing || this.clock.paused) return null;
         const liveRate = clampSpeed(this.clock.playbackRate);
-        const liveBeat = this.clock.currentBeat();
+        const rawBeat = this.clock.currentBeat();
+        const liveBeat =
+          this.clock.silentBeforeBeat != null && rawBeat < this.clock.silentBeforeBeat
+            ? this.clock.silentBeforeBeat
+            : rawBeat;
         const rawPos = this.clock.audioTimeForBeat(liveBeat);
         const clampedPos = rawPos > -1e-4 && rawPos < 0 ? 0 : rawPos;
         const beatTime = this.clock.timeForBeat(liveBeat);

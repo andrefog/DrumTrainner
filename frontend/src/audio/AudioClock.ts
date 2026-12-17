@@ -190,21 +190,28 @@ export class AudioClock {
     this.onPlayState?.();
   }
 
-  /** Jump the file position. Pass keepPlaying to stay in time instead of pausing. */
-  seekFile(filePos: number, keepPlaying: boolean) {
-    const beat = this.beatForAudioTime(Math.max(0, filePos));
-    this.pausedBeats = beat;
+  /** Jump directly to a musical beat. Pass keepPlaying to stay in time instead of pausing. */
+  seekBeat(beat: number, keepPlaying: boolean) {
+    const target = Number.isFinite(beat) ? Math.max(0, beat) : 0;
+    this.freshStart = false;
+    this.pausedBeats = target;
     if (keepPlaying && this.playing && !this.paused) {
       this.origin = this.now();
-      this._nextBeat = Math.ceil(beat - 1e-6);
+      this._nextBeat = Math.ceil(target - 1e-6);
       this._nextClickTime = this.timeForBeat(this._nextBeat);
       this.onPlayState?.();
       return;
     }
     this.playing = false;
     this.paused = true;
+    this._nextBeat = Math.ceil(target - 1e-6);
     this._stopScheduler();
     this.onPlayState?.();
+  }
+
+  /** Jump the file position. Pass keepPlaying to stay in time instead of pausing. */
+  seekFile(filePos: number, keepPlaying: boolean) {
+    this.seekBeat(this.beatForAudioTime(Math.max(0, filePos)), keepPlaying);
   }
 
   /** Apply user latency: effective hit time = AC now - latency. */

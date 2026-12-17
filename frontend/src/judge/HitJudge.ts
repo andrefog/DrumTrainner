@@ -67,6 +67,11 @@ export class HitJudge {
     this.chordPadsUsed.clear();
   }
 
+  /** Clear per-chord pad memory when jumping playhead without resetting session score. */
+  clearChordMemory() {
+    this.chordPadsUsed.clear();
+  }
+
   multiplier(): number {
     return this.board.multiplier();
   }

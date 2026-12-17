@@ -14,6 +14,7 @@ import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
 import { InputHub, type MidiDevice } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
+import { beatForSheetBar } from "../notation/sheetSeek";
 import { Render } from "../render/Render";
 import { scoreById } from "../score/catalog";
 import { ScoreLoop } from "../score/ScoreLoop";
@@ -25,8 +26,8 @@ import { countInSpanBeats, type CountInStyle } from "../train/countIn";
 import { conductCountIn, countInLeadMs } from "./countInConductor";
 import { buildHudSnapshot, type HudSnapshot } from "./hudSnapshot";
 import { RenderBridge } from "./renderBridge";
-import { loopShouldRestart, songShouldFinish } from "./sessionWatch";
-import { activeLoopSpan, emptyLoop, positionInPattern, type LoopMarks } from "../train/loop";
+import { loopShouldRestart, selectionShouldStop, songShouldFinish } from "./sessionWatch";
+import { activeLoopSpan, emptyLoop, positionInPattern, spanPreview, type LoopMarks } from "../train/loop";
 import { clampSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
@@ -629,15 +630,41 @@ export class GameEngine {
     this.render.enabledPieces = enabled;
   }
 
-  seekFile(filePos: number, keepPlaying = false) {
-    if (this.countIn.counting) this.abortCountIn();
-    const playing = keepPlaying || (this.clock.playing && !this.clock.paused);
-    this.countIn.armed = !playing;
+  private prepareSeek() {
+    this.parkedIntro = false;
+    this.leadParked = false;
+    this.phraseAnchor = null;
+    this.restartPending = false;
     this.finished = false;
+    this.clock.silentBeforeBeat = null;
+    this.countIn.armed = false;
     this.instruments.silence();
+    this.judge.clearChordMemory();
+  }
+
+  seekFile(filePos: number, keepPlaying = false) {
+    const wasPlaying = this.clock.playing && !this.clock.paused && !this.countIn.counting;
+    if (this.countIn.counting) this.abortCountIn();
+    const playing = keepPlaying || wasPlaying;
+    this.prepareSeek();
     this.clock.seekFile(Math.max(0, filePos), playing);
-    this.loop.resetQueue();
-    this.loop.ensureFuture(this.clock.currentBeat());
+    const targetBeat = this.clock.currentBeat();
+    const fromBar = Math.max(0, Math.floor(targetBeat / Math.max(1, this.clock.beatsPerBar)));
+    this.loop.resetQueue(fromBar);
+    this.loop.ensureFuture(targetBeat);
+    this.emitHud();
+  }
+
+  /** Jump playhead, highway, stems, and score queue to the downbeat of `bar`. */
+  seekToBar(bar: number) {
+    const wasPlaying = this.clock.playing && !this.clock.paused && !this.countIn.counting;
+    if (this.countIn.counting) this.abortCountIn();
+    const safeBar = Number.isFinite(bar) ? Math.max(0, Math.floor(bar)) : 0;
+    const beat = beatForSheetBar(safeBar, this.clock.beatsPerBar);
+    this.prepareSeek();
+    this.clock.seekBeat(beat, wasPlaying);
+    this.loop.resetQueue(safeBar);
+    this.loop.ensureFuture(beat);
     this.emitHud();
   }
 
@@ -662,6 +689,7 @@ export class GameEngine {
 
   private onClockTick() {
     if (this.consumeLoop()) return;
+    if (this.consumeSelectionStop()) return;
     this.loop.scheduleGuideWindow();
     this.instruments.schedule();
     this.refreshCountIn();
@@ -673,26 +701,65 @@ export class GameEngine {
     this.instruments.silence();
   }
 
+  private passagePositionSec(spanEnd: number): number {
+    const file = this.clock.audioTimeForBeat(this.clock.currentBeat());
+    const patternSpan = this.patternSpanSec();
+    if (!this.loop.once && patternSpan > 0 && spanEnd >= patternSpan - 0.02) {
+      return Math.max(0, file);
+    }
+    return positionInPattern(file, patternSpan, this.loop.once);
+  }
+
   private consumeLoop(): boolean {
+    const span = activeLoopSpan(this.loopMarks);
+    if (!span) return false;
     const playing = this.clock.playing && !this.clock.paused;
     if (!loopShouldRestart({
       marks: this.loopMarks,
-      position: this.positionSec(),
+      position: this.passagePositionSec(span.b),
       counting: this.countIn.counting,
       locked: this.countIn.lock,
       playing,
     })) return false;
-    const span = activeLoopSpan(this.loopMarks);
-    if (!span) return false;
     if (this.countIn.enabled && this.countIn.onLoop) {
       this.enterLoopCountIn(span.a);
       return true;
     }
     this.instruments.silence();
+    this.judge.clearChordMemory();
     this.clock.seekFile(span.a, true);
-    this.loop.resetQueue();
-    this.loop.ensureFuture(this.clock.currentBeat());
+    const loopBeat = this.clock.currentBeat();
+    const fromBar = Math.max(0, Math.floor(loopBeat / Math.max(1, this.clock.beatsPerBar)));
+    this.loop.resetQueue(fromBar);
+    this.loop.ensureFuture(loopBeat);
     return true;
+  }
+
+  private consumeSelectionStop(): boolean {
+    const span = spanPreview(this.loopMarks);
+    if (!span) return false;
+    const playing = this.clock.playing && !this.clock.paused;
+    if (!selectionShouldStop({
+      marks: this.loopMarks,
+      position: this.passagePositionSec(span.b),
+      counting: this.countIn.counting,
+      locked: this.countIn.lock,
+      playing,
+    })) return false;
+    this.parkSelectionStart(span.a);
+    return true;
+  }
+
+  private parkSelectionStart(startSec: number) {
+    this.synth.cancelSticks();
+    this.stopBackline();
+    this.prepareSeek();
+    this.clock.seekFile(startSec, false);
+    const beat = this.clock.currentBeat();
+    const fromBar = Math.max(0, Math.floor(beat / Math.max(1, this.clock.beatsPerBar)));
+    this.loop.resetQueue(fromBar);
+    this.loop.ensureFuture(beat);
+    this.emitHud();
   }
 
   private enterLoopCountIn(filePos: number) {

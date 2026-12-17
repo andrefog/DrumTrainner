@@ -65,9 +65,10 @@ export async function conductCountIn(host: CountHost, emit: () => void): Promise
   leadParked = false;
   phraseAnchor = null;
   const lead = songBeat - span;
+  const startBar = Math.max(0, Math.floor(songBeat / Math.max(1, clock.beatsPerBar)));
   synth.cancelSticks();
   clock.cueBeat(lead);
-  loop.resetQueue();
+  loop.resetQueue(startBar);
   judge.reset();
   loop.ensureFuture(lead);
   gate.counting = true;
