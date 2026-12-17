@@ -13,10 +13,15 @@ export const ENCHOR_FILES_PREFIX = "/enchor-files";
 
 export const ENCHOR_PAGE_SIZE = 20;
 
-/** Body for `POST /search`. Drums only; the text matches name, artist, or charter. */
+/**
+ * Body for `POST /search`. Drums only; the text matches name, artist, or charter.
+ * `drumsReviewed: false` disables Enchor's default reviewed-only filter so official
+ * and community drum charts (e.g. Harmonix/Neversoft) are included alongside reviewed ones.
+ */
 export function enchorSearchBody(query: string, page: number): {
   search: string;
   instrument: "drums";
+  drumsReviewed: false;
   page: number;
   per_page: number;
   source: "api";
@@ -24,6 +29,7 @@ export function enchorSearchBody(query: string, page: number): {
   return {
     search: query.trim(),
     instrument: "drums",
+    drumsReviewed: false,
     page,
     per_page: ENCHOR_PAGE_SIZE,
     source: "api",
@@ -49,4 +55,9 @@ export function chartPageUrl(md5: string): string {
 
 export function proxyFileUrl(md5: string, encoderVersion: number, skipVideo: boolean): string {
   return `${ENCHOR_FILES_PREFIX}/${sngPath(md5, encoderVersion, skipVideo)}`;
+}
+
+/** Album art served through our same-origin proxy so it loads under COEP `require-corp`. */
+export function albumArtUrl(albumArtMd5: string): string {
+  return `${ENCHOR_FILES_PREFIX}/${albumArtMd5}.jpg`;
 }

@@ -57,6 +57,7 @@ export function AppMenu({
   onRemoveLocal: (id: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [resultsHost, setResultsHost] = useState<HTMLDivElement | null>(null);
   const [subviewState, setSubviewState] = useState<{ theme: ThemeId; view: "root" | "settings" }>({
     theme,
     view: "root",
@@ -85,6 +86,8 @@ export function AppMenu({
           <>
             <SongSearch
               disabled={busy}
+              theme={theme}
+              resultsHost={resultsHost}
               local={localCharts}
               onPick={onPackage}
               onOpenLocal={onOpenLocal}
@@ -291,6 +294,7 @@ export function AppMenu({
           </div>
         )}
       </nav>
+      <div ref={setResultsHost} className="menu-results-host" />
     </div>
   );
 }

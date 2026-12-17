@@ -1,4 +1,4 @@
-import { chartPageUrl, sngDownloadUrl } from "./links";
+import { albumArtUrl, chartPageUrl, sngDownloadUrl } from "./links";
 
 export type DrumDifficultyId = "easy" | "medium" | "hard" | "expert" | "expert+";
 
@@ -17,6 +17,8 @@ export type DrumChartHit = {
   downloadUrl: string;
   /** Same file with the video kept, when that is a different URL. */
   videoUrl: string | null;
+  /** Same-origin proxied album cover image URL, or null when absent. */
+  albumArtUrl: string | null;
   pageUrl: string;
 };
 
@@ -75,6 +77,8 @@ function mapHit(value: unknown): DrumChartHit | null {
   const durationMs = typeof value.song_length === "number" && Number.isFinite(value.song_length) ? value.song_length : null;
   const encoderVersion = typeof value.encoderVersion === "number" && value.encoderVersion > 0 ? Math.floor(value.encoderVersion) : 0;
   const hasVideo = value.hasVideoBackground === true;
+  const albumArtMd5 = typeof value.albumArtMd5 === "string" ? value.albumArtMd5.trim().toLowerCase() : "";
+  const coverUrl = /^[a-f0-9]{32}$/.test(albumArtMd5) ? albumArtUrl(albumArtMd5) : null;
   const notes = isRecord(value.notesData) ? value.notesData : null;
   const has2x = notes?.has2xKick === true;
   return {
@@ -89,6 +93,7 @@ function mapHit(value: unknown): DrumChartHit | null {
     hasVideo,
     downloadUrl: sngDownloadUrl(md5, encoderVersion, hasVideo),
     videoUrl: hasVideo ? sngDownloadUrl(md5, encoderVersion, false) : null,
+    albumArtUrl: coverUrl,
     pageUrl: chartPageUrl(md5),
   };
 }
