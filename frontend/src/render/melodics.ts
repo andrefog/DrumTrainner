@@ -7,6 +7,7 @@ import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import { drawHatAccent, drawPieceShape } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
+import { drawMissedCross, melodicsHitX, missedRunoff2D } from "./missedNote";
 import { drawHighwayBackdrop } from "./skyDecor";
 import { mixHex, rgba, stagePalette } from "./stageLook";
 
@@ -19,8 +20,8 @@ export function drawMelodics(paint: Paint) {
   const laneCount = lanes.length;
   const palette = stagePalette(paint.theme);
   const isInfantil = paint.theme === "infantil";
-  // The piece dock stands outside the canvas, so the hit line can sit near the left edge.
-  const hitX = 28;
+  // Leave a clean runoff gutter to the left of the hit line so missed notes stay visible past the track end.
+  const hitX = melodicsHitX(w);
 
   if (!paint.stageSky) {
     drawHighwayBackdrop(
@@ -48,12 +49,17 @@ export function drawMelodics(paint: Paint) {
   for (let i = 0; i < display.length; i++) {
     const id = display[i];
     const dim = isDimmed(paint.enabled, id);
+    const y0 = 10 + i * rowH;
+    // Active track to the right of hitX
     bgCtx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.rowAlpha);
-    bgCtx.fillRect(0, 10 + i * rowH, w, rowH);
+    bgCtx.fillRect(hitX, y0, Math.max(0, w - hitX), rowH);
+    // Subtle translucent runoff gutter past the end of the track (0..hitX)
+    bgCtx.fillStyle = rgba(paint.colors[id], (dim ? palette.dimLaneAlpha : palette.rowAlpha) * 0.35);
+    bgCtx.fillRect(0, y0, hitX, rowH);
     bgCtx.strokeStyle = palette.grid;
     bgCtx.beginPath();
-    bgCtx.moveTo(0, 10 + (i + 1) * rowH);
-    bgCtx.lineTo(w, 10 + (i + 1) * rowH);
+    bgCtx.moveTo(0, y0 + rowH);
+    bgCtx.lineTo(w, y0 + rowH);
     bgCtx.stroke();
   }
 
@@ -102,6 +108,7 @@ export function drawMelodics(paint: Paint) {
     cy: number;
     dimmed: boolean;
     missed: boolean;
+    runoffAlpha: number;
     noteSize: number;
   }[] = [];
 
@@ -113,19 +120,21 @@ export function drawMelodics(paint: Paint) {
     if (row == null) continue;
     const ahead = note.beat - beat;
     const x = hitX + ahead * pxPerBeat;
-    if (x < -40 || x > w + 40) continue;
-    const cy = 10 + row * rowH + rowH / 2;
+    if (x > w + 40) continue;
     const dimmed = Boolean(note.ignored) || hatDimmed(paint.enabled, note.piece);
     const missed = Boolean(note.missed) && !dimmed;
+    const runoff = missedRunoff2D(x, hitX, missed, dimmed);
+    if (!runoff.visible) continue;
+    const cy = 10 + row * rowH + rowH / 2;
     const noteSize = Math.min(13, rowH * 0.36);
-    visible2D.push({ note, row, ahead, x, cy, dimmed, missed, noteSize });
+    visible2D.push({ note, row, ahead, x, cy, dimmed, missed, runoffAlpha: runoff.alpha, noteSize });
   }
 
   // Stamp stationary residual magic stars onto the 2D lane floor (bgCtx, strictly beneath notes)
   if (visualEffects) {
     bgCtx.save();
     for (const item of visible2D) {
-      if (item.dimmed || item.missed) continue;
+      if (item.dimmed || item.missed || item.ahead < 0) continue;
       magic.note2D(bgCtx, {
         key: `${item.note.id}-${item.note.piece}`,
         noteBeat: item.note.beat,
@@ -154,17 +163,18 @@ export function drawMelodics(paint: Paint) {
 
   // Draw crisp 2D notes on fgCtx over the floor magic
   for (const item of visible2D) {
-    const { note, x, cy, dimmed, missed } = item;
+    const { note, x, cy, dimmed, missed, runoffAlpha } = item;
     const piece = PIECES[note.piece];
     if (!piece) continue;
     const color = dimmed ? mixHex(paint.colors[note.piece], palette.dimToward, 0.25) : paint.colors[note.piece];
     const padH = Math.max(10, Math.min(rowH * 0.62, 28));
     const padW = Math.min(padH * 1.7, 46);
+    const shape = Math.min(rowH * 0.62, 34);
     fgCtx.save();
-    if (dimmed) fgCtx.globalAlpha = DISABLED_NOTE_ALPHA;
-    else if (missed) fgCtx.globalAlpha = 0.4;
+    if (dimmed) fgCtx.globalAlpha = DISABLED_NOTE_ALPHA * runoffAlpha;
+    else if (missed) fgCtx.globalAlpha = 0.86 * runoffAlpha;
+    else fgCtx.globalAlpha = runoffAlpha;
     if (paint.noteStyle === "shapes") {
-      const shape = Math.min(rowH * 0.62, 34);
       drawPieceShape(fgCtx, piece.kind, x, cy, shape, Math.min(rowH, 72), color);
     } else {
       drawGlowPad(fgCtx, x, cy, padW, padH, color, !dimmed && !missed);
@@ -176,17 +186,21 @@ export function drawMelodics(paint: Paint) {
       }
       if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(fgCtx, note.piece, x, cy, padW, padH);
     }
-    if (missed) {
-      fgCtx.strokeStyle = "rgba(80, 24, 36, 0.8)";
-      fgCtx.lineWidth = 2;
-      fgCtx.beginPath();
-      fgCtx.moveTo(x - 8, cy - 8);
-      fgCtx.lineTo(x + 8, cy + 8);
-      fgCtx.moveTo(x + 8, cy - 8);
-      fgCtx.lineTo(x - 8, cy + 8);
-      fgCtx.stroke();
-    }
     fgCtx.restore();
+
+    if (missed) {
+      const frameW = paint.noteStyle === "shapes"
+        ? piece.kind === "kick"
+          ? Math.max(Math.max(10, shape * 0.4) * 2.1, Math.min(Math.min(rowH, 72) * 0.62, shape * 1.7))
+          : Math.max(14, shape * 0.84)
+        : padW;
+      const frameH = paint.noteStyle === "shapes"
+        ? piece.kind === "kick"
+          ? Math.max(10, shape * 0.4)
+          : Math.max(14, shape * 0.84)
+        : padH;
+      drawMissedCross(fgCtx, x, cy, frameW, frameH, runoffAlpha);
+    }
   }
 
   // Impact spark bursts on fgCtx

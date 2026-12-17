@@ -58,9 +58,9 @@ export function shadeHex(hex: string, amount: number): string {
 
 /** Shared perspective math so bgCanvas rails, SVG pads, and fgCanvas notes lock to 1px. */
 export function getHighwayMetrics(width: number, height: number, laneCount: number): HighwayMetrics {
-  const topY = height * 0.08;
-  const bottomY = height * 0.97;
-  const hitT = 0.89;
+  const topY = height * 0.06;
+  const bottomY = height * 0.85;
+  const hitT = 0.90;
   const baseW = Math.min(width * 0.88, laneCount <= 4 ? width * 0.78 : width * 0.92);
   const topW = baseW * 0.34;
   const cx = width * 0.5;
@@ -203,7 +203,7 @@ export function buildArcadePadGeometry(
 
   // Slim rectangular footprint centered cleanly on hitY
   const depthSpan = laneCount <= 4 ? 0.044 : laneCount <= 6 ? 0.038 : 0.033;
-  const padCenterT = Math.min(0.925, metrics.hitT + 0.014);
+  const padCenterT = Math.min(0.935, metrics.hitT + 0.014);
   const tFront = Math.min(0.985, padCenterT + depthSpan * 0.5);
   const tBack = Math.max(0.24, tFront - depthSpan);
 
