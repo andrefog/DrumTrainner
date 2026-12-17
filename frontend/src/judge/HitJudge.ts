@@ -1,5 +1,6 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
+import { shouldPlayHitSound, type InputSource } from "../input/hitAudio";
 import { GOOD_MS, PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { Floater, Judgment, PieceId, RuntimeNote } from "../types/score";
@@ -88,9 +89,11 @@ export class HitJudge {
     return !this.enabled || this.enabled.has(pieceId);
   }
 
-  registerInput(pieceId: PieceId, velocity: number) {
+  registerInput(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
     this.flash(pieceId);
-    if (this.clock.hitSound) this.synth.hit(pieceId, this.clock.now(), velocity);
+    if (shouldPlayHitSound(source, this.clock.hitSound)) {
+      this.synth.hit(pieceId, this.clock.now(), velocity);
+    }
     if (!this.allows(pieceId) || !this.clock.playing || this.clock.paused) {
       this.listeners.onFlashPiece?.(pieceId);
       return;

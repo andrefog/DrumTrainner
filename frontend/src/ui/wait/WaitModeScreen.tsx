@@ -7,6 +7,7 @@ import {
   type WaitSnapshot,
 } from "../../engine/waitMode";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
+import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
 import {
   WAIT_GUTTER_PX,
   beatToTrackPercent,
@@ -88,16 +89,18 @@ export function WaitModeScreen({
   }, []);
 
   const handlePieceInput = useCallback(
-    (pieceId: PieceId, velocity: number) => {
+    (pieceId: PieceId, velocity: number, source: InputSource = "pointer") => {
       const t = nowSec();
-      engine.synth.hit(pieceId, t, velocity);
+      if (shouldPlayHitSound(source, engine.clock.hitSound)) {
+        engine.synth.hit(pieceId, t, velocity);
+      }
       triggerFlash(pieceId);
       const res = wait.registerHit(pieceId, velocity, t);
       if (res.matchedStepId != null) {
         publishSnap();
       }
     },
-    [engine.synth, nowSec, publishSnap, triggerFlash, wait],
+    [engine.clock, engine.synth, nowSec, publishSnap, triggerFlash, wait],
   );
 
   // Intercept existing InputHub (Web MIDI + keyboard + gamepad + Alesis mapping + debounce + crosstalk)
