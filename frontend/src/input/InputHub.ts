@@ -33,6 +33,8 @@ export class InputHub {
   readonly bindings: BindingStore;
   readonly crosstalk = new CrosstalkFilter();
   listeners: InputListeners = {};
+  /** Optional modal/mode interceptor that receives debounced hits instead of HitJudge. */
+  private hitInterceptor: ((pieceId: PieceId, velocity: number) => void) | null = null;
   private denied = false;
   private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
@@ -76,6 +78,11 @@ export class InputHub {
 
   setCrosstalkFilter(on: boolean) {
     this.crosstalk.setEnabled(on);
+  }
+
+  /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
+  setHitInterceptor(interceptor: ((pieceId: PieceId, velocity: number) => void) | null) {
+    this.hitInterceptor = interceptor;
   }
 
   armLearn(piece: PieceId | null) {
@@ -274,6 +281,10 @@ export class InputHub {
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
     if (now - last < DEBOUNCE_MS) return;
     this._lastPieceAt[pieceId] = now;
+    if (this.hitInterceptor) {
+      this.hitInterceptor(pieceId, velocity);
+      return;
+    }
     this.listeners.onPiece?.(pieceId);
     this.judge.registerInput(pieceId, velocity);
   }

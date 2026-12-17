@@ -29,6 +29,7 @@ export class Synth {
   private sticks: Array<{ stop: (when?: number) => void }> = [];
   private noiseCtx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private openHatGains: Array<{ gain: GainNode; endsAt: number }> = [];
 
   /** Reusable 1-second white-noise buffer per AudioContext (zero per-hit buffer allocations or RNG loops). */
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -113,16 +114,38 @@ export class Synth {
     o.stop(when + 0.09);
   }
 
+  /** Choke any ringing open hi-hat when a closed or pedal hi-hat strike occurs. */
+  private chokeOpenHat(when: number) {
+    if (!this.openHatGains.length) return;
+    for (const entry of this.openHatGains) {
+      if (entry.endsAt <= when) continue;
+      try {
+        entry.gain.gain.cancelScheduledValues(when);
+        entry.gain.gain.setTargetAtTime(0.0001, when, 0.008);
+      } catch {
+        /* already finished */
+      }
+    }
+    this.openHatGains = this.openHatGains.filter((entry) => entry.endsAt > when);
+  }
+
   hit(pieceId: PieceId, when: number | null, vel: number) {
     const ctx = this.clock.ensure();
     const v = Math.max(0.05, Math.min(1, (vel || 100) / 127));
     const t = when == null ? ctx.currentTime : when;
+    if (pieceId === "hihat_closed" || pieceId === "hihat_pedal") {
+      this.chokeOpenHat(t);
+    }
     const s = SPECS[pieceId] || SPECS.snare;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(s.gain * v, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
     g.connect(ctx.destination);
+    if (pieceId === "hihat_open") {
+      this.openHatGains = this.openHatGains.filter((entry) => entry.endsAt > t);
+      this.openHatGains.push({ gain: g, endsAt: t + s.dur });
+    }
 
     if (s.noise) {
       const buf = this.getNoiseBuffer(ctx);

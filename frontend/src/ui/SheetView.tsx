@@ -5,6 +5,7 @@ import type { PieceId } from "../types/score";
 import {
   barsFromScore,
   layoutSheet,
+  measureEndBars,
   sectionCaptions,
   type SheetForm,
   type SheetMeasure,
@@ -35,16 +36,19 @@ type Props = {
   clock: Clock;
   selection: { start: number; end: number } | null;
   collapseLabel: string;
+  canTrain?: boolean;
+  onTrain?: () => void;
   onForm: (form: SheetForm) => void;
   onSelect: (start: number, end: number) => void;
   onSeek?: (bar: number, keepSelection?: boolean) => void;
   onCollapse: () => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, onForm, onSelect, onSeek, onCollapse }: Props) {
+export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, canTrain, onTrain, onForm, onSelect, onSeek, onCollapse }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const enabled = useMemo(() => new Set(enabledPieces), [enabledPieces]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
+  const endBars = useMemo(() => measureEndBars(layout), [layout]);
   const captions = useMemo(() => sectionCaptions(layout.measures), [layout]);
   const beats = score?.timeSignature[0] || 4;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -101,18 +105,32 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
     return () => cancelAnimationFrame(frame);
   }, [bars.length, beats, clock, layout, looping, perRow]);
 
-  const drag = useRef<{ start: number; last: number; moved: boolean } | null>(null);
+  const drag = useRef<{ startMin: number; startMax: number; lastMin: number; lastMax: number; moved: boolean } | null>(null);
   const rows: SheetMeasure[][] = [];
   for (let index = 0; index < layout.measures.length; index += perRow) {
     rows.push(layout.measures.slice(index, index + perRow));
   }
 
-  function barFrom(event: { target: EventTarget | null }) {
+  function barRangeFrom(event: { target: EventTarget | null }): { start: number; end: number } | null {
     const node = (event.target as Element | null)?.closest?.("[data-bar]");
-    const raw = node?.getAttribute("data-bar");
-    if (raw == null) return null;
-    const bar = Number(raw);
-    return Number.isInteger(bar) ? bar : null;
+    const rawStart = node?.getAttribute("data-bar");
+    if (rawStart == null) return null;
+    const start = Number(rawStart);
+    if (!Number.isInteger(start)) return null;
+    const rawEnd = node?.getAttribute("data-bar-end");
+    const end = rawEnd != null && Number.isInteger(Number(rawEnd)) ? Number(rawEnd) : start;
+    return { start, end: Math.max(start, end) };
+  }
+
+  function selectSectionAt(barIndex: number) {
+    const name = bars[barIndex]?.section;
+    if (!name) return;
+    let start = barIndex;
+    while (start > 0 && bars[start - 1]?.section === name) start -= 1;
+    let end = barIndex;
+    while (end + 1 < bars.length && bars[end + 1]?.section === name) end += 1;
+    onSelect(start, end);
+    onSeek?.(start, true);
   }
 
   return (
@@ -121,13 +139,20 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
         <button type="button" className="sheet-collapse" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
           <CollapseIcon />
         </button>
-        <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
-          <button type="button" aria-pressed={form === "compact"} onClick={() => onForm("compact")}>
-            Compacta
-          </button>
-          <button type="button" aria-pressed={form === "expanded"} onClick={() => onForm("expanded")}>
-            Completa
-          </button>
+        <div className="sheet-form-actions">
+          {canTrain && onTrain ? (
+            <button type="button" className="sheet-train-btn" onClick={onTrain}>
+              Treinar
+            </button>
+          ) : null}
+          <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
+            <button type="button" aria-pressed={form === "compact"} onClick={() => onForm("compact")}>
+              Compacta
+            </button>
+            <button type="button" aria-pressed={form === "expanded"} onClick={() => onForm("expanded")}>
+              Completa
+            </button>
+          </div>
         </div>
       </div>
       <div
@@ -135,28 +160,40 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
         ref={scrollRef}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
-          const bar = barFrom(event);
-          if (bar == null) return;
-          drag.current = { start: bar, last: bar, moved: false };
+          const captionNode = (event.target as Element | null)?.closest?.("[data-section-bar]");
+          if (captionNode) {
+            const bar = Number(captionNode.getAttribute("data-section-bar"));
+            if (Number.isInteger(bar)) {
+              event.stopPropagation();
+              selectSectionAt(bar);
+            }
+            return;
+          }
+          const range = barRangeFrom(event);
+          if (!range) return;
+          drag.current = { startMin: range.start, startMax: range.end, lastMin: range.start, lastMax: range.end, moved: false };
         }}
         onPointerMove={(event) => {
           const state = drag.current;
           if (!state) return;
-          const bar = barFrom(event);
-          if (bar == null || bar === state.last) return;
+          const range = barRangeFrom(event);
+          if (!range || (range.start === state.lastMin && range.end === state.lastMax)) return;
           state.moved = true;
-          state.last = bar;
-          onSelect(state.start, bar);
+          state.lastMin = range.start;
+          state.lastMax = range.end;
+          onSelect(Math.min(state.startMin, range.start), Math.max(state.startMax, range.end));
         }}
         onPointerUp={() => {
           const state = drag.current;
           if (!state) return;
           drag.current = null;
           if (state.moved) {
-            onSelect(state.start, state.last);
-            onSeek?.(Math.min(state.start, state.last), true);
+            const from = Math.min(state.startMin, state.lastMin);
+            const to = Math.max(state.startMax, state.lastMax);
+            onSelect(from, to);
+            onSeek?.(from, true);
           } else {
-            onSeek?.(state.start, false);
+            onSeek?.(state.startMin, false);
           }
         }}
         onPointerCancel={() => {
@@ -168,12 +205,18 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
             <div className="sheet-system" key={rowIndex} style={{ height: SHEET_SYSTEM_H }}>
               {row.map((measure, column) => {
                 const index = rowIndex * perRow + column;
-                const selected = selection != null && measure.source >= Math.min(selection.start, selection.end) && measure.source <= Math.max(selection.start, selection.end);
+                const mStart = measure.source;
+                const mEnd = endBars[index] ?? mStart;
+                const selected =
+                  selection != null &&
+                  mEnd >= Math.min(selection.start, selection.end) &&
+                  mStart <= Math.max(selection.start, selection.end);
                 return (
                   <div
                     key={`${measure.source}-${index}`}
                     className={selected ? "sheet-measure is-selected" : "sheet-measure"}
-                    data-bar={measure.source}
+                    data-bar={mStart}
+                    data-bar-end={mEnd}
                     data-repeat-start={measure.repeatStart ? "1" : undefined}
                     data-repeat-end={measure.repeatEnd ? "1" : undefined}
                     data-repeat-count={measure.repeatCount ?? undefined}
@@ -225,7 +268,15 @@ function Measure({
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (
-        <text x="8" y="18" fontSize="13" fontWeight="800" fill="var(--accent)">
+        <text
+          x="8"
+          y="18"
+          fontSize="13"
+          fontWeight="800"
+          fill="var(--accent)"
+          data-section-bar={measure.source}
+          style={{ cursor: "pointer" }}
+        >
           {caption}
         </text>
       ) : null}
