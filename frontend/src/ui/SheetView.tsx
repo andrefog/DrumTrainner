@@ -22,7 +22,7 @@ import {
 import type { Score } from "../types/score";
 import { CollapseIcon } from "./toolIcons";
 
-type Clock = { currentBeat(): number; beatsPerBar: number };
+type Clock = { currentBeat(): number; beatsPerBar: number; silentBeforeBeat?: number | null };
 
 type Props = {
   score: Score | null;
@@ -37,10 +37,11 @@ type Props = {
   collapseLabel: string;
   onForm: (form: SheetForm) => void;
   onSelect: (start: number, end: number) => void;
+  onSeek?: (bar: number, keepSelection?: boolean) => void;
   onCollapse: () => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, onForm, onSelect, onCollapse }: Props) {
+export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, onForm, onSelect, onSeek, onCollapse }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const enabled = useMemo(() => new Set(enabledPieces), [enabledPieces]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
@@ -72,7 +73,11 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
     let lastRow = -1;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const beat = clock.currentBeat();
+      const rawBeat = clock.currentBeat();
+      const beat =
+        clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
+          ? clock.silentBeforeBeat
+          : rawBeat;
       const span = Math.max(1, beats);
       let bar = Math.floor(beat / span);
       const count = bars.length;
@@ -96,7 +101,7 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
     return () => cancelAnimationFrame(frame);
   }, [bars.length, beats, clock, layout, looping, perRow]);
 
-  const drag = useRef<number | null>(null);
+  const drag = useRef<{ start: number; last: number; moved: boolean } | null>(null);
   const rows: SheetMeasure[][] = [];
   for (let index = 0; index < layout.measures.length; index += perRow) {
     rows.push(layout.measures.slice(index, index + perRow));
@@ -129,18 +134,32 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
         className="sheet-scroll"
         ref={scrollRef}
         onPointerDown={(event) => {
+          if (event.button !== 0) return;
           const bar = barFrom(event);
           if (bar == null) return;
-          drag.current = bar;
-          onSelect(bar, bar);
+          drag.current = { start: bar, last: bar, moved: false };
         }}
         onPointerMove={(event) => {
-          if (drag.current == null) return;
+          const state = drag.current;
+          if (!state) return;
           const bar = barFrom(event);
-          if (bar == null) return;
-          onSelect(drag.current, bar);
+          if (bar == null || bar === state.last) return;
+          state.moved = true;
+          state.last = bar;
+          onSelect(state.start, bar);
         }}
         onPointerUp={() => {
+          const state = drag.current;
+          if (!state) return;
+          drag.current = null;
+          if (state.moved) {
+            onSelect(state.start, state.last);
+            onSeek?.(Math.min(state.start, state.last), true);
+          } else {
+            onSeek?.(state.start, false);
+          }
+        }}
+        onPointerCancel={() => {
           drag.current = null;
         }}
       >

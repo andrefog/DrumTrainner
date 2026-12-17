@@ -42,11 +42,11 @@ export class ScoreLoop {
     return this.piecesInChart.has(pieceId);
   }
 
-  resetQueue() {
+  resetQueue(fromBar = 0) {
     this.active = [];
     this.sorted = null;
     this.minBeat = Infinity;
-    this._genThroughBar = -1;
+    this._genThroughBar = Math.max(-1, Math.floor(fromBar) - 1);
     this._uid = 1;
   }
 

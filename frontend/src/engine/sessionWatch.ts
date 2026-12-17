@@ -1,5 +1,5 @@
 import { GOOD_MS } from "../pieces/mapping";
-import { activeLoopSpan, type LoopMarks } from "../train/loop";
+import { activeLoopSpan, spanPreview, type LoopMarks } from "../train/loop";
 
 /** The playhead has reached the loop end and the count-in is not in the way. */
 export function loopShouldRestart(input: {
@@ -12,6 +12,20 @@ export function loopShouldRestart(input: {
   const span = activeLoopSpan(input.marks);
   if (!span || input.counting || input.locked) return false;
   if (!input.playing) return false;
+  return input.position >= span.b;
+}
+
+/** A marked sheet passage (with Loop off) has reached its end and should stop silently. */
+export function selectionShouldStop(input: {
+  marks: LoopMarks;
+  position: number;
+  counting: boolean;
+  locked: boolean;
+  playing: boolean;
+}): boolean {
+  if (input.marks.enabled || input.counting || input.locked || !input.playing) return false;
+  const span = spanPreview(input.marks);
+  if (!span) return false;
   return input.position >= span.b;
 }
 

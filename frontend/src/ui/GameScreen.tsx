@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { barsToSeconds } from "../train/passage";
+import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "../notation/sheetSeek";
+import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
 import type { JudgeDifficultyId } from "../judge/difficulty";
@@ -84,10 +85,11 @@ export function GameScreen({
 }) {
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
   const stage = useStagePane();
-  const [bars, setBars] = useState<{ start: number; end: number } | null>(null);
+  const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
+  const activeSelection = bars?.key === songKey ? bars : null;
   const [sessionMascot, setSessionMascot] = useState(() => ({ key: songKey, id: pickPlayMascot() }));
   if (sessionMascot.key !== songKey) setSessionMascot({ key: songKey, id: pickPlayMascot() });
   const mood = useMascotMood(songKey, hud.perfect + hud.good, hud.miss);
@@ -238,11 +240,32 @@ export function GameScreen({
 
   const onBars = useCallback((start: number, end: number) => {
     const { trainer: t } = latestRef.current;
-    setBars({ start, end });
-    const span = barsToSeconds(start, end, hasAudio ? songBpm : t.bpm, beats);
+    setBars({ key: songKey, start, end });
+    const span = loopSpanForBars(
+      start,
+      end,
+      beats,
+      (beat) => engine.clock.audioTimeForBeat(beat),
+      hasAudio ? songBpm : t.bpm,
+    );
     t.applyLoop({ aSec: span.aSec, bSec: span.bSec, enabled: t.loop.enabled });
     t.setLoopError("");
-  }, [beats, hasAudio, songBpm]);
+  }, [beats, engine, hasAudio, songBpm, songKey]);
+
+  const onSeekBar = useCallback((bar: number, keepSelection = false) => {
+    const { trainer: t } = latestRef.current;
+    if (!keepSelection) {
+      const targetSec = engine.clock.audioTimeForBeat(beatForSheetBar(bar, beats));
+      if (shouldDisableLoopOnSeek(t.loop, targetSec)) {
+        t.applyLoop(clearLoop());
+        setBars(null);
+      } else if (!t.loop.enabled) {
+        if (t.loop.aSec != null || t.loop.bSec != null) t.applyLoop(clearLoop());
+        setBars(null);
+      }
+    }
+    engine.seekToBar(bar);
+  }, [beats, engine]);
 
   const handlePadClick = useCallback((pieceId: PieceId) => {
     engine.input.emit(pieceId, 110);
@@ -403,10 +426,11 @@ export function GameScreen({
             colors={colors}
             looping={!engine.loop.once}
             clock={engine.clock}
-            selection={bars}
+            selection={activeSelection}
             enabledPieces={activePieces}
             onForm={onSheetForm}
             onSelect={onBars}
+            onSeek={onSeekBar}
             collapseLabel={scoreOpen ? "Ocultar partitura" : "Mostrar partitura"}
             onCollapse={toggleScore}
           />

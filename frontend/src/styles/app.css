@@ -1396,7 +1396,19 @@ html[data-theme="infantil"], html[data-theme="infantil"] body {
   border-color: var(--line);
 }
 .sheet-measure.is-selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.sheet-system .sheet-measure { display: flex; }
+.sheet-system .sheet-measure {
+  display: flex;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 110ms ease;
+}
+.sheet-system .sheet-measure:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.sheet-system .sheet-measure.is-selected:hover {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
 
 @keyframes menu-pop-in {
   0% { opacity: 0; transform: translateY(-8px) scale(0.97); }
