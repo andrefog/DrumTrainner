@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { editedLabel, matchingLocalCharts, type LocalChart } from "../charts/library";
 import { downloadChart, EnchorError, searchDrumCharts } from "../enchor/client";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
@@ -13,6 +13,7 @@ export function SongSearch({
   onOpenLocal,
   onRenameLocal,
   onRemoveLocal,
+  trailing,
 }: {
   disabled?: boolean;
   local: readonly LocalChart[];
@@ -20,6 +21,8 @@ export function SongSearch({
   onOpenLocal: (song: Song) => void;
   onRenameLocal: (id: string, label: string) => void;
   onRemoveLocal: (id: string) => void;
+  /** Optional sibling button placed on the right of the search input (e.g. Arquivo). */
+  trailing?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<DrumChartHit[]>([]);
@@ -79,62 +82,97 @@ export function SongSearch({
 
   return (
     <div className="menu-search">
-      <input
-        type="search"
-        value={query}
-        placeholder="Buscar música"
-        aria-label="Buscar música"
-        disabled={disabled || Boolean(busy)}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {message ? <p className="menu-error" role="alert">{message}</p> : null}
-      <ul className="menu-hits">
-        {edited.map((chart) => (
-          <li key={chart.id} data-edited="yes">
-            {renameId === chart.id ? (
-              <form
-                className="menu-rename"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  onRenameLocal(chart.id, renameValue);
-                  setRenameId(null);
-                }}
-              >
-                <input aria-label="Novo nome" value={renameValue} onChange={(event) => setRenameValue(event.target.value)} />
-                <button type="submit" className="btn tiny">Salvar</button>
-              </form>
-            ) : (
-              <button type="button" disabled={Boolean(busy)} onClick={() => onOpenLocal(chart.song)}>
-                <strong>{editedLabel(chart)}</strong>
-                {chart.artist ? <span>{chart.artist}</span> : null}
-              </button>
-            )}
-            <span className="menu-local-actions">
-              <button
-                type="button"
-                className="btn tiny"
-                onClick={() => {
-                  setRenameId(chart.id);
-                  setRenameValue(chart.label);
-                }}
-              >
-                Renomear
-              </button>
-              <button type="button" className="btn tiny" onClick={() => onRemoveLocal(chart.id)}>
-                Apagar
-              </button>
-            </span>
-          </li>
-        ))}
-        {visible.map((hit, index) => (
-          <li key={`${hit.md5}-${index}`}>
-            <button type="button" disabled={Boolean(busy)} onClick={() => void load(hit)}>
-              <strong>{hit.title}</strong>
-              {hit.artist ? <span>{hit.artist}</span> : null}
+      <div className="menu-search-row">
+        <div className="menu-search-field">
+          <svg
+            className="menu-search-icon"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="16.5" y1="16.5" x2="21" y2="21" />
+          </svg>
+          <input
+            type="text"
+            value={query}
+            placeholder="Buscar música"
+            aria-label="Buscar música"
+            disabled={disabled || Boolean(busy)}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {query ? (
+            <button
+              type="button"
+              className="menu-search-clear"
+              aria-label="Limpar busca"
+              onClick={() => {
+                setQuery("");
+                setHits([]);
+                setError("");
+              }}
+            >
+              ✕
             </button>
-          </li>
-        ))}
-      </ul>
+          ) : null}
+        </div>
+        {trailing}
+      </div>
+      {message ? <p className="menu-error" role="alert">{message}</p> : null}
+      {edited.length > 0 || visible.length > 0 ? (
+        <ul className="menu-hits">
+          {edited.map((chart) => (
+            <li key={chart.id} data-edited="yes">
+              {renameId === chart.id ? (
+                <form
+                  className="menu-rename"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    onRenameLocal(chart.id, renameValue);
+                    setRenameId(null);
+                  }}
+                >
+                  <input aria-label="Novo nome" value={renameValue} onChange={(event) => setRenameValue(event.target.value)} />
+                  <button type="submit" className="btn tiny">Salvar</button>
+                </form>
+              ) : (
+                <button type="button" disabled={Boolean(busy)} onClick={() => onOpenLocal(chart.song)}>
+                  <strong>{editedLabel(chart)}</strong>
+                  {chart.artist ? <span>{chart.artist}</span> : null}
+                </button>
+              )}
+              <span className="menu-local-actions">
+                <button
+                  type="button"
+                  className="btn tiny"
+                  onClick={() => {
+                    setRenameId(chart.id);
+                    setRenameValue(chart.label);
+                  }}
+                >
+                  Renomear
+                </button>
+                <button type="button" className="btn tiny" onClick={() => onRemoveLocal(chart.id)}>
+                  Apagar
+                </button>
+              </span>
+            </li>
+          ))}
+          {visible.map((hit, index) => (
+            <li key={`${hit.md5}-${index}`}>
+              <button type="button" disabled={Boolean(busy)} onClick={() => void load(hit)}>
+                <strong>{hit.title}</strong>
+                {hit.artist ? <span>{hit.artist}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

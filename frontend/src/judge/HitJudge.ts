@@ -18,6 +18,7 @@ export class HitJudge {
   receptorPulse = [0, 0, 0, 0];
   kickFlash = 0;
   pieceFlash: Record<string, number> = {};
+  hitTimes: Partial<Record<PieceId, number>> = {};
   listeners: JudgeListeners = {};
   /** Pieces that score. Notes outside this set are dimmed and never count as misses. */
   enabled: ReadonlySet<PieceId> | null = null;
@@ -55,6 +56,7 @@ export class HitJudge {
     this.receptorPulse = [0, 0, 0, 0];
     this.kickFlash = 0;
     this.pieceFlash = {};
+    this.hitTimes = {};
   }
 
   multiplier(): number {
@@ -159,6 +161,7 @@ export class HitJudge {
 
   private flash(pieceId: PieceId) {
     this.pieceFlash[pieceId] = 1;
+    this.hitTimes[pieceId] = typeof performance !== "undefined" ? performance.now() : Date.now();
     const piece = PIECES[pieceId];
     if (!piece) return;
     if (piece.kind === "kick") this.kickFlash = 1;

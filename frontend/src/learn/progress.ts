@@ -185,6 +185,7 @@ export class ProgressStore {
       player.kind = patch.kind;
       player.prefs = { ...player.prefs, theme: fresh.theme, pro: fresh.pro };
     }
+    player.prefs = parsePrefs(player.prefs, player.kind);
     this.persist();
     return { ok: true, player: clonePlayer(player) };
   }

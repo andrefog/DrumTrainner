@@ -33,6 +33,8 @@ export type ProfilePrefs = {
   region: RegionChoice;
   /** Automático follows the festive calendar for the resolved region. */
   festivity: FestivityChoice;
+  /** Infantil visual effects (star trails, drifting clouds, and blinking background notes). */
+  visualEffects: boolean;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -55,6 +57,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     countCharacter: defaultCountCharacter(kind),
     region: "auto",
     festivity: "auto",
+    visualEffects: true,
   };
 }
 
@@ -72,8 +75,13 @@ export function sanitizeAvatar(value: unknown): string {
 export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
   const base = defaultPrefs(kind);
   if (!isRecord(value)) return base;
+  const rawTheme = isTheme(value.theme) ? value.theme : base.theme;
+  const theme: ThemeId =
+    kind === "adult"
+      ? rawTheme === "infantil" ? base.theme : rawTheme
+      : "infantil";
   return {
-    theme: isTheme(value.theme) ? value.theme : base.theme,
+    theme,
     pro: typeof value.pro === "boolean" ? value.pro : base.pro,
     laneLayout: value.laneLayout === "kit" ? "kit" : "song",
     visualMode: isMode(value.visualMode) ? value.visualMode : base.visualMode,
@@ -88,6 +96,7 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     countCharacter: isCountCharacterChoice(value.countCharacter) ? value.countCharacter : base.countCharacter,
     region: isRegionChoice(value.region) ? value.region : base.region,
     festivity: isFestivityChoice(value.festivity) ? value.festivity : base.festivity,
+    visualEffects: typeof value.visualEffects === "boolean" ? value.visualEffects : base.visualEffects,
   };
 }
 

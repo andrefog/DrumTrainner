@@ -21,7 +21,6 @@ import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
 import { GameScreen } from "./GameScreen";
-import { KitPanel } from "./KitPanel";
 import { AppMenu } from "./AppMenu";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
@@ -43,7 +42,6 @@ export function Shell() {
   const [mapping, setMapping] = useState(false);
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
-  const [kit, setKit] = useState(false);
   const [learning, setLearning] = useState<"trail" | "song" | null>(null);
   const charts = useLocalCharts();
   const [menuError, setMenuError] = useState("");
@@ -52,14 +50,22 @@ export function Shell() {
   const { colors, setColor, reset } = usePieceColors(colorProfile);
   const applied = useRef<string | null>(null);
   const player = profiles.active;
-  const theme: ThemeId = player?.prefs.theme ?? "infantil";
+  const rawTheme: ThemeId = player?.prefs.theme ?? "infantil";
+  const theme: ThemeId =
+    player?.kind === "adult"
+      ? rawTheme === "infantil" ? "claro" : rawTheme
+      : "infantil";
   // Region detection only chose the festive calendar. It stays off with activeFestivity.
   const festivity = activeFestivity(player?.prefs.festivity ?? "auto", new Date(), "outro");
   const [infantilCount] = useState(pickCountCharacter);
   const character = theme === "infantil" ? infantilCount : resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
   const accessory = festivity === "natal" ? "hat" as const : null;
   const subtle = Boolean(player?.prefs.pro);
+  const visualEffects = theme === "infantil" ? (player?.prefs.visualEffects ?? true) : true;
   const playing = trainer.hud.playing;
+  useEffect(() => {
+    trainer.engine.setVisualEffects(visualEffects);
+  }, [trainer.engine, visualEffects]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.playing = playing ? "1" : "0";
@@ -189,7 +195,6 @@ export function Shell() {
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
             onHelp={() => { setMenu(false); setHelp(true); }}
-            onKit={() => { setMenu(false); setKit(true); }}
             onTheme={(next) => save({ theme: next })}
             onProfiles={() => { setMenu(false); setLearning(null); setPicking(true); }}
             onLearn={() => openLearn("trail")}
@@ -250,6 +255,7 @@ export function Shell() {
             regionLabel={player.prefs.region === "auto" ? "Automático" : REGION_LABEL[player.prefs.region]}
             regionAutomatic={false}
             festivity={player.prefs.festivity}
+            visualEffects={player.prefs.visualEffects}
             volume={player.prefs.volume}
             onHitSound={(on) => {
               trainer.setHitSound(on);
@@ -283,6 +289,7 @@ export function Shell() {
             onCountCharacter={(choice) => save({ countCharacter: choice })}
             onRegion={(choice) => save({ region: choice })}
             onFestivity={(choice) => save({ festivity: choice })}
+            onVisualEffects={(on) => save({ visualEffects: on })}
             onVolume={(value) => {
               trainer.engine.stems.setMaster(value);
               save({ volume: value });
@@ -329,17 +336,6 @@ export function Shell() {
         {help ? (
           <Modal title="Como tocar" onClose={() => setHelp(false)}>
             <p>Toque em Tocar. O personagem conta e a música começa. Bata no pad quando a nota chegar na linha. O loop repete o trecho. A velocidade deixa mais devagar sem mudar o som.</p>
-          </Modal>
-        ) : null}
-        {kit ? (
-          <Modal title="Kit" onClose={() => setKit(false)}>
-            <KitPanel
-              active={trainer.activePieces}
-              colors={colors}
-              warning={trainer.kitWarning}
-              onChange={trainer.commitPieces}
-              onDismiss={() => trainer.setKitWarning(false)}
-            />
           </Modal>
         ) : null}
         {!learning && trainer.openSummary ? (

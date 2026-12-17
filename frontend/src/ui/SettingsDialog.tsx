@@ -26,6 +26,7 @@ export function SettingsDialog({
   regionLabel,
   regionAutomatic,
   festivity,
+  visualEffects,
   volume,
   onHitSound,
   onStartMode,
@@ -39,6 +40,7 @@ export function SettingsDialog({
   onCountCharacter,
   onRegion,
   onFestivity,
+  onVisualEffects,
   onVolume,
   onClose,
 }: {
@@ -57,6 +59,7 @@ export function SettingsDialog({
   regionLabel: string;
   regionAutomatic: boolean;
   festivity: FestivityChoice;
+  visualEffects: boolean;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -70,6 +73,7 @@ export function SettingsDialog({
   onCountCharacter: (choice: CountCharacterChoice) => void;
   onRegion: (choice: RegionChoice) => void;
   onFestivity: (choice: FestivityChoice) => void;
+  onVisualEffects: (on: boolean) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
@@ -92,7 +96,15 @@ export function SettingsDialog({
           <input type="checkbox" checked={countInAnimation} onChange={(event) => onCountInAnimation(event.target.checked)} />
           Animação da contagem
         </label>
-        {theme === "infantil" ? null : (
+        {theme === "infantil" ? (
+          <label className="touch-check">
+            <input type="checkbox" checked={visualEffects} onChange={(event) => onVisualEffects(event.target.checked)} />
+            <span>
+              Efeitos visuais
+              <small className="settings-hint">Rastro de estrelas, notas e nuvens no fundo</small>
+            </span>
+          </label>
+        ) : (
           <CharacterPicker choice={countCharacter} theme={theme} onChange={onCountCharacter} />
         )}
         {FESTIVITIES_ENABLED ? (

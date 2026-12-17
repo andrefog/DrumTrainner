@@ -1,6 +1,7 @@
 import { PIECES } from "../pieces/mapping";
 import { chimbalLane, foldOpenHihat } from "./laneLayout";
-import type { PieceId } from "../types/score";
+import type { PieceId, RuntimeNote } from "../types/score";
+import type { Point2D } from "./arcadePads";
 import { drawStyledNote } from "./glyphs";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
@@ -9,20 +10,21 @@ import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
 import { drawHighwayBackdrop } from "./skyDecor";
 import { mixHex, rgba, stagePalette } from "./stageLook";
 
-/** Melodics-style lanes. One row per visible piece, in the shared lane order. */
+/** Melodics-style 2D horizontal lanes. One row per visible piece, in the shared lane order. */
 export function drawMelodics(paint: Paint) {
-  const { ctx, w, h, beat, judge, loop } = paint;
-  ctx.clearRect(0, 0, w, h);
+  const { ctx: bgCtx, fgCtx, w, h, beat, dt, nowMs, playing, visualEffects, judge, loop, magic } = paint;
+  bgCtx.clearRect(0, 0, w, h);
 
   const lanes = paint.lanes;
   const laneCount = lanes.length;
   const palette = stagePalette(paint.theme);
+  const isInfantil = paint.theme === "infantil";
   // The piece dock stands outside the canvas, so the hit line can sit near the left edge.
   const hitX = 28;
 
   if (!paint.stageSky) {
     drawHighwayBackdrop(
-      ctx,
+      bgCtx,
       w,
       h,
       // Rows cover the highway, so sky marks would sit on the lanes.
@@ -39,28 +41,34 @@ export function drawMelodics(paint: Paint) {
   display.forEach((id, index) => rowOf.set(id, index));
   const rowH = (h - 20) / display.length;
 
+  const wakeAlpha = visualEffects ? (magic.syncLayout(`2d:${w}x${h}:${display.join(",")}`), magic.stepWake(playing, dt)) : 0;
+  const tSec = nowMs * 0.001;
+  const seenStampKeys = new Set<string>();
+
   for (let i = 0; i < display.length; i++) {
     const id = display[i];
     const dim = isDimmed(paint.enabled, id);
-    ctx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.rowAlpha);
-    ctx.fillRect(0, 10 + i * rowH, w, rowH);
-    ctx.strokeStyle = palette.grid;
-    ctx.beginPath();
-    ctx.moveTo(0, 10 + (i + 1) * rowH);
-    ctx.lineTo(w, 10 + (i + 1) * rowH);
-    ctx.stroke();
+    bgCtx.fillStyle = rgba(paint.colors[id], dim ? palette.dimLaneAlpha : palette.rowAlpha);
+    bgCtx.fillRect(0, 10 + i * rowH, w, rowH);
+    bgCtx.strokeStyle = palette.grid;
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 10 + (i + 1) * rowH);
+    bgCtx.lineTo(w, 10 + (i + 1) * rowH);
+    bgCtx.stroke();
   }
 
-  ctx.strokeStyle = palette.edge;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(hitX, 8);
-  ctx.lineTo(hitX, h - 8);
-  ctx.stroke();
+  bgCtx.strokeStyle = palette.edge;
+  bgCtx.lineWidth = 3;
+  bgCtx.beginPath();
+  bgCtx.moveTo(hitX, 8);
+  bgCtx.lineTo(hitX, h - 8);
+  bgCtx.stroke();
 
   const vis = paint.visibleBeats;
-  const pxPerBeat = (w - hitX - 20) / vis;
+  const trackW = Math.max(1, w - hitX - 20);
+  const pxPerBeat = trackW / vis;
 
+  const hitCenters = new Map<PieceId, Point2D>();
   for (let row = 0; row < display.length; row++) {
     const id = display[row];
     const flash = id === "kick"
@@ -70,20 +78,32 @@ export function drawMelodics(paint: Paint) {
           id === "hihat_closed" ? Math.max(judge.pieceFlash.hihat_open ?? 0, judge.pieceFlash.hihat_pedal ?? 0) : 0,
         );
     const cy = 10 + row * rowH + rowH / 2;
+    hitCenters.set(id, { x: hitX, y: cy });
     const dim = isDimmed(paint.enabled, id);
     const color = dim ? mixHex(paint.colors[id], palette.dimToward, 0.35) : paint.colors[id];
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.globalAlpha = (dim ? 0.28 : 0.55) + flash * 0.4;
-    ctx.beginPath();
-    ctx.arc(hitX, cy, 8 + flash * 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = (dim ? 0.16 : 0.28) + flash * 0.35;
-    ctx.beginPath();
-    ctx.arc(hitX, cy, 16 + flash * 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    bgCtx.save();
+    bgCtx.fillStyle = color;
+    bgCtx.globalAlpha = (dim ? 0.28 : 0.55) + flash * 0.4;
+    bgCtx.beginPath();
+    bgCtx.arc(hitX, cy, 8 + flash * 8, 0, Math.PI * 2);
+    bgCtx.fill();
+    bgCtx.globalAlpha = (dim ? 0.16 : 0.28) + flash * 0.35;
+    bgCtx.beginPath();
+    bgCtx.arc(hitX, cy, 16 + flash * 10, 0, Math.PI * 2);
+    bgCtx.fill();
+    bgCtx.restore();
   }
+
+  const visible2D: {
+    note: RuntimeNote;
+    row: number;
+    ahead: number;
+    x: number;
+    cy: number;
+    dimmed: boolean;
+    missed: boolean;
+    noteSize: number;
+  }[] = [];
 
   for (const note of loop.active) {
     if (note.hit) continue;
@@ -95,38 +115,84 @@ export function drawMelodics(paint: Paint) {
     const x = hitX + ahead * pxPerBeat;
     if (x < -40 || x > w + 40) continue;
     const cy = 10 + row * rowH + rowH / 2;
-    const dimmed = note.ignored || hatDimmed(paint.enabled, note.piece);
+    const dimmed = Boolean(note.ignored) || hatDimmed(paint.enabled, note.piece);
     const missed = Boolean(note.missed) && !dimmed;
+    const noteSize = Math.min(13, rowH * 0.36);
+    visible2D.push({ note, row, ahead, x, cy, dimmed, missed, noteSize });
+  }
+
+  // Stamp stationary residual magic stars onto the 2D lane floor (bgCtx, strictly beneath notes)
+  if (visualEffects) {
+    bgCtx.save();
+    for (const item of visible2D) {
+      if (item.dimmed || item.missed) continue;
+      magic.note2D(bgCtx, {
+        key: `${item.note.id}-${item.note.piece}`,
+        noteBeat: item.note.beat,
+        ahead: item.ahead,
+        visibleBeats: vis,
+        laneIdx: item.row,
+        x: item.x,
+        y: item.cy,
+        hitX,
+        trackW,
+        maxX: w - 4,
+        laneH: rowH,
+        noteSize: item.noteSize,
+        noteColor: paint.colors[item.note.piece],
+        isInfantil,
+        playingNow: playing,
+        wakeAlpha,
+        tSec,
+        seenStampKeys,
+      });
+    }
+    bgCtx.restore();
+
+    magic.ageAndDrawFloor(bgCtx, dt, tSec, isInfantil, playing, seenStampKeys);
+  }
+
+  // Draw crisp 2D notes on fgCtx over the floor magic
+  for (const item of visible2D) {
+    const { note, x, cy, dimmed, missed } = item;
+    const piece = PIECES[note.piece];
+    if (!piece) continue;
     const color = dimmed ? mixHex(paint.colors[note.piece], palette.dimToward, 0.25) : paint.colors[note.piece];
     const padH = Math.max(10, Math.min(rowH * 0.62, 28));
     const padW = Math.min(padH * 1.7, 46);
-    ctx.save();
-    if (dimmed) ctx.globalAlpha = DISABLED_NOTE_ALPHA;
-    else if (missed) ctx.globalAlpha = 0.4;
+    fgCtx.save();
+    if (dimmed) fgCtx.globalAlpha = DISABLED_NOTE_ALPHA;
+    else if (missed) fgCtx.globalAlpha = 0.4;
     if (paint.noteStyle === "shapes") {
       const shape = Math.min(rowH * 0.62, 34);
-      drawPieceShape(ctx, piece.kind, x, cy, shape, Math.min(rowH, 72), color);
+      drawPieceShape(fgCtx, piece.kind, x, cy, shape, Math.min(rowH, 72), color);
     } else {
-      drawGlowPad(ctx, x, cy, padW, padH, color, !dimmed && !missed);
+      drawGlowPad(fgCtx, x, cy, padW, padH, color, !dimmed && !missed);
       if (paint.noteStyle === "instruments") {
         const mark = noteIconSize(padW, padH * 1.35, rowH * 0.78);
-        drawDrumPieceIcon(ctx, note.piece === "hihat_pedal" ? "hihat_closed" : note.piece, color, x, cy, mark);
+        drawDrumPieceIcon(fgCtx, note.piece === "hihat_pedal" ? "hihat_closed" : note.piece, color, x, cy, mark);
       } else {
-        drawStyledNote(ctx, piece, x, cy, Math.min(padH * 0.9, 22), "notation", "#fffaf3");
+        drawStyledNote(fgCtx, piece, x, cy, Math.min(padH * 0.9, 22), "notation", "#fffaf3");
       }
-      if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(ctx, note.piece, x, cy, padW, padH);
+      if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(fgCtx, note.piece, x, cy, padW, padH);
     }
     if (missed) {
-      ctx.strokeStyle = "rgba(80, 24, 36, 0.8)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x - 8, cy - 8);
-      ctx.lineTo(x + 8, cy + 8);
-      ctx.moveTo(x + 8, cy - 8);
-      ctx.lineTo(x - 8, cy + 8);
-      ctx.stroke();
+      fgCtx.strokeStyle = "rgba(80, 24, 36, 0.8)";
+      fgCtx.lineWidth = 2;
+      fgCtx.beginPath();
+      fgCtx.moveTo(x - 8, cy - 8);
+      fgCtx.lineTo(x + 8, cy + 8);
+      fgCtx.moveTo(x + 8, cy - 8);
+      fgCtx.lineTo(x - 8, cy + 8);
+      fgCtx.stroke();
     }
-    ctx.restore();
+    fgCtx.restore();
+  }
+
+  // Impact spark bursts on fgCtx
+  if (visualEffects) {
+    magic.syncHitBursts(judge.hitTimes, display, hitCenters, paint.colors, paint.enabled, isInfantil);
+    magic.ageAndDrawParticles(fgCtx, dt);
   }
 }
 
