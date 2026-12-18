@@ -2,7 +2,7 @@
 export type MeterExpression = "normal" | "animated" | "nervous" | "rock";
 export type MascotExpression = MeterExpression | "frustrated";
 
-export const PLAY_MASCOTS = ["liz", "hedgehog", "metalhead"] as const;
+export const PLAY_MASCOTS = ["liz", "hedgehog", "metalhead", "daddy", "gwen"] as const;
 export type PlayMascotId = (typeof PLAY_MASCOTS)[number];
 
 /** Rock-meter for the face only. It does not score and it does not end the song. */

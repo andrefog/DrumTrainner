@@ -1,3 +1,13 @@
+import daddyAnimated from "../../assets/mascots/daddy-animated.webp";
+import daddyFrustrated from "../../assets/mascots/daddy-frustrated.webp";
+import daddyNervous from "../../assets/mascots/daddy-nervous.webp";
+import daddyNormal from "../../assets/mascots/daddy-normal.webp";
+import daddyRock from "../../assets/mascots/daddy-rock.webp";
+import gwenAnimated from "../../assets/mascots/gwen-animated.webp";
+import gwenFrustrated from "../../assets/mascots/gwen-frustrated.webp";
+import gwenNervous from "../../assets/mascots/gwen-nervous.webp";
+import gwenNormal from "../../assets/mascots/gwen-normal.webp";
+import gwenRock from "../../assets/mascots/gwen-rock.webp";
 import hedgehogAnimated from "../../assets/mascots/hedgehog-animated.webp";
 import hedgehogFrustrated from "../../assets/mascots/hedgehog-frustrated.webp";
 import hedgehogNervous from "../../assets/mascots/hedgehog-nervous.webp";
@@ -37,6 +47,20 @@ const ART: Record<PlayMascotId, Record<MascotExpression, string>> = {
     frustrated: metalheadFrustrated,
     rock: metalheadRock,
   },
+  daddy: {
+    normal: daddyNormal,
+    animated: daddyAnimated,
+    nervous: daddyNervous,
+    frustrated: daddyFrustrated,
+    rock: daddyRock,
+  },
+  gwen: {
+    normal: gwenNormal,
+    animated: gwenAnimated,
+    nervous: gwenNervous,
+    frustrated: gwenFrustrated,
+    rock: gwenRock,
+  },
 };
 
 export function playMascotArt(id: PlayMascotId, expression: MascotExpression): string {
@@ -64,6 +88,20 @@ const FACE: Record<PlayMascotId, Record<MascotExpression, string>> = {
     nervous: "Metaleiro nervoso",
     frustrated: "Metaleiro frustrado",
     rock: "Metaleiro no auge",
+  },
+  daddy: {
+    normal: "Papai tocando",
+    animated: "Papai animado",
+    nervous: "Papai nervoso",
+    frustrated: "Papai frustrado",
+    rock: "Papai no auge",
+  },
+  gwen: {
+    normal: "Gwen tocando",
+    animated: "Gwen animada",
+    nervous: "Gwen nervosa",
+    frustrated: "Gwen frustrada",
+    rock: "Gwen no auge",
   },
 };
 
