@@ -5,11 +5,14 @@ import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StarIcon, Stop
 import { LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
+import { FavoriteStarIcon } from "./SongShelfPanel";
 import { ViewModeSwitch } from "./ViewModeSwitch";
 import type { VisualMode } from "../types/score";
 
 export function PlayTopBar({
   title,
+  isFavorite,
+  onToggleFavorite,
   canEdit,
   learnLabel,
   judgeDifficulty,
@@ -39,6 +42,8 @@ export function PlayTopBar({
   mixer,
 }: {
   title: string;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   canEdit: boolean;
   learnLabel: string | null;
   judgeDifficulty: JudgeDifficultyId;
@@ -81,6 +86,18 @@ export function PlayTopBar({
               <NoteIcon size={18} />
               <span>{title}</span>
             </button>
+            {onToggleFavorite ? (
+              <button
+                type="button"
+                className={`song-fav-btn${isFavorite ? " is-on" : ""}`}
+                aria-label={isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                title={isFavorite ? "Remover dos favoritos" : "Favoritar música"}
+                aria-pressed={Boolean(isFavorite)}
+                onClick={onToggleFavorite}
+              >
+                <FavoriteStarIcon filled={Boolean(isFavorite)} size={16} />
+              </button>
+            ) : null}
             {canEdit ? (
               <button type="button" className="song-edit" aria-label="Editar chart" title="Editar chart" onClick={onEdit}>
                 <PencilIcon />

@@ -26,16 +26,18 @@ export function SongSearch({
   onOpenLocal,
   onRenameLocal,
   onRemoveLocal,
+  onQueryActive,
   trailing,
 }: {
   disabled?: boolean;
   theme?: ThemeId;
   resultsHost?: HTMLElement | null;
   local: readonly LocalChart[];
-  onPick: (file: NamedBytes) => void;
-  onOpenLocal: (song: Song) => void;
+  onPick: (file: NamedBytes, hit?: DrumChartHit) => void;
+  onOpenLocal: (song: Song, chartId?: string) => void;
   onRenameLocal: (id: string, label: string) => void;
   onRemoveLocal: (id: string) => void;
+  onQueryActive?: (active: boolean) => void;
   /** Optional sibling button placed on the right of the search input (e.g. Arquivo). */
   trailing?: ReactNode;
 }) {
@@ -47,6 +49,10 @@ export function SongSearch({
   const [renameValue, setRenameValue] = useState("");
 
   const trimmed = query.trim();
+
+  useEffect(() => {
+    onQueryActive?.(Boolean(trimmed));
+  }, [trimmed, onQueryActive]);
 
   useEffect(() => {
     if (!trimmed) return;
@@ -88,7 +94,7 @@ export function SongSearch({
     setDownloadError("");
     try {
       const data = await downloadChart(hit, () => {});
-      onPick({ name: sngFileName(hit), data });
+      onPick({ name: sngFileName(hit), data }, hit);
     } catch (err) {
       const link = err instanceof EnchorError ? err.directUrl : hit.downloadUrl;
       const msg = err instanceof Error ? err.message : "Não foi possível baixar.";
@@ -158,7 +164,7 @@ export function SongSearch({
                     <button type="submit" className="btn tiny">Salvar</button>
                   </form>
                 ) : (
-                  <button type="button" className="menu-hit-btn" disabled={Boolean(busy)} onClick={() => onOpenLocal(chart.song)}>
+                  <button type="button" className="menu-hit-btn" disabled={Boolean(busy)} onClick={() => onOpenLocal(chart.song, chart.id)}>
                     <AlbumCover src={null} local />
                     <span className="menu-hit-body">
                       <strong>{editedLabel(chart)}</strong>

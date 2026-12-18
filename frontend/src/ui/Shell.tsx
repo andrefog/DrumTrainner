@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
+import { downloadChart } from "../enchor/client";
+import { sngFileName, type DrumChartHit } from "../enchor/map";
 import type { KitProfileId } from "../input/kitProfile";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
 import { COPY } from "../learn/copy";
@@ -8,6 +10,16 @@ import { progressProfile } from "../learn/profile";
 import { useLearnBridge } from "../learn/ui/bridge";
 import { LearnScreen } from "../learn/ui/LearnScreen";
 import { SongLearn } from "../learn/ui/SongLearn";
+import {
+  enchorSongId,
+  fileSongId,
+  findSongInShelf,
+  localChartSongId,
+  presetSongId,
+  type SavedSongEntry,
+} from "../songs/shelf";
+import { readShelfState } from "../songs/shelfStore";
+import { useSongShelf, type SongPayloadInput } from "../songs/useSongShelf";
 import type { Song } from "../song/types";
 import { KidBackdrop } from "./kid/KidBackdrop";
 import { scoreById } from "../score/catalog";
@@ -45,12 +57,21 @@ export function Shell() {
   const [help, setHelp] = useState(false);
   const [learning, setLearning] = useState<"trail" | "song" | null>(null);
   const charts = useLocalCharts();
+  const [activeSongHolder, setActiveSongHolder] = useState<{
+    profileId: string | null;
+    entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> | null;
+  }>({ profileId: null, entry: null });
+  const activePayloadRef = useRef<SongPayloadInput | null>(null);
+  const [shelfBusyId, setShelfBusyId] = useState<string | null>(null);
   const [menuError, setMenuError] = useState("");
   const [mapRev, setMapRev] = useState(0);
   const [colorProfile, setColorProfile] = useState<KitProfileId>("generic");
   const { colors, setColor, reset } = usePieceColors(colorProfile);
   const applied = useRef<{ id: string; engine: typeof trainer.engine } | null>(null);
   const player = profiles.active;
+  const activeProfileId = player?.id ?? null;
+  const activeSongEntry = activeSongHolder.profileId === activeProfileId ? activeSongHolder.entry : null;
+  const shelf = useSongShelf(activeProfileId);
   const rawTheme: ThemeId = player?.prefs.theme ?? "infantil";
   const theme: ThemeId =
     player?.kind === "adult"
@@ -102,10 +123,40 @@ export function Shell() {
     setLearning(mode);
   }
 
-  async function openLocalSong(song: Song) {
+  async function openLocalSong(song: Song, chartId?: string, opts?: { record?: boolean }) {
     setMenu(false);
     setMenuError("");
-    await trainer.openImported(song, { drums: null, backing: null });
+    const id = localChartSongId(chartId ?? songIdentity(song.artist ?? "", song.title));
+    const savedPrefs = shelf.entryById(id)?.prefs;
+    await trainer.openImported(song, { drums: null, backing: null }, savedPrefs);
+    const entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> = {
+      id,
+      kind: "local",
+      title: song.title || "Sem título",
+      artist: song.artist ?? "",
+      localChartId: chartId,
+    };
+    const payload: SongPayloadInput = { kind: "local", song };
+    setActiveSongHolder({ profileId: activeProfileId, entry });
+    activePayloadRef.current = payload;
+    if (opts?.record !== false) shelf.recordOpen(entry, payload);
+  }
+
+  function openPresetSong(id: string, opts?: { record?: boolean }) {
+    if (!scoreById(id)) return;
+    const songId = presetSongId(id);
+    const savedPrefs = shelf.entryById(songId)?.prefs;
+    trainer.selectPreset(id, savedPrefs);
+    const entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> = {
+      id: songId,
+      kind: "preset",
+      title: scoreById(id)?.title ?? "Treino livre",
+      artist: "",
+      presetId: id,
+    };
+    setActiveSongHolder({ profileId: activeProfileId, entry });
+    activePayloadRef.current = null;
+    if (opts?.record !== false) shelf.recordOpen(entry);
   }
 
   const save = useCallback(
@@ -115,6 +166,112 @@ export function Shell() {
     },
     [player, profiles],
   );
+
+  async function openNamed(
+    named: Awaited<ReturnType<typeof filesToNamed>>,
+    hit?: DrumChartHit,
+    opts?: { record?: boolean; existingEntry?: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> },
+  ) {
+    trainer.importer.load(named);
+    const song = trainer.importer.songForDisk();
+    if (!song) {
+      setMenuError(trainer.importer.error || "Não consegui abrir esse arquivo.");
+      return;
+    }
+    setMenuError("");
+    setMenu(false);
+    setDrills(false);
+
+    const firstFile = named[0];
+    const totalBytes = named.reduce((sum, item) => sum + item.data.byteLength, 0);
+    const entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> =
+      opts?.existingEntry ??
+      (hit
+        ? {
+            id: enchorSongId(hit.md5),
+            kind: "enchor",
+            title: hit.title || song.title || "Sem título",
+            artist: hit.artist || song.artist || "",
+            charter: hit.charter,
+            durationLabel: hit.durationLabel,
+            albumArtUrl: hit.albumArtUrl,
+            enchorHit: hit,
+            fileName: firstFile?.name,
+          }
+        : {
+            id: fileSongId(firstFile?.name || song.title || "chart", totalBytes),
+            kind: "file",
+            title: song.title || firstFile?.name || "Sem título",
+            artist: song.artist ?? "",
+            fileName: firstFile?.name,
+          });
+    const savedPrefs = opts?.existingEntry?.prefs ?? shelf.entryById(entry.id)?.prefs;
+    await trainer.openImported(song, trainer.importer.playback(), savedPrefs);
+
+    const payload: SongPayloadInput = { kind: "package", files: named };
+    setActiveSongHolder({ profileId: activeProfileId, entry });
+    activePayloadRef.current = payload;
+    if (opts?.record !== false) shelf.recordOpen(entry, payload);
+  }
+
+  async function openFile(file: File) {
+    await openNamed(await filesToNamed([file]));
+  }
+
+  const openSavedSongRef = useRef<(entry: SavedSongEntry, opts?: { silent?: boolean }) => Promise<void>>(async () => {});
+  useLayoutEffect(() => {
+    openSavedSongRef.current = async (entry: SavedSongEntry, opts?: { silent?: boolean }) => {
+      const record = !opts?.silent;
+      if (entry.kind === "preset" && entry.presetId && scoreById(entry.presetId)) {
+        if (!opts?.silent) {
+          setMenu(false);
+          setDrills(false);
+          setMenuError("");
+        }
+        openPresetSong(entry.presetId, { record });
+        if (record) save({ lastPresetId: entry.presetId });
+        return;
+      }
+
+      setShelfBusyId(entry.id);
+      if (!opts?.silent) setMenuError("");
+      try {
+        const stored = await shelf.readPayload(entry.id);
+        if (stored?.kind === "local") {
+          await openLocalSong(stored.song, entry.localChartId, { record });
+          return;
+        }
+        if (stored?.kind === "package" && stored.files.length > 0) {
+          await openNamed(stored.files, entry.enchorHit, { record, existingEntry: entry });
+          return;
+        }
+        if (entry.kind === "local" && entry.localChartId) {
+          const match = charts.charts.find((c) => c.id === entry.localChartId);
+          if (match) {
+            await openLocalSong(match.song, match.id, { record });
+            return;
+          }
+        }
+        if (entry.kind === "enchor" && entry.enchorHit) {
+          const data = await downloadChart(entry.enchorHit, () => {});
+          await openNamed([{ name: entry.fileName || sngFileName(entry.enchorHit), data }], entry.enchorHit, {
+            record,
+            existingEntry: entry,
+          });
+          return;
+        }
+        if (!opts?.silent) {
+          setMenuError("Esse arquivo não está mais no cache do navegador. Abra o arquivo novamente.");
+        }
+      } catch (err) {
+        if (!opts?.silent) {
+          setMenuError(err instanceof Error ? err.message : "Não consegui abrir essa música.");
+        }
+      } finally {
+        setShelfBusyId(null);
+      }
+    };
+  });
 
   useEffect(() => {
     if (!player || (applied.current?.id === player.id && applied.current.engine === trainer.engine)) return;
@@ -138,25 +295,42 @@ export function Shell() {
     trainer.engine.stems.setMaster(prefs.volume);
     trainer.setMode(prefs.visualMode);
     trainer.engine.setMode(prefs.visualMode);
-    if (prefs.lastPresetId && scoreById(prefs.lastPresetId)) trainer.selectPreset(prefs.lastPresetId);
+
+    // Restore this profile's own last song (or fall back to its preset when switching profiles)
+    const profileShelf = readShelfState(player.id);
+    const lastEntry = findSongInShelf(profileShelf, profileShelf.lastSongId);
+    if (lastEntry) {
+      void openSavedSongRef.current(lastEntry, { silent: true });
+    } else {
+      activePayloadRef.current = null;
+      const fallbackPreset = prefs.lastPresetId && scoreById(prefs.lastPresetId) ? prefs.lastPresetId : "groove_verso";
+      trainer.selectPreset(fallbackPreset);
+    }
   }, [player, trainer]);
 
-  async function openNamed(named: Awaited<ReturnType<typeof filesToNamed>>) {
-    trainer.importer.load(named);
-    const song = trainer.importer.songForDisk();
-    if (!song) {
-      setMenuError(trainer.importer.error || "Não consegui abrir esse arquivo.");
-      return;
-    }
-    setMenuError("");
-    setMenu(false);
-    setDrills(false);
-    await trainer.openImported(song, trainer.importer.playback());
-  }
+  const currentSongEntry = useMemo<Omit<SavedSongEntry, "openedAt" | "favoritedAt">>(() => {
+    if (activeSongEntry) return activeSongEntry;
+    const preset = scoreById(trainer.presetId);
+    return {
+      id: presetSongId(trainer.presetId),
+      kind: "preset",
+      title: preset?.title ?? "Treino livre",
+      artist: "",
+      presetId: trainer.presetId,
+    };
+  }, [activeSongEntry, trainer.presetId]);
 
-  async function openFile(file: File) {
-    await openNamed(await filesToNamed([file]));
-  }
+  const currentSongIsFavorite = shelf.isFavorite(currentSongEntry.id);
+  const handleToggleCurrentFavorite = useCallback(() => {
+    shelf.toggleFavorite(currentSongEntry, activePayloadRef.current ?? undefined);
+  }, [currentSongEntry, shelf]);
+
+  useEffect(() => {
+    trainer.setSongPrefsListener((patch) => {
+      shelf.patchSongPrefs(currentSongEntry, patch);
+    });
+    return () => trainer.setSongPrefsListener(null);
+  }, [currentSongEntry, shelf, trainer]);
 
   return (
     <ThemeProvider theme={theme}>
@@ -189,10 +363,12 @@ export function Shell() {
             save({ metronome: on });
           }}
           onGuide={(on) => {
-            trainer.applyGuide(on);
+            trainer.applyGuide(on, true);
             save({ guide: on });
           }}
           onMode={(mode: VisualMode) => save({ visualMode: mode })}
+          isFavorite={currentSongIsFavorite}
+          onToggleFavorite={handleToggleCurrentFavorite}
         />
         {menu ? (
           <AppMenu
@@ -201,7 +377,7 @@ export function Shell() {
             error={menuError}
             onClose={() => setMenu(false)}
             onFile={(file) => void openFile(file)}
-            onPackage={(file) => void openNamed([file])}
+            onPackage={(file, hit) => void openNamed([file], hit)}
             onDrills={() => { setMenu(false); setDrills(true); }}
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
@@ -211,9 +387,15 @@ export function Shell() {
             onLearn={() => openLearn("trail")}
             learnLabel={COPY.trail.entry}
             localCharts={charts.charts}
-            onOpenLocal={(song) => void openLocalSong(song)}
+            onOpenLocal={(song, chartId) => void openLocalSong(song, chartId)}
             onRenameLocal={charts.rename}
             onRemoveLocal={charts.remove}
+            historySongs={shelf.history}
+            favoriteSongs={shelf.favorites}
+            shelfBusyId={shelfBusyId}
+            isSongFavorite={shelf.isFavorite}
+            onOpenSavedSong={(entry) => void openSavedSongRef.current(entry)}
+            onToggleSavedFavorite={(entry) => shelf.toggleFavorite(entry)}
           />
         ) : null}
         {drills ? (
@@ -221,7 +403,7 @@ export function Shell() {
             friendly={player?.kind !== "adult"}
             onBack={() => setDrills(false)}
             onPick={(id) => {
-              trainer.selectPreset(id);
+              openPresetSong(id);
               save({ lastPresetId: id });
               setDrills(false);
             }}

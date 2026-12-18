@@ -60,6 +60,8 @@ export function GameScreen({
   onMetronome,
   onGuide,
   onMode,
+  isFavorite,
+  onToggleFavorite,
 }: {
   trainer: Trainer;
   pro: boolean;
@@ -84,6 +86,8 @@ export function GameScreen({
   onMetronome: (on: boolean) => void;
   onGuide: (on: boolean) => void;
   onMode: (mode: VisualMode) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
   const stage = useStagePane();
@@ -319,6 +323,8 @@ export function GameScreen({
     >
       <PlayTopBar
         title={title}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
         canEdit={Boolean(trainer.chart)}
         learnLabel={learnLabel}
         judgeDifficulty={judgeDifficulty}
@@ -348,8 +354,7 @@ export function GameScreen({
           if (hasAudio) {
             trainer.applySpeed(rate);
           } else {
-            trainer.setBpm(bpm);
-            engine.setLiveBpm(bpm);
+            trainer.applyFreeBpm(bpm);
           }
         }}
         onMetronome={onMetronome}

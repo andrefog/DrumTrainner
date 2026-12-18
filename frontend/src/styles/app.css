@@ -3901,3 +3901,136 @@ html[data-theme="infantil"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Song shelf: TopBar favorite star + History/Favorites tabs in Menu Drawer */
+.song-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 110ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.song-fav-btn:hover {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #f59e0b;
+}
+
+.song-fav-btn.is-on {
+  color: #f59e0b;
+}
+
+.song-fav-btn:active {
+  transform: scale(0.9);
+}
+
+.menu-shelf-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.menu-shelf-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: color-mix(in srgb, var(--control) 85%, transparent);
+  color: var(--control-text);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.menu-shelf-tab:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--control));
+}
+
+.menu-shelf-tab.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+[data-theme="escuro"] .menu-shelf-tab.is-on {
+  background: #7c3aed;
+  border-color: #c4b5fd;
+  color: #ffffff;
+}
+
+[data-theme="infantil"] .menu-shelf-tab.is-on {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  border: 2px solid #1e1b2e;
+  color: #1e1b2e;
+}
+
+.menu-shelf-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  background: rgba(15, 23, 42, 0.14);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-shelf-tab.is-on .menu-shelf-badge {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.menu-shelf-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.menu-shelf-row .menu-hit-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-shelf-fav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms ease, background-color 120ms ease, transform 100ms ease;
+}
+
+.menu-shelf-fav:hover {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #f59e0b;
+}
+
+.menu-shelf-fav.is-on {
+  color: #f59e0b;
+}
+
+.menu-shelf-fav:active {
+  transform: scale(0.9);
+}

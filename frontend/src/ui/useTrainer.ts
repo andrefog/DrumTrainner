@@ -35,7 +35,9 @@ import { reuseCachedStems } from "../separate/cacheReuse";
 import { sha256Hex } from "../separate/hash";
 import { readSeparation } from "../separate/idb";
 import { clearLoop, emptyLoop, type LoopMarks } from "../train/loop";
+import { clampSpeed } from "../train/speed";
 import { pieceToggleCue, rememberHeldPieces } from "../train/pieceToggle";
+import { resolveSavedTrackMix, type SongPlaybackPrefs } from "../songs/shelf";
 import { emptyHud } from "./emptyHud";
 
 const EMPTY_AUDIO = { drums: null, backing: null, other: null, bass: null, vocals: null };
@@ -113,6 +115,11 @@ export function useTrainer() {
   const chartRef = useRef(chart);
   chartRef.current = chart;
   const sepGen = useRef(0);
+  const pendingPrefsRef = useRef<SongPlaybackPrefs | null>(null);
+  const songPrefsListenerRef = useRef<((patch: SongPlaybackPrefs) => void) | null>(null);
+  const setSongPrefsListener = useCallback((listener: ((patch: SongPlaybackPrefs) => void) | null) => {
+    songPrefsListenerRef.current = listener;
+  }, []);
   const [midiOpen, setMidiOpen] = useState(false);
   const [dismissedSummary, setDismissedSummary] = useState(0);
   const openSummary = hud.summary && hud.summarySeq !== dismissedSummary ? hud.summary : null;
@@ -354,8 +361,9 @@ export function useTrainer() {
     setSyncNote(`Offset ${formatOffsetMs(nextMs)}.`);
   }
 
-  async function openImported(song: Song, playback: ScoreAudio) {
+  async function openImported(song: Song, playback: ScoreAudio, savedPrefs?: SongPlaybackPrefs) {
     const gen = ++sepGen.current;
+    pendingPrefsRef.current = savedPrefs ?? null;
     desk.cancel();
     desk.noteChartAudio(song.audio?.mix ?? "");
     desk.adoptOffset(song.offsetMs);
@@ -365,14 +373,19 @@ export function useTrainer() {
     setPresetId("");
     resetPracticeLoop();
     resetRoute();
-    setSpeed(1);
-    engine.clock.setPlaybackRate(1);
-    setBpm(Math.round(song.tempo[0]?.bpm ?? 120));
+    const initialSpeed = savedPrefs?.speed != null ? clampSpeed(savedPrefs.speed) : 1;
+    setSpeed(initialSpeed);
+    engine.clock.setPlaybackRate(initialSpeed);
+    const defaultBpm = Math.round(song.tempo[0]?.bpm ?? 120);
+    setBpm(defaultBpm);
     setSeparateHint("");
     setGuideNotice(false);
     const audible = scoreHasMixerAudio(playback);
     const stemPack = isSeparateStemAudio(playback);
-    const mode: ListenMode = stemPack ? "stems" : audible ? "song" : "none";
+    let mode: ListenMode = stemPack ? "stems" : audible ? "song" : "none";
+    if (savedPrefs?.listenMode === "none") mode = "none";
+    else if (savedPrefs?.listenMode === "song" && audible) mode = "song";
+    else if (savedPrefs?.listenMode === "stems" && stemPack) mode = "stems";
     separatedRef.current = stemPack;
     modeRef.current = mode;
     setChart(song);
@@ -393,7 +406,19 @@ export function useTrainer() {
       stemsReadyRef.current = has;
       setActiveStems(has ? engine.loadedStemIds() : null);
       setFullMixReady(engine.hasFullMix());
-      const mix = installRows(mode);
+      if (!has && savedPrefs?.bpm != null) {
+        setBpm(savedPrefs.bpm);
+        engine.setLiveBpm(savedPrefs.bpm);
+      }
+      const rows = rowsFor(mode);
+      const fallbackMix = initialTrackMix(rows, mode);
+      const restoredMix = resolveSavedTrackMix(savedPrefs?.trackMix, rows, fallbackMix);
+      const mix = installRows(mode, restoredMix);
+      if (rows.some((row) => row.id === DRUM_TRACK_ID)) {
+        const drumsOn = !mix.muted[DRUM_TRACK_ID];
+        guideRef.current = drumsOn;
+        setGuide(drumsOn);
+      }
       applyListenEngine(mode, mix);
       guidePlanRef.current(guideRef.current, mix);
       if (err) {
@@ -403,7 +428,11 @@ export function useTrainer() {
       } else if (audible) {
         setAudioError("O chart abriu, mas o áudio não foi decodificado. Só o metrônomo vai tocar.");
       }
-      if (!stemPack && samePackage(song) && gen === sepGen.current) void maybeAutoSeparate(gen);
+      if (!stemPack && samePackage(song) && gen === sepGen.current) {
+        void maybeAutoSeparate(gen);
+      } else {
+        pendingPrefsRef.current = null;
+      }
     } catch (caught) {
       setAudioError(caught instanceof Error ? caught.message : "Falha ao abrir o chart.");
     }
@@ -494,14 +523,23 @@ export function useTrainer() {
     setStemsReady(true);
     stemsReadyRef.current = true;
     setActiveStems(engine.loadedStemIds());
-    const mode: ListenMode = modeRef.current === "none" ? "none" : "stems";
+    const pending = pendingPrefsRef.current;
+    pendingPrefsRef.current = null;
+    const mode: ListenMode = pending?.listenMode
+      ? pending.listenMode
+      : modeRef.current === "none"
+        ? "none"
+        : "stems";
     modeRef.current = mode;
     setListenMode(mode);
-    guideRef.current = false;
-    setGuide(false);
-    const mix = installRows(mode);
+    const rows = rowsFor(mode);
+    const fallbackMix = initialTrackMix(rows, mode);
+    const mix = installRows(mode, resolveSavedTrackMix(pending?.trackMix, rows, fallbackMix));
+    const drumsOn = rows.some((row) => row.id === DRUM_TRACK_ID) ? !mix.muted[DRUM_TRACK_ID] : false;
+    guideRef.current = drumsOn;
+    setGuide(drumsOn);
     applyListenEngine(mode, mix);
-    guidePlanRef.current(false, mix);
+    guidePlanRef.current(drumsOn, mix);
   }
 
   async function rebuildChart() {
@@ -553,6 +591,7 @@ export function useTrainer() {
   }
 
   function chooseListen(mode: ListenMode) {
+    pendingPrefsRef.current = null;
     const rows = rowsFor(mode);
     const mix = withMuted(mixForListenMode(mixRef.current, rows, mode), DRUM_TRACK_ID, !guideRef.current);
     rowsRef.current = rows;
@@ -563,9 +602,11 @@ export function useTrainer() {
     setTrackMix(mix);
     applyListenEngine(mode, mix);
     guidePlanRef.current(guideRef.current, mix);
+    songPrefsListenerRef.current?.({ listenMode: mode, trackMix: mix });
   }
 
   function rememberMix(mix: TrackMix) {
+    pendingPrefsRef.current = null;
     mixRef.current = mix;
     setTrackMix(mix);
     if (rowsRef.current.some((row) => row.id === DRUM_TRACK_ID)) {
@@ -577,6 +618,7 @@ export function useTrainer() {
     }
     applyListenEngine(modeRef.current, mix);
     guidePlanRef.current(guideRef.current, mix);
+    songPrefsListenerRef.current?.({ listenMode: modeRef.current, trackMix: mix });
   }
 
   function toggleTrackMute(id: string) {
@@ -666,7 +708,8 @@ export function useTrainer() {
     }
   }
 
-  function selectPreset(id: string) {
+  function selectPreset(id: string, savedPrefs?: SongPlaybackPrefs) {
+    pendingPrefsRef.current = null;
     setPresetId(id);
     if (!id) return;
     setChart(null);
@@ -698,9 +741,14 @@ export function useTrainer() {
     resetRoute();
     setSpeed(1);
     engine.clock.setPlaybackRate(1);
-    void engine.loadPreset(id);
     const score = scoreById(id);
-    if (score) setBpm(score.bpm);
+    const targetBpm = savedPrefs?.bpm ?? score?.bpm ?? 100;
+    void engine.loadPreset(id).then(() => {
+      if (savedPrefs?.bpm != null) {
+        engine.setLiveBpm(savedPrefs.bpm);
+      }
+    });
+    setBpm(targetBpm);
     engine.syncAudible(activePieces, false);
   }
 
@@ -732,18 +780,28 @@ export function useTrainer() {
     }
   }
 
-  function applyGuide(on: boolean) {
+  function applyGuide(on: boolean, notify = false) {
+    if (notify) pendingPrefsRef.current = null;
     const mix = withMuted(mixRef.current, DRUM_TRACK_ID, !on);
     guideRef.current = on;
     mixRef.current = mix;
     setGuide(on);
     setTrackMix(mix);
     guidePlanRef.current(on, mix);
+    if (notify) songPrefsListenerRef.current?.({ listenMode: modeRef.current, trackMix: mix });
   }
 
   function applySpeed(rate: number) {
     setSpeed(rate);
     void engine.setPlaybackRate(rate);
+    songPrefsListenerRef.current?.({ speed: clampSpeed(rate) });
+  }
+
+  function applyFreeBpm(nextBpm: number) {
+    const rounded = Math.max(1, Math.round(nextBpm));
+    setBpm(rounded);
+    engine.setLiveBpm(rounded);
+    songPrefsListenerRef.current?.({ bpm: rounded });
   }
 
   function toggleSolo(id: StemId) {
@@ -812,6 +870,8 @@ export function useTrainer() {
     speed,
     setSpeed,
     applySpeed,
+    applyFreeBpm,
+    setSongPrefsListener,
     countIn,
     setCountIn,
     countInOnLoop,
