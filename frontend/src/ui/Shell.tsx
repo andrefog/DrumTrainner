@@ -319,6 +319,7 @@ export function Shell() {
             engine={learn.engine}
             pro={player.prefs.pro}
             theme={theme}
+            onTheme={(next) => save({ theme: next })}
             countAnimation={player.prefs.countInAnimation}
             character={character}
             accessory={accessory}

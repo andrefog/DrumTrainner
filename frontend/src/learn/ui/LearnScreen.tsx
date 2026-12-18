@@ -12,11 +12,12 @@ import { useLearnKit } from "../useLearnKit";
 import { LessonPlayer } from "./LessonPlayer";
 import { Party } from "./Party";
 import { rewardLines } from "./playerMachine";
-import { buildTrail } from "./trail";
-import { TrailMap, type TrailPane } from "./TrailMap";
+import { AdultRoadmapView, type AdultRoadmapTab } from "./roadmap/AdultRoadmapView";
+import { KidsRoadmapView, type KidsRoadmapTab } from "./roadmap/KidsRoadmapView";
+import { buildRoadmapModel } from "./roadmap/roadmapModel";
 import "./learn.css";
 
-type Pane = { kind: TrailPane } | { kind: "play"; lessonId: string } | { kind: "party" };
+type Pane = { kind: "roadmap" } | { kind: "play"; lessonId: string } | { kind: "party" };
 
 export function LearnScreen({
   progress,
@@ -24,6 +25,7 @@ export function LearnScreen({
   engine,
   pro,
   theme,
+  onTheme,
   countAnimation,
   character,
   accessory,
@@ -37,6 +39,7 @@ export function LearnScreen({
   engine: GameEngine;
   pro: boolean;
   theme: ThemeId;
+  onTheme?: (next: ThemeId) => void;
   countAnimation: boolean;
   character: CountCharacterId;
   accessory: "hat" | null;
@@ -50,7 +53,9 @@ export function LearnScreen({
     const id = profile.activeId();
     if (id && progress.active()?.id !== id) progress.select(id);
   }, [progress, profile]);
-  const [pane, setPane] = useState<Pane>({ kind: "path" });
+  const [pane, setPane] = useState<Pane>({ kind: "roadmap" });
+  const [kidsTab, setKidsTab] = useState<KidsRoadmapTab>("path");
+  const [adultTab, setAdultTab] = useState<AdultRoadmapTab>("path");
   const [loot, setLoot] = useState<string[]>([]);
   const [session, setSession] = useState(() => kit.session.snapshot());
   const dirty = useRef(false);
@@ -69,10 +74,16 @@ export function LearnScreen({
     if (dirty.current) restoreSong();
   }, [restoreSong]);
 
-  const name = profile.activeName() || progress.active()?.name || "";
-  const model = buildTrail(kit.progress.cards(), {
-    name,
-    streak: kit.progress.streak().streak,
+  const activePlayer = kit.progress.active();
+  const name = profile.activeName() || activePlayer?.name || "";
+  const streak = kit.progress.streak();
+  const roadmap = buildRoadmapModel({
+    catalog: kit.catalog,
+    cards: kit.progress.cards(),
+    lessonProgress: activePlayer?.lessons ?? {},
+    profileName: name,
+    streak,
+    practiceDays: activePlayer?.practiceDays ?? [],
     ownedStickers: kit.progress.stickers(),
   });
 
@@ -115,23 +126,37 @@ export function LearnScreen({
           releaseCanvas={releaseCanvas}
           session={session}
           lessonId={pane.lessonId}
-          onExit={() => setPane({ kind: "path" })}
+          onExit={() => setPane({ kind: "roadmap" })}
           onParty={() => setPane({ kind: "party" })}
           onSaved={remember}
         />
       ) : null}
-      {pane.kind === "party" ? <Party lines={loot} streak={model.streak} onClose={onClose} /> : null}
-      {pane.kind !== "play" && pane.kind !== "party" ? (
-        <TrailMap
-          model={model}
-          pane={pane.kind}
-          session={session}
-          onPane={(kind) => setPane({ kind })}
-          onPlay={openLesson}
-          onClose={onClose}
-          onRest={rest}
-          accessory={accessory}
-        />
+      {pane.kind === "party" ? <Party lines={loot} streak={roadmap.stats.streakDays} onClose={onClose} /> : null}
+      {pane.kind === "roadmap" ? (
+        theme === "infantil" ? (
+          <KidsRoadmapView
+            model={roadmap}
+            tab={kidsTab}
+            session={session}
+            onTab={setKidsTab}
+            onPlay={openLesson}
+            onClose={onClose}
+            onRest={rest}
+            accessory={accessory}
+          />
+        ) : (
+          <AdultRoadmapView
+            model={roadmap}
+            theme={theme}
+            tab={adultTab}
+            session={session}
+            engine={engine}
+            onTab={setAdultTab}
+            onTheme={onTheme}
+            onPlay={openLesson}
+            onClose={onClose}
+          />
+        )
       ) : null}
     </div>
   );
