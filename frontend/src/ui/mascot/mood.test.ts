@@ -116,9 +116,11 @@ describe("play mascot mood", () => {
     expect(clock.shown).toBe("frustrated");
   });
 
-  it("picks one of the three play mascots", () => {
+  it("picks one of the five play mascots", () => {
     expect(pickPlayMascot(() => 0)).toBe("liz");
-    expect(pickPlayMascot(() => 0.34)).toBe("hedgehog");
-    expect(pickPlayMascot(() => 0.9)).toBe("metalhead");
+    expect(pickPlayMascot(() => 0.21)).toBe("hedgehog");
+    expect(pickPlayMascot(() => 0.41)).toBe("metalhead");
+    expect(pickPlayMascot(() => 0.61)).toBe("daddy");
+    expect(pickPlayMascot(() => 0.9)).toBe("gwen");
   });
 });
