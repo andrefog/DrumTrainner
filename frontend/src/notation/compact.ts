@@ -1,5 +1,14 @@
+import type { Hand } from "../types/score";
+import { isFootPiece, type StickingOrigin } from "./sticking";
+
 /** One drum hit inside a bar. `t` is beats from the downbeat. */
-export type SheetNote = { piece: string; t: number };
+export type SheetNote = {
+  piece: string;
+  t: number;
+  hand?: Hand;
+  graceHand?: Hand;
+  stickingOrigin?: StickingOrigin;
+};
 
 export type SourceBar = {
   notes: SheetNote[];
@@ -33,7 +42,7 @@ const TICKS_PER_BEAT = 480;
 /** Stable identity of a bar. Note order and sub-tick drift do not matter. */
 export function barFingerprint(notes: readonly SheetNote[]): string {
   return notes
-    .map((note) => `${note.piece}@${Math.round(note.t * TICKS_PER_BEAT)}`)
+    .map((note) => `${note.piece}@${Math.round(note.t * TICKS_PER_BEAT)}${note.hand ? `:${note.hand}` : ""}`)
     .sort()
     .join("|");
 }
@@ -43,7 +52,7 @@ export function repeatLabel(times: number): string {
 }
 
 export function barsFromScore(score: {
-  notes: readonly { bar: number; t: number; piece: string }[];
+  notes: readonly { bar: number; t: number; piece: string; hand?: Hand; graceHand?: Hand; stickingOrigin?: StickingOrigin }[];
   sections: readonly { name: string; startBar: number; barCount: number }[];
 }): SourceBar[] {
   let count = 1;
@@ -56,7 +65,12 @@ export function barsFromScore(score: {
   }
   for (const note of score.notes) {
     if (note.bar < 0 || note.bar >= count) continue;
-    bars[note.bar].notes.push({ piece: note.piece, t: note.t });
+    const foot = isFootPiece(note.piece);
+    bars[note.bar].notes.push({
+      piece: note.piece,
+      t: note.t,
+      ...(foot ? {} : { hand: note.hand, graceHand: note.graceHand, stickingOrigin: note.stickingOrigin }),
+    });
   }
   return bars;
 }

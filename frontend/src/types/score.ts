@@ -22,11 +22,19 @@ export type Section = {
   kind: SectionKind;
 };
 
+export type Hand = "R" | "L";
+
 export type Note = {
   bar: number;
   t: number;
   piece: PieceId;
   vel?: number;
+  /** Canonical sticking hand ('R' | 'L'). Never set on foot pieces (kick, hihat_pedal). */
+  hand?: Hand;
+  /** Optional grace-note hand for flams (e.g. 'L' grace into 'R' primary stroke). */
+  graceHand?: Hand;
+  /** Distinguishes authored pedagogical sticking from heuristic "Mãos Auto" suggestions. */
+  stickingOrigin?: "explicit" | "auto";
 };
 
 /** Per-stem URLs or object URLs (+ drumless mix as backing). */
@@ -59,6 +67,8 @@ export type RuntimeNote = {
   t: number;
   beat: number;
   vel: number;
+  hand?: Hand;
+  autoHand?: Hand;
   hit: boolean;
   missed: boolean;
   /** Passed the window while the piece was off. Not a hit and not a miss. */

@@ -20,7 +20,9 @@ import {
   noteX,
   playheadBox,
 } from "../notation/geometry";
-import type { Score } from "../types/score";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece } from "../notation/sticking";
+import type { ThemeId } from "../theme/themes";
+import type { Hand, Score } from "../types/score";
 import { CollapseIcon } from "./toolIcons";
 
 type Clock = { currentBeat(): number; beatsPerBar: number; silentBeforeBeat?: number | null };
@@ -36,6 +38,9 @@ type Props = {
   clock: Clock;
   selection: { start: number; end: number } | null;
   collapseLabel: string;
+  theme?: ThemeId;
+  showSticking?: boolean;
+  useUniversalStickingNotation?: boolean;
   canTrain?: boolean;
   onTrain?: () => void;
   onForm: (form: SheetForm) => void;
@@ -44,7 +49,26 @@ type Props = {
   onCollapse: () => void;
 };
 
-export const SheetView = memo(function SheetView({ score, form, colored, colors, enabledPieces, looping, clock, selection, collapseLabel, canTrain, onTrain, onForm, onSelect, onSeek, onCollapse }: Props) {
+export const SheetView = memo(function SheetView({
+  score,
+  form,
+  colored,
+  colors,
+  enabledPieces,
+  looping,
+  clock,
+  selection,
+  collapseLabel,
+  theme = "claro",
+  showSticking = true,
+  useUniversalStickingNotation = true,
+  canTrain,
+  onTrain,
+  onForm,
+  onSelect,
+  onSeek,
+  onCollapse,
+}: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const enabled = useMemo(() => new Set(enabledPieces), [enabledPieces]);
   const layout = useMemo(() => layoutSheet(bars, form), [bars, form]);
@@ -230,6 +254,9 @@ export const SheetView = memo(function SheetView({ score, form, colored, colors,
                     colors={colors}
                     enabled={enabled}
                     clef={column === 0}
+                    theme={theme}
+                    showSticking={showSticking}
+                    useUniversalStickingNotation={useUniversalStickingNotation}
                   />
                   </div>
                 );
@@ -252,6 +279,9 @@ function Measure({
   colors,
   enabled,
   clef,
+  theme,
+  showSticking,
+  useUniversalStickingNotation,
 }: {
   measure: SheetMeasure;
   bar: SourceBar | undefined;
@@ -261,10 +291,15 @@ function Measure({
   colored: boolean;
   enabled: ReadonlySet<string>;
   clef: boolean;
+  theme: ThemeId;
+  showSticking: boolean;
+  useUniversalStickingNotation: boolean;
 }) {
   const ink = "var(--sheet-ink)";
   const staffTop = SHEET_STAFF_TOP;
   const staffBot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
+  const stickingMarks = showSticking ? buildSheetStickingMarks(bar?.notes ?? [], beats) : [];
+  const isKids = theme === "infantil";
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (
@@ -308,8 +343,97 @@ function Measure({
           dimmed={!enabled.has(note.piece)}
         />
       ))}
+      {stickingMarks.map((mark, idx) => {
+        const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation });
+        const hc = HAND_VISUAL_COLORS[mark.hand];
+        const y = mark.row === 0 ? 136 : 149;
+        return (
+          <g
+            key={`hand-${mark.x.toFixed(1)}-${mark.row}-${idx}`}
+            className={`sheet-hand-mark${mark.isAuto ? " is-auto" : ""}`}
+            opacity={mark.isAuto ? 0.78 : 1}
+          >
+            {isKids ? (
+              <>
+                <rect
+                  x={mark.x - 7}
+                  y={y - 9.5}
+                  width={14}
+                  height={12.5}
+                  rx={4}
+                  fill={hc.bg}
+                  stroke={mark.isAuto ? "#ffffff" : hc.border}
+                  strokeWidth={1.1}
+                  strokeDasharray={mark.isAuto ? "2 1.5" : undefined}
+                />
+                <text
+                  x={mark.x}
+                  y={y}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight="900"
+                  fill="#ffffff"
+                >
+                  {label}
+                </text>
+              </>
+            ) : (
+              <text
+                x={mark.x}
+                y={y}
+                textAnchor="middle"
+                fontSize="10.5"
+                fontWeight="800"
+                fontStyle={mark.isAuto ? "italic" : undefined}
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                fill={mark.hand === "R" ? hc.bg : hc.border}
+              >
+                {label}
+              </text>
+            )}
+          </g>
+        );
+      })}
     </svg>
   );
+}
+
+type SheetStickingMark = { x: number; hand: Hand; row: 0 | 1; isAuto: boolean };
+
+function buildSheetStickingMarks(notes: readonly { piece: string; t: number; hand?: Hand; graceHand?: Hand; stickingOrigin?: "explicit" | "auto" }[], beats: number): SheetStickingMark[] {
+  const handNotes = notes.filter((n): n is typeof n & { hand: Hand } => n.hand != null && !isFootPiece(n.piece));
+  if (handNotes.length === 0) return [];
+  const hasGracePairs = handNotes.some((n) => n.graceHand != null);
+  const filtered = hasGracePairs ? handNotes.filter((n) => n.graceHand != null) : handNotes;
+
+  const bySlot = new Map<number, typeof filtered>();
+  for (const n of filtered) {
+    const key = Math.round(n.t * 48);
+    const list = bySlot.get(key);
+    if (list) list.push(n);
+    else bySlot.set(key, [n]);
+  }
+
+  const marks: SheetStickingMark[] = [];
+  for (const group of bySlot.values()) {
+    // Keep highest piece (cymbal) on row 0 and lower piece (snare) on row 1, avoiding duplicate letters at the same beat
+    const sorted = [...group].sort((a, b) => (SHEET_STEP[a.piece] ?? 2) - (SHEET_STEP[b.piece] ?? 2));
+    const seen = new Set<Hand>();
+    let row: 0 | 1 = 0;
+    for (const n of sorted) {
+      if (seen.has(n.hand)) continue;
+      seen.add(n.hand);
+      marks.push({
+        x: noteX(n.t, beats),
+        hand: n.hand,
+        row,
+        isAuto: n.stickingOrigin === "auto",
+      });
+      if (row === 0) row = 1;
+      else break;
+    }
+  }
+  return marks;
 }
 
 function Clef() {

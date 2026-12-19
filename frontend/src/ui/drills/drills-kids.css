@@ -661,6 +661,32 @@
   background: #cbd5e1;
 }
 
+/* Color-coded hand sticking chips for Kids "Mãos" cards */
+.kids-sticking-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.kids-hand-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--hand-bg, #2563eb);
+  border: 2px solid var(--hand-border, #1d4ed8);
+  color: #ffffff;
+  font-family: var(--kids-display);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 var(--hand-border, #1d4ed8);
+}
+
 /* Touch-First Footer: Big Speaker Button (>= 50px) + Always-Visible Play Pill */
 .kids-card-footer {
   margin-top: auto;

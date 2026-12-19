@@ -11,7 +11,7 @@ import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
 import { NoteStyleSwitch } from "../NoteStyleSwitch";
 import { PauseIcon, PlayIcon } from "../toolIcons";
-import { MetronomeIcon } from "../transportIcons";
+import { HandsIcon, MetronomeIcon } from "../transportIcons";
 
 export type WaitWarmupControls = {
   step: number;
@@ -24,6 +24,9 @@ type Props = {
   barRangeLabel: string;
   backLabel?: string;
   warmup?: WaitWarmupControls;
+  handsActive?: boolean;
+  handsAuto?: boolean;
+  onToggleHands?: () => void;
   status: WaitStatus;
   bpm: number;
   metronome: boolean;
@@ -50,6 +53,9 @@ export function WaitModeHeader({
   barRangeLabel,
   backLabel = "← Partitura",
   warmup,
+  handsActive = false,
+  handsAuto = false,
+  onToggleHands,
   status,
   bpm,
   metronome,
@@ -138,6 +144,26 @@ export function WaitModeHeader({
         >
           <MetronomeIcon size={20} />
         </button>
+        {onToggleHands ? (
+          <button
+            type="button"
+            className={`wm-icon-btn is-hands${handsActive ? " is-on" : ""}${handsAuto ? " is-auto" : ""}`}
+            aria-label={
+              handsAuto
+                ? handsActive
+                  ? "Desativar indicação automática de mãos"
+                  : "Ativar indicação automática de mãos"
+                : handsActive
+                  ? "Ocultar indicação de mãos"
+                  : "Mostrar indicação de mãos"
+            }
+            title={handsAuto ? "Mãos (Auto)" : "Indicação de mãos"}
+            aria-pressed={handsActive}
+            onClick={onToggleHands}
+          >
+            <HandsIcon theme={theme} size={theme === "infantil" ? 26 : 20} />
+          </button>
+        ) : null}
       </div>
 
       <div className="wm-header-controls">

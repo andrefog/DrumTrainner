@@ -1,3 +1,6 @@
+import handKidsUrl from "../assets/icons/handkids.svg";
+import type { ThemeId } from "../theme/themes";
+
 type IconProps = { size?: number };
 
 export function LoopIcon({ size = 26 }: IconProps) {
@@ -46,6 +49,46 @@ export function SpeakerOffIcon({ size = 22 }: IconProps) {
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <path d="M4 10h3.2L11 6.5v11L7.2 14H4z" fill="currentColor" />
       <path d="M15 9.5 20 14.5M20 9.5 15 14.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * Sticking (Mãos / Mãos Auto) button icon:
+ * - Infantil theme: renders `src/assets/icons/handkids.svg` via <img> (isolated SVG document -> zero defs/id conflicts).
+ * - Adult themes (Escuro & Claro): renders `src/assets/icons/handadult.svg` inline with `stroke="currentColor"` and explicit `fill="none"`.
+ */
+export function HandsIcon({ size = 24, theme = "claro" }: IconProps & { theme?: ThemeId }) {
+  if (theme === "infantil") {
+    return (
+      <img
+        src={handKidsUrl}
+        width={size}
+        height={size}
+        alt=""
+        draggable={false}
+        aria-hidden="true"
+        className="hands-icon-kids"
+      />
+    );
+  }
+  return (
+    <svg
+      className="hands-icon-adult"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path
+        fill="none"
+        d="M7.2 14.7V5a1.6 1.6 0 0 1 3.2 0v6.2V3.8a1.6 1.6 0 0 1 3.2 0v7.4V4.8a1.6 1.6 0 0 1 3.2 0V12V7.6a1.6 1.6 0 0 1 3.2 0v7.6a6.4 6.4 0 0 1-6.4 6.4H12c-2.8 0-4.4-1-5.6-2.8L3.3 14a1.5 1.5 0 0 1 2.4-1.6l1.5 2.3Z"
+      />
     </svg>
   );
 }

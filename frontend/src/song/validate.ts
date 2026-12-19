@@ -1,3 +1,4 @@
+import { isHand } from "../notation/sticking";
 import { laneIndex, normalizeLane } from "./lanes";
 import { roundSec, secondsAtTick } from "./time";
 import {
@@ -251,6 +252,10 @@ function parseNotes(
     const note: SongNote = { time, lane, velocity };
     if (tick != null) note.tick = tick;
     if (flags) note.flags = flags;
+    if (lane !== "kick" && !flags?.pedal) {
+      if (isHand(item.hand)) note.hand = item.hand;
+      if (isHand(item.graceHand)) note.graceHand = item.graceHand;
+    }
     notes.push(note);
   }
   notes.sort((a, b) => {

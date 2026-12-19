@@ -35,6 +35,7 @@ type Props = {
   initialMetronome: boolean;
   noteStyle: NoteStyle;
   onNoteStyle: (next: NoteStyle) => void;
+  useUniversalStickingNotation?: boolean;
   songsProgress?: Readonly<Record<string, Readonly<Record<string, LessonProgress>>>>;
   lessonsProgress?: Readonly<Record<string, LessonProgress>>;
   onBack: () => void;
@@ -55,6 +56,7 @@ export function TrainingPage({
   initialMetronome,
   noteStyle,
   onNoteStyle,
+  useUniversalStickingNotation = true,
   songsProgress,
   lessonsProgress,
   onBack,
@@ -146,6 +148,7 @@ export function TrainingPage({
         theme={theme}
         backLabel="← Treinos"
         warmup={warmup}
+        useUniversalStickingNotation={useUniversalStickingNotation}
         onNoteStyle={onNoteStyle}
         onBack={() => setSession(null)}
       />
@@ -159,6 +162,7 @@ export function TrainingPage({
           catalog={catalog}
           dailyChallenge={dailyChallenge}
           colors={colors}
+          useUniversalStickingNotation={useUniversalStickingNotation}
           previewDrillId={previewDrill?.id ?? null}
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}
@@ -170,6 +174,7 @@ export function TrainingPage({
           warmupDrills={warmupDrills}
           colors={colors}
           isDark={theme === "escuro"}
+          useUniversalStickingNotation={useUniversalStickingNotation}
           previewDrillId={previewDrill?.id ?? null}
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}

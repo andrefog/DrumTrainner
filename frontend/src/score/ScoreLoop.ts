@@ -1,7 +1,8 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
+import { inferAutoSticking, isFootPiece } from "../notation/sticking";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
-import type { Note, PieceId, RuntimeNote, Score, Section } from "../types/score";
+import type { Hand, Note, PieceId, RuntimeNote, Score, Section } from "../types/score";
 import { chordUnhitAt, closestUnhit, closestUnhitAny, collectOverdue, indexNotesByBar } from "./noteLookup";
 
 /** Infinite pattern instantiation — always keep ≥6 future bars queued. */
@@ -14,6 +15,8 @@ export class ScoreLoop {
   private _uid = 1;
   private _genThroughBar = -1;
   private byBar = new Map<number, Note[]>();
+  private autoHandLookup: Map<string, Hand> | null = null;
+  private autoStickingEnabled = false;
   private piecesInChart = new Set<PieceId>();
   /** Beat-sorted view of `active`. Null until the next lookup after a spawn or drop. */
   private sorted: RuntimeNote[] | null = null;
@@ -33,8 +36,39 @@ export class ScoreLoop {
       score.sections.reduce((m, s) => Math.max(m, s.startBar + s.barCount), 1),
     );
     this.byBar = indexNotesByBar(score.notes);
+    this.autoHandLookup = null;
     this.piecesInChart = new Set(score.notes.map((n) => n.piece));
     this.resetQueue();
+  }
+
+  /** Lazily computes heuristic auto-sticking for the loaded score without interrupting playback. */
+  setAutoSticking(enabled: boolean) {
+    this.autoStickingEnabled = enabled;
+    if (!enabled || !this.score) return;
+    this.ensureAutoHandLookup();
+    if (!this.autoHandLookup) return;
+    for (const note of this.active) {
+      if (note.hand || note.autoHand || isFootPiece(note.piece)) continue;
+      const localBar = this.once
+        ? note.absBar
+        : ((note.absBar % this.patternBars) + this.patternBars) % this.patternBars;
+      const hit = this.autoHandLookup.get(autoHandKey(localBar, note.t, note.piece));
+      if (hit) note.autoHand = hit;
+    }
+  }
+
+  private ensureAutoHandLookup() {
+    if (this.autoHandLookup || !this.score) return;
+    const annotated = inferAutoSticking(this.score.notes, {
+      bpm: this.score.bpm,
+      beatsPerBar: this.score.timeSignature[0] || 4,
+    });
+    const map = new Map<string, Hand>();
+    for (const n of annotated) {
+      if (!n.hand || isFootPiece(n.piece)) continue;
+      map.set(autoHandKey(n.bar, n.t, n.piece), n.hand);
+    }
+    this.autoHandLookup = map;
   }
 
   /** True if the loaded score contains at least one note for `pieceId`. O(1) lookup. */
@@ -114,8 +148,17 @@ export class ScoreLoop {
       ? absBar
       : ((absBar % this.patternBars) + this.patternBars) % this.patternBars;
     const patternNotes = this.notesForLocalBar(local);
+    if (this.autoStickingEnabled && !this.autoHandLookup) {
+      this.ensureAutoHandLookup();
+    }
     for (const pn of patternNotes) {
       const beat = absBar * this.clock.beatsPerBar + pn.t;
+      const foot = isFootPiece(pn.piece);
+      const explicitHand = foot ? undefined : pn.hand;
+      const autoHand =
+        foot || explicitHand || !this.autoHandLookup
+          ? undefined
+          : this.autoHandLookup.get(autoHandKey(local, pn.t, pn.piece));
       const runtime: RuntimeNote = {
         id: this._uid++,
         piece: pn.piece,
@@ -123,6 +166,8 @@ export class ScoreLoop {
         t: pn.t,
         beat,
         vel: pn.vel || 100,
+        ...(explicitHand ? { hand: explicitHand } : {}),
+        ...(autoHand ? { autoHand } : {}),
         hit: false,
         missed: false,
         judgment: null,
@@ -174,4 +219,8 @@ export class ScoreLoop {
     this.minBeat = min;
     this.sorted = null;
   }
+}
+
+function autoHandKey(bar: number, t: number, piece: PieceId): string {
+  return `${bar}:${Math.round(t * 96)}:${piece}`;
 }

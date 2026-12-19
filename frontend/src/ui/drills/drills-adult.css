@@ -535,6 +535,21 @@
   height: auto;
 }
 
+.adult-card-sticking {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--ad-border);
+  font-family: var(--ad-mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ad-accent);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Card Footer — Clear separation for big touchable Ouvir button */
 .adult-card-foot {
   margin-top: auto;

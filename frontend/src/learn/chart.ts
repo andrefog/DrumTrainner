@@ -9,7 +9,7 @@ import { roundSec, secondsAtTick } from "../song/time";
 import type { LaneId, Song, SongNote } from "../song/types";
 import { parseSong } from "../song/validate";
 import { songToScore } from "../song/toScore";
-import type { PieceId, Score } from "../types/score";
+import type { Hand, PieceId, Score } from "../types/score";
 import { COPY } from "./copy";
 import type { Lesson, PatternCell, PatternLayer } from "./types";
 
@@ -102,10 +102,10 @@ function place(notes: Map<string, SongNote>, song: Song, bar: number, cell: Patt
   const key = `${tick}:${cell.lane}`;
   const existing = notes.get(key);
   if (existing && existing.velocity >= velocity) return;
-  notes.set(key, noteAt(song, tick, cell.lane, velocity));
+  notes.set(key, noteAt(song, tick, cell.lane, velocity, cell.hand));
 }
 
-function noteAt(song: Song, tick: number, lane: LaneId, velocity: number): SongNote {
+function noteAt(song: Song, tick: number, lane: LaneId, velocity: number, hand?: Hand): SongNote {
   const note: SongNote = {
     tick,
     lane,
@@ -113,6 +113,7 @@ function noteAt(song: Song, tick: number, lane: LaneId, velocity: number): SongN
     time: roundSec(secondsAtTick(tick, song.resolution, song.tempo, song.offsetMs / 1000)),
   };
   if (isCymbalLane(lane)) note.flags = { cymbal: true };
+  if (hand && lane !== "kick") note.hand = hand;
   return note;
 }
 

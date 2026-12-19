@@ -1,8 +1,15 @@
+import type { Hand } from "../../types/score";
 import { hit, makeExercise, steps, swing, type Exercise } from "./build";
 
 const four = [4, 4] as const;
 
-/** Original teaching grooves. Each family has an easier and a fuller variant. */
+/** Two-handed 16th-note hi-hat sticking: alternates R L R L, keeping R on beats that coincide with snare. */
+const twoHandHat16 = (snareSteps: ReadonlySet<number>) => (i: number): Hand => {
+  if (snareSteps.has(i)) return "R";
+  return i % 2 === 0 ? "R" : "L";
+};
+
+/** Original teaching grooves with explicit pedagogical sticking (feet stay undefined). */
 export const GROOVES: readonly Exercise[] = [
   makeExercise({
     id: "rock-8-facil",
@@ -14,11 +21,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Rock básico",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, (i) => (i % 2 === 0 ? 92 : 70)),
+      ...steps(0, "hihat_closed", 0.5, 4, (i) => (i % 2 === 0 ? 92 : 70), "R"),
       hit(0, 0, "kick", 110),
       hit(0, 2, "kick", 104),
-      hit(0, 1, "snare", 112),
-      hit(0, 3, "snare", 112),
+      hit(0, 1, "snare", 112, "L"),
+      hit(0, 3, "snare", 112, "L"),
     ],
   }),
   makeExercise({
@@ -31,12 +38,12 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Rock básico",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, (i) => (i % 2 === 0 ? 96 : 68)),
+      ...steps(0, "hihat_closed", 0.5, 4, (i) => (i % 2 === 0 ? 96 : 68), "R"),
       hit(0, 0, "kick", 114),
       hit(0, 1.5, "kick", 96),
       hit(0, 2, "kick", 108),
-      hit(0, 1, "snare", 116),
-      hit(0, 3, "snare", 116),
+      hit(0, 1, "snare", 116, "L"),
+      hit(0, 3, "snare", 116, "L"),
     ],
   }),
   makeExercise({
@@ -49,11 +56,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Rock com 16",
     notes: [
-      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 94 : 62)),
+      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 94 : 62), twoHandHat16(new Set([4, 12]))),
       hit(0, 0, "kick", 110),
       hit(0, 2, "kick", 104),
-      hit(0, 1, "snare", 112),
-      hit(0, 3, "snare", 112),
+      hit(0, 1, "snare", 112, "L"),
+      hit(0, 3, "snare", 112, "L"),
     ],
   }),
   makeExercise({
@@ -66,12 +73,12 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Rock com 16",
     notes: [
-      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 98 : 60)),
+      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 98 : 60), twoHandHat16(new Set([4, 12]))),
       hit(0, 0, "kick", 114),
       hit(0, 1.75, "kick", 90),
       hit(0, 2.5, "kick", 100),
-      hit(0, 1, "snare", 116),
-      hit(0, 3, "snare", 116),
+      hit(0, 1, "snare", 116, "L"),
+      hit(0, 3, "snare", 116, "L"),
     ],
   }),
   makeExercise({
@@ -84,9 +91,9 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Half-time",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, 84),
+      ...steps(0, "hihat_closed", 0.5, 4, 84, "R"),
       hit(0, 0, "kick", 112),
-      hit(0, 2, "snare", 118),
+      hit(0, 2, "snare", 118, "L"),
     ],
   }),
   makeExercise({
@@ -99,10 +106,10 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Half-time",
     notes: [
-      ...steps(0, "ride", 0.5, 4, (i) => (i % 2 === 0 ? 96 : 72)),
+      ...steps(0, "ride", 0.5, 4, (i) => (i % 2 === 0 ? 96 : 72), "R"),
       hit(0, 0, "kick", 114),
       hit(0, 3.5, "kick", 96),
-      hit(0, 2, "snare", 120),
+      hit(0, 2, "snare", 120, "L"),
     ],
   }),
   makeExercise({
@@ -115,13 +122,13 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Four on the floor",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, 86),
+      ...steps(0, "hihat_closed", 0.5, 4, 86, "R"),
       hit(0, 0, "kick", 112),
       hit(0, 1, "kick", 108),
       hit(0, 2, "kick", 112),
       hit(0, 3, "kick", 108),
-      hit(0, 1, "snare", 114),
-      hit(0, 3, "snare", 114),
+      hit(0, 1, "snare", 114, "L"),
+      hit(0, 3, "snare", 114, "L"),
     ],
   }),
   makeExercise({
@@ -134,20 +141,20 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Four on the floor",
     notes: [
-      hit(0, 0, "hihat_closed", 90),
-      hit(0, 0.5, "hihat_closed", 70),
-      hit(0, 1, "hihat_closed", 90),
-      hit(0, 1.5, "hihat_open", 96),
-      hit(0, 2, "hihat_closed", 90),
-      hit(0, 2.5, "hihat_closed", 70),
-      hit(0, 3, "hihat_closed", 90),
-      hit(0, 3.5, "hihat_open", 96),
+      hit(0, 0, "hihat_closed", 90, "R"),
+      hit(0, 0.5, "hihat_closed", 70, "R"),
+      hit(0, 1, "hihat_closed", 90, "R"),
+      hit(0, 1.5, "hihat_open", 96, "R"),
+      hit(0, 2, "hihat_closed", 90, "R"),
+      hit(0, 2.5, "hihat_closed", 70, "R"),
+      hit(0, 3, "hihat_closed", 90, "R"),
+      hit(0, 3.5, "hihat_open", 96, "R"),
       hit(0, 0, "kick", 114),
       hit(0, 1, "kick", 110),
       hit(0, 2, "kick", 114),
       hit(0, 3, "kick", 110),
-      hit(0, 1, "snare", 116),
-      hit(0, 3, "snare", 116),
+      hit(0, 1, "snare", 116, "L"),
+      hit(0, 3, "snare", 116, "L"),
     ],
   }),
   makeExercise({
@@ -160,11 +167,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Funk simples",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, 84),
+      ...steps(0, "hihat_closed", 0.5, 4, 84, "R"),
       hit(0, 0, "kick", 112),
       hit(0, 1.5, "kick", 100),
-      hit(0, 1, "snare", 114),
-      hit(0, 3, "snare", 114),
+      hit(0, 1, "snare", 114, "L"),
+      hit(0, 3, "snare", 114, "L"),
     ],
   }),
   makeExercise({
@@ -177,14 +184,14 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Funk simples",
     notes: [
-      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 92 : 58)),
+      ...steps(0, "hihat_closed", 0.25, 4, (i) => (i % 4 === 0 ? 92 : 58), twoHandHat16(new Set([4, 5, 10, 12]))),
       hit(0, 0, "kick", 112),
       hit(0, 1.5, "kick", 100),
       hit(0, 2.75, "kick", 96),
-      hit(0, 1, "snare", 118),
-      hit(0, 1.25, "snare", 48),
-      hit(0, 2.5, "snare", 46),
-      hit(0, 3, "snare", 118),
+      hit(0, 1, "snare", 118, "L"),
+      hit(0, 1.25, "snare", 48, "L"),
+      hit(0, 2.5, "snare", 46, "L"),
+      hit(0, 3, "snare", 118, "L"),
     ],
   }),
   makeExercise({
@@ -197,11 +204,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Shuffle",
     notes: [
-      ...swing(0, "ride", 4, 90),
+      ...swing(0, "ride", 4, 90, "R"),
       hit(0, 0, "kick", 110),
       hit(0, 2, "kick", 104),
-      hit(0, 1, "snare", 112),
-      hit(0, 3, "snare", 112),
+      hit(0, 1, "snare", 112, "L"),
+      hit(0, 3, "snare", 112, "L"),
     ],
   }),
   makeExercise({
@@ -214,11 +221,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Shuffle",
     notes: [
-      ...swing(0, "ride", 4, 92),
+      ...swing(0, "ride", 4, 92, "R"),
       hit(0, 0, "kick", 112),
       hit(0, 2 + 2 / 3, "kick", 100),
-      hit(0, 1, "snare", 114),
-      hit(0, 3, "snare", 114),
+      hit(0, 1, "snare", 114, "L"),
+      hit(0, 3, "snare", 114, "L"),
     ],
   }),
   makeExercise({
@@ -231,11 +238,11 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Bossa",
     notes: [
-      ...steps(0, "ride", 0.5, 4, 82),
+      ...steps(0, "ride", 0.5, 4, 82, "R"),
       hit(0, 0, "kick", 104),
       hit(0, 2, "kick", 100),
-      hit(0, 1, "snare", 78),
-      hit(0, 3, "snare", 78),
+      hit(0, 1, "snare", 78, "L"),
+      hit(0, 3, "snare", 78, "L"),
     ],
   }),
   makeExercise({
@@ -248,12 +255,12 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Bossa",
     notes: [
-      ...steps(0, "ride", 0.5, 4, (i) => (i % 2 === 0 ? 90 : 68)),
+      ...steps(0, "ride", 0.5, 4, (i) => (i % 2 === 0 ? 90 : 68), "R"),
       hit(0, 0, "kick", 108),
       hit(0, 1.5, "kick", 96),
       hit(0, 3, "kick", 100),
-      hit(0, 1, "snare", 80),
-      hit(0, 2.5, "snare", 64),
+      hit(0, 1, "snare", 80, "L"),
+      hit(0, 2.5, "snare", 64, "L"),
     ],
   }),
   makeExercise({
@@ -266,13 +273,13 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Samba",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, 80),
+      ...steps(0, "hihat_closed", 0.5, 4, 80, "R"),
       hit(0, 1, "kick", 112),
       hit(0, 3, "kick", 108),
-      hit(0, 0.5, "snare", 90),
-      hit(0, 1.5, "snare", 84),
-      hit(0, 2.5, "snare", 90),
-      hit(0, 3.5, "snare", 84),
+      hit(0, 0.5, "snare", 90, "L"),
+      hit(0, 1.5, "snare", 84, "L"),
+      hit(0, 2.5, "snare", 90, "L"),
+      hit(0, 3.5, "snare", 84, "L"),
     ],
   }),
   makeExercise({
@@ -285,13 +292,13 @@ export const GROOVES: readonly Exercise[] = [
     meter: four,
     section: "Samba",
     notes: [
-      ...steps(0, "ride", 0.5, 4, 84),
+      ...steps(0, "ride", 0.5, 4, 84, "R"),
       hit(0, 0, "kick", 100),
       hit(0, 1.5, "kick", 108),
       hit(0, 2, "kick", 96),
       hit(0, 3.5, "kick", 108),
-      hit(0, 1, "snare", 110),
-      hit(0, 3, "snare", 110),
+      hit(0, 1, "snare", 110, "L"),
+      hit(0, 3, "snare", 110, "L"),
     ],
   }),
   makeExercise({
@@ -304,12 +311,12 @@ export const GROOVES: readonly Exercise[] = [
     meter: [3, 4],
     section: "Valsa",
     notes: [
-      hit(0, 0, "hihat_closed", 90),
-      hit(0, 1, "hihat_closed", 76),
-      hit(0, 2, "hihat_closed", 76),
+      hit(0, 0, "hihat_closed", 90, "R"),
+      hit(0, 1, "hihat_closed", 76, "R"),
+      hit(0, 2, "hihat_closed", 76, "R"),
       hit(0, 0, "kick", 110),
-      hit(0, 1, "snare", 100),
-      hit(0, 2, "snare", 100),
+      hit(0, 1, "snare", 100, "L"),
+      hit(0, 2, "snare", 100, "L"),
     ],
   }),
   makeExercise({
@@ -322,10 +329,10 @@ export const GROOVES: readonly Exercise[] = [
     meter: [3, 4],
     section: "Valsa",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 3, (i) => (i % 2 === 0 ? 90 : 68)),
+      ...steps(0, "hihat_closed", 0.5, 3, (i) => (i % 2 === 0 ? 90 : 68), "R"),
       hit(0, 0, "kick", 112),
-      hit(0, 1, "snare", 104),
-      hit(0, 2, "snare", 104),
+      hit(0, 1, "snare", 104, "L"),
+      hit(0, 2, "snare", 104, "L"),
     ],
   }),
   makeExercise({
@@ -338,9 +345,9 @@ export const GROOVES: readonly Exercise[] = [
     meter: [6, 8],
     section: "6/8",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 3, 82),
+      ...steps(0, "hihat_closed", 0.5, 3, 82, "R"),
       hit(0, 0, "kick", 110),
-      hit(0, 1.5, "snare", 112),
+      hit(0, 1.5, "snare", 112, "L"),
     ],
   }),
   makeExercise({
@@ -353,10 +360,10 @@ export const GROOVES: readonly Exercise[] = [
     meter: [6, 8],
     section: "6/8",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 3, (i) => (i % 3 === 0 ? 94 : 70)),
+      ...steps(0, "hihat_closed", 0.5, 3, (i) => (i % 3 === 0 ? 94 : 70), "R"),
       hit(0, 0, "kick", 112),
       hit(0, 2, "kick", 104),
-      hit(0, 1.5, "snare", 116),
+      hit(0, 1.5, "snare", 116, "L"),
     ],
   }),
 ];

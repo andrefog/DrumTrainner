@@ -9,6 +9,7 @@ import {
 } from "./arcadePads";
 import { HighwaySurfaceCache } from "./highwayCache";
 import { drawStyledNote } from "./glyphs";
+import { drawHandBadge } from "./handBadge";
 import { chimbalLane } from "./laneLayout";
 import { drawHatAccent, drawPieceShape } from "./noteShape";
 import { drawDrumPieceIcon, noteIconSize } from "./pieceIconImage";
@@ -243,6 +244,28 @@ function drawNote3D(
     }
   }
   ctx.restore();
+
+  if (paint.showSticking) {
+    const resolvedHand = note.hand ?? (paint.autoSticking ? note.autoHand : undefined);
+    const isAuto = note.hand == null && paint.autoSticking && note.autoHand != null;
+    if (resolvedHand) {
+      const badgeSize = Math.min(20, Math.max(0, Math.round(17 * scale)));
+      const anchorHalfW = paint.noteStyle === "shapes" ? shapeSize * 0.42 : padW * 0.46;
+      const anchorHalfH = paint.noteStyle === "shapes" ? shapeSize * 0.36 : padH * 0.56;
+      const badgeAlpha = dimmed ? DISABLED_NOTE_ALPHA * runoffAlpha : missed ? 0.86 * runoffAlpha : runoffAlpha;
+      drawHandBadge(ctx, {
+        piece: note.piece,
+        hand: resolvedHand,
+        isAuto,
+        x: cx - anchorHalfW,
+        y: y - anchorHalfH,
+        size: badgeSize,
+        universal: paint.useUniversalStickingNotation,
+        isInfantil: paint.theme === "infantil",
+        alpha: badgeAlpha,
+      });
+    }
+  }
 
   if (missed) {
     const frameW = paint.noteStyle === "shapes"

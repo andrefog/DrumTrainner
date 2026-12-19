@@ -1,3 +1,4 @@
+import { formatHandLabel, isFootPiece } from "../../notation/sticking";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
 import { staffY } from "../../render/staffDraw";
@@ -5,26 +6,36 @@ import type { Note } from "../../types/score";
 
 /**
  * 1-bar 5-line percussion staff SVG for Adult drill cards.
- * Reuses the app's canonical `staffY`, `PIECES`, and active `PieceColors`.
+ * Reuses the app's canonical `staffY`, `PIECES`, active `PieceColors`, and sticking formatting.
  */
 export function DrillStaffPreview({
   notes,
   quarters,
   colors,
   isDark,
+  useUniversalStickingNotation = true,
+  showSticking = false,
 }: {
   notes: readonly Note[];
   quarters: number;
   colors: PieceColors;
   isDark: boolean;
+  useUniversalStickingNotation?: boolean;
+  showSticking?: boolean;
 }) {
   const w = 264;
-  const h = 64;
+  const hasHands = showSticking && notes.some((n) => n.hand != null && !isFootPiece(n.piece));
+  const h = hasHands ? 78 : 64;
   const topY = 17;
   const gap = 7.2;
   const span = Math.max(1, quarters);
   const staffColor = isDark ? "rgba(255,255,255,0.20)" : "rgba(15,23,42,0.22)";
   const barColor = isDark ? "rgba(255,255,255,0.46)" : "rgba(15,23,42,0.46)";
+  const handColorR = isDark ? "#7dd3fc" : "#1d4ed8";
+  const handColorL = isDark ? "#f9a8d4" : "#be185d";
+
+  // For flams, show sticking under the primary accented stroke to avoid overlapping two letters 60ms apart
+  const hasGracePairs = hasHands && notes.some((n) => n.graceHand != null);
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="drill-staff-svg" aria-hidden="true">
@@ -60,6 +71,11 @@ export function DrillStaffPreview({
           note.piece === "ride" ||
           note.piece.includes("hihat");
         const r = isGhost ? 2.1 : 3.0;
+        const renderHand =
+          hasHands &&
+          note.hand != null &&
+          !isFootPiece(note.piece) &&
+          (!hasGracePairs || note.graceHand != null);
 
         return (
           <g key={`${note.piece}-${note.t}-${idx}`}>
@@ -106,6 +122,20 @@ export function DrillStaffPreview({
             {isAccent ? (
               <text x={cx} y={topY - 9.5} textAnchor="middle" fontSize="8" fontWeight="800" fill={color}>
                 &gt;
+              </text>
+            ) : null}
+
+            {renderHand && note.hand ? (
+              <text
+                x={cx}
+                y={71}
+                textAnchor="middle"
+                fontSize="8.5"
+                fontWeight="800"
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                fill={note.hand === "R" ? handColorR : handColorL}
+              >
+                {formatHandLabel(note.hand, { useUniversalNotation: useUniversalStickingNotation })}
               </text>
             ) : null}
           </g>

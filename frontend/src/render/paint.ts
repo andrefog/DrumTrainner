@@ -40,6 +40,12 @@ export type Paint = {
    * The highway stays transparent so that one sky shows through.
    */
   stageSky: boolean;
+  /** Whether sticking badges (R/L or D/E) should be rendered on gameplay tracks. */
+  showSticking: boolean;
+  /** Whether heuristic auto-sticking is enabled for songs without explicit sticking. */
+  autoSticking: boolean;
+  /** True -> universal R / L; false -> locale notation (D / E in pt-BR). */
+  useUniversalStickingNotation: boolean;
 };
 
 /** Notes of a piece the drummer turned off. Still drawn, never scored. */

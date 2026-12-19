@@ -1,20 +1,28 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { WaitPage, WaitStatus } from "../../engine/waitMode";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import { beatToTrackRatio, type WaitGridLine } from "../../notation/waitLayout";
 import { SHEET_STEP, isCymbalPiece } from "../../pieces/art";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
-import type { PieceId } from "../../types/score";
+import type { ThemeId } from "../../theme/themes";
+import type { Hand, PieceId } from "../../types/score";
 
-const STAFF_HEIGHT = 124;
-const STAFF_TOP = 38;
-const STAFF_GAP = 11;
+const STAFF_HEIGHT = 140;
+const STAFF_TOP = 32;
+const STAFF_GAP = 10.5;
 
 type Props = {
   page: WaitPage;
   gridLines: readonly WaitGridLine[];
   colors: PieceColors;
   colored: boolean;
+  theme?: ThemeId;
+  useUniversalStickingNotation?: boolean;
+  resolveNoteHand?: (stepId: number, piece: PieceId, fallbackHand?: Hand, fallbackOrigin?: StickingOrigin) => {
+    hand?: Hand;
+    origin?: StickingOrigin;
+  };
   status: WaitStatus;
   waitingStepId: number | null;
   pendingPieces: readonly PieceId[];
@@ -33,6 +41,9 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
   gridLines,
   colors,
   colored,
+  theme = "claro",
+  useUniversalStickingNotation = true,
+  resolveNoteHand,
   status,
   waitingStepId,
   pendingPieces,
@@ -156,6 +167,28 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
             const stepCompleted = completedStepIds.has(step.id);
             const isWaitingStep = waitingStepId === step.id;
             const partial = satisfiedForStep(step.id);
+            const isKids = theme === "infantil";
+
+            // Collect up to 2 unique hand labels at this column (top piece on row 0, lower piece on row 1)
+            const handMarks: { hand: Hand; isAuto: boolean; row: 0 | 1 }[] = [];
+            const seenHands = new Set<Hand>();
+            const sortedForHands = [...step.notes].sort(
+              (a, b) => (SHEET_STEP[a.piece] ?? 2) - (SHEET_STEP[b.piece] ?? 2),
+            );
+            for (const n of sortedForHands) {
+              if (isFootPiece(n.piece)) continue;
+              const resolved = resolveNoteHand
+                ? resolveNoteHand(step.id, n.piece, n.hand, n.stickingOrigin)
+                : { hand: n.hand, origin: n.stickingOrigin };
+              if (!resolved.hand || seenHands.has(resolved.hand)) continue;
+              seenHands.add(resolved.hand);
+              handMarks.push({
+                hand: resolved.hand,
+                isAuto: resolved.origin === "auto",
+                row: handMarks.length === 0 ? 0 : 1,
+              });
+              if (handMarks.length >= 2) break;
+            }
 
             return (
               <g key={step.id}>
@@ -219,6 +252,59 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
                         <path d={`M${x - 3} ${y + 8} h6`} stroke={strokeColor} strokeWidth="1.6" strokeLinecap="round" />
                       ) : null}
                       <line x1={stemX} y1={y} x2={stemX} y2={stemY} stroke={strokeColor} strokeWidth="1.5" />
+                    </g>
+                  );
+                })}
+                {handMarks.map((mark) => {
+                  const label = formatHandLabel(mark.hand, {
+                    useUniversalNotation: useUniversalStickingNotation,
+                  });
+                  const hc = HAND_VISUAL_COLORS[mark.hand];
+                  const markY = mark.row === 0 ? 120 : 134;
+                  return (
+                    <g
+                      key={`wm-hand-${step.id}-${mark.hand}-${mark.row}`}
+                      className={`wm-staff-hand${mark.isAuto ? " is-auto" : ""}`}
+                      opacity={mark.isAuto ? 0.78 : 1}
+                    >
+                      {isKids ? (
+                        <>
+                          <rect
+                            x={x - 7.5}
+                            y={markY - 10}
+                            width={15}
+                            height={13}
+                            rx={4.5}
+                            fill={hc.bg}
+                            stroke={mark.isAuto ? "#ffffff" : hc.border}
+                            strokeWidth={1.1}
+                            strokeDasharray={mark.isAuto ? "2 1.5" : undefined}
+                          />
+                          <text
+                            x={x}
+                            y={markY}
+                            textAnchor="middle"
+                            fontSize="9.5"
+                            fontWeight="900"
+                            fill="#ffffff"
+                          >
+                            {label}
+                          </text>
+                        </>
+                      ) : (
+                        <text
+                          x={x}
+                          y={markY}
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="800"
+                          fontStyle={mark.isAuto ? "italic" : undefined}
+                          fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                          fill={mark.hand === "R" ? "#38bdf8" : "#f472b6"}
+                        >
+                          {label}
+                        </text>
+                      )}
                     </g>
                   );
                 })}

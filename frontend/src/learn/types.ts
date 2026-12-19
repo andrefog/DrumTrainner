@@ -1,6 +1,6 @@
 import type { TemplateId } from "../editor/templates";
 import type { LaneId, Song } from "../song/types";
-import type { PieceId } from "../types/score";
+import type { Hand, PieceId } from "../types/score";
 
 export type StarRating = 0 | 1 | 2 | 3;
 
@@ -18,6 +18,7 @@ export type PatternCell = {
   quarter: number;
   lane: LaneId;
   velocity?: number;
+  hand?: Hand;
 };
 
 /** One repeating layer. `onlyBars` limits it to those 0-based bars. */

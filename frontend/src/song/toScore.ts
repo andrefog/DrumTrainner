@@ -1,3 +1,4 @@
+import { isFootPiece } from "../notation/sticking";
 import type { Note, Score, Section, SectionKind } from "../types/score";
 import { laneToPiece } from "./lanes";
 import { normalizeTempoMap, quartersPerBar, splitQuarter, beatAtMusicalSeconds } from "./time";
@@ -27,12 +28,18 @@ export function songToScore(song: Song): Score {
     if (!Number.isFinite(quarter)) continue;
     const { bar, t } = splitQuarter(quarter, bpb);
     if (bar < 0) continue;
-    notes.push({
+    const piece = laneToPiece(note.lane, note.flags);
+    const out: Note = {
       bar,
       t,
-      piece: laneToPiece(note.lane, note.flags),
+      piece,
       vel: note.velocity,
-    });
+    };
+    if (!isFootPiece(piece)) {
+      if (note.hand) out.hand = note.hand;
+      if (note.graceHand) out.graceHand = note.graceHand;
+    }
+    notes.push(out);
   }
 
   let lastBar = 0;

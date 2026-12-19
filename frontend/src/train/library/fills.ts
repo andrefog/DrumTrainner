@@ -1,9 +1,9 @@
 import { hit, makeExercise, type Exercise } from "./build";
 
 const four = [4, 4] as const;
-const crash = [hit(1, 0, "crash", 120), hit(1, 0, "kick", 118)];
+const crash = [hit(1, 0, "crash", 120, "R"), hit(1, 0, "kick", 118)];
 
-/** Fills land on a crash at beat 1 of the next bar. Original patterns only. */
+/** Fills alternate naturally (R L R L) down the toms and land on a right-hand crash at beat 1. */
 export const FILLS: readonly Exercise[] = [
   makeExercise({
     id: "fill-1-facil",
@@ -17,14 +17,14 @@ export const FILLS: readonly Exercise[] = [
     kind: "fill",
     notes: [
       hit(0, 0, "kick", 108),
-      hit(0, 0, "hihat_closed", 84),
-      hit(0, 1, "snare", 110),
+      hit(0, 0, "hihat_closed", 84, "R"),
+      hit(0, 1, "snare", 110, "L"),
       hit(0, 2, "kick", 104),
-      hit(0, 2, "hihat_closed", 80),
-      hit(0, 3, "snare", 108),
-      hit(0, 3.25, "snare", 96),
-      hit(0, 3.5, "snare", 104),
-      hit(0, 3.75, "snare", 112),
+      hit(0, 2, "hihat_closed", 80, "R"),
+      hit(0, 3, "snare", 108, "R"),
+      hit(0, 3.25, "snare", 96, "L"),
+      hit(0, 3.5, "snare", 104, "R"),
+      hit(0, 3.75, "snare", 112, "L"),
       ...crash,
     ],
   }),
@@ -40,12 +40,12 @@ export const FILLS: readonly Exercise[] = [
     kind: "fill",
     notes: [
       hit(0, 0, "kick", 110),
-      hit(0, 0, "hihat_closed", 84),
-      hit(0, 1, "snare", 112),
-      hit(0, 2, "snare", 108),
-      hit(0, 2.5, "tom_high", 110),
-      hit(0, 3, "tom_mid", 112),
-      hit(0, 3.5, "tom_floor", 116),
+      hit(0, 0, "hihat_closed", 84, "R"),
+      hit(0, 1, "snare", 112, "L"),
+      hit(0, 2, "snare", 108, "R"),
+      hit(0, 2.5, "tom_high", 110, "L"),
+      hit(0, 3, "tom_mid", 112, "R"),
+      hit(0, 3.5, "tom_floor", 116, "L"),
       ...crash,
     ],
   }),
@@ -60,14 +60,14 @@ export const FILLS: readonly Exercise[] = [
     section: "Virada inteira",
     kind: "fill",
     notes: [
-      hit(0, 0, "snare", 100),
-      hit(0, 0.5, "tom_high", 104),
-      hit(0, 1, "tom_high", 108),
-      hit(0, 1.5, "tom_mid", 110),
-      hit(0, 2, "tom_mid", 112),
-      hit(0, 2.5, "tom_floor", 114),
-      hit(0, 3, "snare", 116),
-      hit(0, 3.5, "tom_floor", 118),
+      hit(0, 0, "snare", 100, "R"),
+      hit(0, 0.5, "tom_high", 104, "L"),
+      hit(0, 1, "tom_high", 108, "R"),
+      hit(0, 1.5, "tom_mid", 110, "L"),
+      hit(0, 2, "tom_mid", 112, "R"),
+      hit(0, 2.5, "tom_floor", 114, "L"),
+      hit(0, 3, "snare", 116, "R"),
+      hit(0, 3.5, "tom_floor", 118, "L"),
       ...crash,
     ],
   }),
@@ -82,12 +82,12 @@ export const FILLS: readonly Exercise[] = [
     section: "Volta nos tons",
     kind: "fill",
     notes: [
-      hit(0, 0, "tom_high", 108),
-      hit(0, 1, "tom_mid", 110),
-      hit(0, 2, "tom_floor", 114),
-      hit(0, 2.5, "tom_mid", 108),
-      hit(0, 3, "tom_high", 112),
-      hit(0, 3.5, "tom_floor", 116),
+      hit(0, 0, "tom_high", 108, "R"),
+      hit(0, 1, "tom_mid", 110, "L"),
+      hit(0, 2, "tom_floor", 114, "R"),
+      hit(0, 2.5, "tom_mid", 108, "L"),
+      hit(0, 3, "tom_high", 112, "R"),
+      hit(0, 3.5, "tom_floor", 116, "L"),
       ...crash,
     ],
   }),
@@ -102,12 +102,12 @@ export const FILLS: readonly Exercise[] = [
     section: "Crash no 1",
     kind: "fill",
     notes: [
-      hit(0, 0, "crash", 120),
+      hit(0, 0, "crash", 120, "R"),
       hit(0, 0, "kick", 114),
-      ...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((t) => hit(0, t, "hihat_closed", t % 1 === 0 ? 88 : 68)),
-      hit(0, 1, "snare", 112),
+      ...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((t) => hit(0, t, "hihat_closed", t % 1 === 0 ? 88 : 68, "R")),
+      hit(0, 1, "snare", 112, "L"),
       hit(0, 2, "kick", 108),
-      hit(0, 3, "snare", 112),
+      hit(0, 3, "snare", 112, "L"),
     ],
   }),
 ];

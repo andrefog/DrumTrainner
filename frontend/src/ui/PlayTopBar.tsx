@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
-import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StarIcon, StopIcon } from "./toolIcons";
-import { LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
+import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StopIcon } from "./toolIcons";
+import { HandsIcon, LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
 import { FavoriteStarIcon } from "./SongShelfPanel";
 import { ViewModeSwitch } from "./ViewModeSwitch";
+import type { ThemeId } from "../theme/themes";
 import type { VisualMode } from "../types/score";
 
 export function PlayTopBar({
@@ -14,7 +15,6 @@ export function PlayTopBar({
   isFavorite,
   onToggleFavorite,
   canEdit,
-  learnLabel,
   judgeDifficulty,
   onJudgeDifficulty,
   playing,
@@ -26,6 +26,10 @@ export function PlayTopBar({
   freeBpm,
   hasAudio,
   metronome,
+  theme = "claro",
+  handsActive = false,
+  handsAuto = false,
+  onToggleHands,
   mode,
   scoreOpen,
   scoreLabel,
@@ -33,7 +37,6 @@ export function PlayTopBar({
   compact = false,
   onMenu,
   onEdit,
-  onLearn,
   onPlay,
   onStop,
   onLoop,
@@ -47,7 +50,6 @@ export function PlayTopBar({
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   canEdit: boolean;
-  learnLabel: string | null;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   playing: boolean;
@@ -59,6 +61,10 @@ export function PlayTopBar({
   freeBpm: number;
   hasAudio: boolean;
   metronome: boolean;
+  theme?: ThemeId;
+  handsActive?: boolean;
+  handsAuto?: boolean;
+  onToggleHands?: () => void;
   mode: VisualMode;
   scoreOpen: boolean;
   scoreLabel: string;
@@ -66,7 +72,6 @@ export function PlayTopBar({
   compact?: boolean;
   onMenu: () => void;
   onEdit: () => void;
-  onLearn: () => void;
   onPlay: () => void;
   onStop: () => void;
   onLoop: (marks: LoopMarks, error: string) => void;
@@ -109,12 +114,6 @@ export function PlayTopBar({
             ) : null}
           </div>
           <div className="song-sub-row">
-            {learnLabel ? (
-              <button type="button" className="top-learn" aria-label={learnLabel} onClick={onLearn}>
-                <StarIcon />
-                <span>Aprender</span>
-              </button>
-            ) : null}
             <DifficultyPicker value={judgeDifficulty} onChange={onJudgeDifficulty} variant="topbar" />
           </div>
         </div>
@@ -173,6 +172,26 @@ export function PlayTopBar({
           >
             <MetronomeIcon />
           </button>
+          {onToggleHands ? (
+            <button
+              type="button"
+              className={`round-btn is-hands${handsActive ? " is-on" : ""}${handsAuto ? " is-auto" : ""}`}
+              aria-label={
+                handsAuto
+                  ? handsActive
+                    ? "Desativar indicação automática de mãos"
+                    : "Ativar indicação automática de mãos"
+                  : handsActive
+                    ? "Ocultar indicação de mãos"
+                    : "Mostrar indicação de mãos"
+              }
+              title={handsAuto ? "Mãos (Auto)" : "Indicação de mãos"}
+              aria-pressed={handsActive}
+              onClick={onToggleHands}
+            >
+              <HandsIcon theme={theme} size={theme === "infantil" ? 28 : 22} />
+            </button>
+          ) : null}
           {mixer}
         </div>
         <div className="top-right-row">

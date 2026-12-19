@@ -79,8 +79,8 @@ export const FEET: readonly Exercise[] = [
     notes: [
       hit(0, 0, "kick", 112),
       hit(0, 2, "kick", 108),
-      hit(0, 1, "snare", 114),
-      hit(0, 3, "snare", 114),
+      hit(0, 1, "snare", 114, "L"),
+      hit(0, 3, "snare", 114, "L"),
     ],
   }),
   makeExercise({
@@ -94,8 +94,8 @@ export const FEET: readonly Exercise[] = [
     section: "Bumbo e caixa",
     notes: [
       ...steps(0, "kick", 0.5, 4, (i) => (i % 2 === 0 ? 112 : 88)),
-      hit(0, 1, "snare", 116),
-      hit(0, 3, "snare", 116),
+      hit(0, 1, "snare", 116, "L"),
+      hit(0, 3, "snare", 116, "L"),
     ],
   }),
 ];
