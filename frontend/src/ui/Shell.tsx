@@ -3,11 +3,11 @@ import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
 import { downloadChart } from "../enchor/client";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
+import { waitPassToSessionSummary } from "../engine/waitMode";
 import type { KitProfileId } from "../input/kitProfile";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
 import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
-import { useLearnBridge } from "../learn/ui/bridge";
 import { LearnScreen } from "../learn/ui/LearnScreen";
 import {
   enchorSongId,
@@ -101,7 +101,6 @@ export function Shell() {
     if (festivity) root.dataset.festivity = festivity;
     else delete root.dataset.festivity;
   }, [playing, festivity]);
-  const learn = useLearnBridge(trainer);
   const profile = useMemo(() => progressProfile(profiles.store), [profiles.store]);
   const summarySeq = trainer.hud.summarySeq;
   const dismissSummary = trainer.setDismissedSummary;
@@ -409,6 +408,22 @@ export function Shell() {
             useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
             songsProgress={player?.songs}
             lessonsProgress={player?.lessons}
+            onDrillPassComplete={(drill, report) => {
+              const saved = profiles.store.recordSong(
+                presetSongId(drill.id),
+                "full",
+                {
+                  bpmMin: Math.max(40, drill.bpm - 20),
+                  bpmTarget: drill.bpm,
+                  goal: { minStars: 2, minAccuracy: 75, passesAtTarget: 1 },
+                },
+                waitPassToSessionSummary(report),
+                report.bpm,
+              );
+              if (!saved.ok) return null;
+              profiles.refresh();
+              return { stars: saved.review.stars, accuracy: saved.review.accuracy };
+            }}
             onBack={() => setDrills(false)}
           />
         ) : null}
@@ -503,16 +518,17 @@ export function Shell() {
           <LearnScreen
             progress={profiles.store}
             profile={profile}
-            engine={learn.engine}
-            pro={player.prefs.pro}
+            engine={trainer.engine}
+            colors={colors}
+            colored={trainer.coloredNotes}
+            initialEnabledPieces={trainer.activePieces}
+            initialMetronome={trainer.metronome}
+            noteStyle={ui.noteStyle}
+            onNoteStyle={ui.setNoteStyle}
+            useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
             theme={theme}
             onTheme={(next) => save({ theme: next })}
-            countAnimation={player.prefs.countInAnimation}
-            character={character}
             accessory={accessory}
-            prepare={learn.prepare}
-            releaseCanvas={learn.releaseCanvas}
-            restoreSong={learn.restoreSong}
             onClose={() => {
               setLearning(false);
               profiles.refresh();

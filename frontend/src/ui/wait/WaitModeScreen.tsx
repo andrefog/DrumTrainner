@@ -4,6 +4,7 @@ import {
   WaitModeEngine,
   type WaitChordMode,
   type WaitDifficulty,
+  type WaitPassReport,
   type WaitSnapshot,
 } from "../../engine/waitMode";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
@@ -42,6 +43,8 @@ type Props = {
   handsActive?: boolean;
   handsAuto?: boolean;
   onToggleHands?: () => void;
+  /** Fired once per completed full pass through the passage (used by Learn & Drills to record progress). */
+  onPassComplete?: (report: WaitPassReport) => void;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
 };
@@ -66,6 +69,7 @@ export function WaitModeScreen({
   handsActive,
   handsAuto = false,
   onToggleHands,
+  onPassComplete,
   onNoteStyle,
   onBack,
 }: Props) {
@@ -80,6 +84,17 @@ export function WaitModeScreen({
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
   const [localHandsActive, setLocalHandsActive] = useState(true);
   const [flashPiece, setFlashPiece] = useState<PieceId | null>(null);
+  const lastReportedPassRef = useRef(0);
+  const onPassCompleteRef = useRef(onPassComplete);
+  useEffect(() => {
+    onPassCompleteRef.current = onPassComplete;
+  }, [onPassComplete]);
+  useEffect(() => {
+    const report = snap.lastPassReport;
+    if (!report || report.passNumber <= lastReportedPassRef.current) return;
+    lastReportedPassRef.current = report.passNumber;
+    onPassCompleteRef.current?.(report);
+  }, [snap.completedPasses, snap.lastPassReport]);
   const effectiveHandsActive = handsActive ?? localHandsActive;
   const handleToggleHands = onToggleHands ?? (() => setLocalHandsActive((prev) => !prev));
   const flashTimerRef = useRef<number>(0);
