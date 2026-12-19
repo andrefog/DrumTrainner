@@ -4034,3 +4034,176 @@ html[data-theme="infantil"] {
 .menu-shelf-fav:active {
   transform: scale(0.9);
 }
+
+/* ==========================================================================
+   Display Priority Budget (P0 -> P3) — Gameplay Fluid Layout & Zero-Overlap Mascot Rail
+   ========================================================================== */
+
+.play-shell {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Proportional P3 Mascot + Meter + Combo/Score HUD placed analytically in the free upper sky triangle.
+   Scales smoothly via container-type: inline-size + cqi without shrinking or shifting the centered 3D highway. */
+.perspective-hud {
+  position: absolute;
+  z-index: 3;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  color: #ffffff;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.perspective-hud .stage-mascot {
+  position: relative;
+  top: 0;
+  left: 0;
+  width: 100cqi;
+  height: 100cqi;
+  flex-shrink: 0;
+}
+
+.perspective-hud .mascot-halo {
+  inset: 7%;
+  width: auto;
+  height: auto;
+}
+
+.perspective-hud-footer {
+  width: 90cqi;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -2cqi;
+}
+
+.perspective-hud .song-progress {
+  width: 92%;
+  height: clamp(7px, 6.5cqi, 14px);
+  margin-top: 0;
+  border: clamp(1.5px, 1cqi, 2px) solid rgba(255, 255, 255, 0.74);
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.perspective-hud .combo-play {
+  margin-top: clamp(3px, 3cqi, 7px);
+  max-width: 100%;
+  font-size: clamp(11px, 10.6cqi, 24px);
+  line-height: 1.05;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.perspective-hud .score-quiet {
+  margin-top: clamp(2px, 2cqi, 5px);
+  max-width: 100%;
+  font-size: clamp(10px, 7.6cqi, 16px);
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fffdf5;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  text-align: center;
+}
+
+/* Compact edge-dock degradation on narrow/low viewports where full mascot HUD < minWidth */
+.play-overlay[data-hud-mode="edge-dock"] .combo-card {
+  top: 8px;
+  left: 10px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(10, 14, 26, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.play-overlay[data-hud-mode="edge-dock"] .combo-play,
+.play-overlay[data-hud-mode="edge-dock"] .score-num {
+  font-size: clamp(0.95rem, 3.2vw, 1.35rem);
+  line-height: 1.05;
+}
+
+.play-overlay[data-hud-mode="edge-dock"] .score-quiet,
+.play-overlay[data-hud-mode="edge-dock"] .combo-sub {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+
+.play-overlay[data-hud-mode="edge-dock"] .song-progress {
+  width: 68px;
+  height: 6px;
+  margin-top: 4px;
+}
+
+/* P1 Compact Header & Chrome for low-height landscape phones (e.g. 844x390) & narrow viewports */
+.play-top[data-compact="1"] {
+  min-height: 46px;
+  padding: 2px 6px;
+  gap: 6px;
+}
+
+.play-top[data-compact="1"] .top-left {
+  max-width: calc(50% - 88px);
+}
+
+.play-top[data-compact="1"] .song-sub-row {
+  display: none;
+}
+
+.play-top[data-compact="1"] .top-right {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.play-top[data-compact="1"] .top-right-row {
+  gap: 4px;
+}
+
+.play-top[data-compact="1"] .transport-group {
+  gap: 4px;
+}
+
+.play-top[data-compact="1"] .transport-stack {
+  flex-direction: row;
+  gap: 4px;
+}
+
+.play-shell[data-compact="1"][data-orientation="landscape"] .dock-anchor {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.play-shell[data-compact="1"][data-orientation="landscape"] .piece-dock:not(.is-column) .piece-btn {
+  min-height: 40px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+  .play-top[data-compact="1"] {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .play-top[data-compact="1"] .top-left {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+  .play-top[data-compact="1"] .top-center {
+    position: static;
+    transform: none;
+    order: 3;
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+  }
+}

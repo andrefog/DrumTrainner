@@ -400,13 +400,17 @@ export function Shell() {
         ) : null}
         {drills ? (
           <TrainingPage
-            friendly={player?.kind !== "adult"}
+            theme={theme}
+            engine={trainer.engine}
+            colors={colors}
+            colored={trainer.coloredNotes}
+            initialEnabledPieces={trainer.activePieces}
+            initialMetronome={trainer.metronome}
+            noteStyle={ui.noteStyle}
+            onNoteStyle={ui.setNoteStyle}
+            songsProgress={player?.songs}
+            lessonsProgress={player?.lessons}
             onBack={() => setDrills(false)}
-            onPick={(id) => {
-              openPresetSong(id);
-              save({ lastPresetId: id });
-              setDrills(false);
-            }}
           />
         ) : null}
         {mapping ? (

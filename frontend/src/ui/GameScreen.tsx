@@ -5,7 +5,8 @@ import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
 import type { JudgeDifficultyId } from "../judge/difficulty";
-import { useStagePane } from "../layout/useStagePane";
+import { computePerspectiveHudSlot } from "../layout/perspectiveHudSlot";
+import { useViewportLayoutBudget } from "../layout/useViewportLayoutBudget";
 import type { CountCharacterId } from "./countIn/cast";
 import { CountInOverlay } from "./countIn/CountInOverlay";
 import type { PieceColors } from "../pieces/colors";
@@ -16,6 +17,7 @@ import {
   animateArcadePads,
   buildArcadePadGeometry,
   getHighwayMetrics,
+  getHighwayTrapezoid,
   type ArcadePadGeometry,
   type PadSvgRefs,
 } from "../render/arcadePads";
@@ -31,7 +33,7 @@ import { MixerPopover } from "./MixerPopover";
 import { NoteStyleSwitch } from "./NoteStyleSwitch";
 import { PerspectiveArcadePadsSvg } from "./PerspectiveArcadePadsSvg";
 import { PieceFooter } from "./PieceFooter";
-import { PlayOverlay } from "./PlayOverlay";
+import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
 import { SheetView } from "./SheetView";
 import { WaitModeScreen } from "./wait/WaitModeScreen";
@@ -90,7 +92,13 @@ export function GameScreen({
   onToggleFavorite?: () => void;
 }) {
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
-  const stage = useStagePane();
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [auxSheetWanted, setAuxSheetWanted] = useState(true);
+  const budget = useViewportLayoutBudget(shellRef, {
+    mode: trainer.mode,
+    auxSheetWanted,
+    mascotEnabled: theme === "infantil" && trainer.mode === "rockband" && !hud.countIn,
+  });
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
   const [waitPassage, setWaitPassage] = useState<WaitPassage | null>(null);
   const seenDevice = useRef("");
@@ -196,6 +204,24 @@ export function GameScreen({
     );
   }, [trainer.mode, stageSize.width, stageSize.height, foldedLanes]);
 
+  const perspectiveHudSlot = useMemo(() => {
+    if (trainer.mode !== "rockband" || stageSize.width <= 0 || stageSize.height <= 0) {
+      return null;
+    }
+    const trapezoid = getHighwayTrapezoid(stageSize.width, stageSize.height, Math.max(1, foldedLanes.length));
+    return computePerspectiveHudSlot({
+      trapezoid,
+      stageWidth: stageSize.width,
+      stageHeight: stageSize.height,
+    });
+  }, [trainer.mode, stageSize.width, stageSize.height, foldedLanes.length]);
+
+  const showPerspectiveMascot =
+    theme === "infantil" &&
+    trainer.mode === "rockband" &&
+    !hud.countIn &&
+    perspectiveHudSlot?.placement === "perspective-corner";
+
   useLayoutEffect(() => {
     engine.setLanes(foldedLanes);
     engine.setPieceColors(colors);
@@ -217,14 +243,14 @@ export function GameScreen({
   const title = songTitle(trainer);
   const hasAudio = trainer.stemsReady;
   const songBpm = trainer.chart?.tempo[0]?.bpm ?? scoreById(trainer.presetId)?.bpm ?? trainer.bpm;
-  const visible = trainer.mode === "staff" ? "sheet" : stage.pane;
+  const visible = budget.visiblePane;
   const scoreOpen = visible !== "highway";
   const beats = engine.loop.score?.timeSignature[0] ?? 4;
   const separating = trainer.separatePhase === "download" || trainer.separatePhase === "separate";
 
-  const latestRef = useRef({ onMode, stage, trainer, activePieces });
+  const latestRef = useRef({ onMode, budget, trainer, activePieces });
   useLayoutEffect(() => {
-    latestRef.current = { onMode, stage, trainer, activePieces };
+    latestRef.current = { onMode, budget, trainer, activePieces };
   });
 
   const applyMode = useCallback((id: VisualMode) => {
@@ -236,13 +262,13 @@ export function GameScreen({
   }, [engine]);
 
   const toggleScore = useCallback(() => {
-    const { trainer: t, stage: s } = latestRef.current;
+    const { trainer: t, budget: b } = latestRef.current;
     if (t.mode === "staff") {
       applyMode(highwayMode.current);
-      if (s.pane !== "highway") s.toggle();
       return;
     }
-    s.toggle();
+    if (!b.canShowAuxSheet) return;
+    setAuxSheetWanted((prev) => !prev);
   }, [applyMode]);
 
   const onBars = useCallback((start: number, end: number) => {
@@ -312,8 +338,11 @@ export function GameScreen({
   return (
     <>
     <div
+      ref={shellRef}
       className={`play-shell${covered || waitPassage != null ? " is-covered" : ""}`}
       data-view={trainer.mode}
+      data-compact={budget.compactHeader ? "1" : "0"}
+      data-orientation={budget.orientation}
       data-separate={trainer.separatePhase}
       data-separate-detail={trainer.separateDetail}
       data-separate-backend={trainer.desk.backend}
@@ -341,6 +370,8 @@ export function GameScreen({
         mode={trainer.mode}
         scoreOpen={scoreOpen}
         scoreLabel={scoreOpen ? "Ocultar partitura" : "Mostrar partitura"}
+        showScoreToggle={budget.showAuxSheetToggle}
+        compact={budget.compactHeader}
         onMenu={onMenu}
         onEdit={trainer.openEditor}
         onLearn={onLearn}
@@ -403,7 +434,13 @@ export function GameScreen({
           </MixerPopover>
         }
       />
-      <div className="stage-split" data-pane={visible} data-axis={stage.axis} data-screen="play">
+      <div
+        className="stage-split"
+        data-pane={visible}
+        data-axis="row"
+        data-screen="play"
+        style={visible === "both" ? { gridTemplateColumns: budget.splitColumns } : undefined}
+      >
         {theme === "infantil" ? <canvas ref={skyRef} className="stage-sky" aria-hidden="true" /> : null}
         <section
           className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`}
@@ -429,21 +466,46 @@ export function GameScreen({
               />
             ) : null}
             <canvas ref={fgRef} className="fg-canvas" />
+            {showPerspectiveMascot && perspectiveHudSlot ? (
+              <PerspectiveMascotHud
+                id={sessionMascot.id}
+                expression={mood.expression}
+                meter={mood.meter}
+                combo={hud.combo}
+                score={hud.score}
+                slot={perspectiveHudSlot}
+              />
+            ) : null}
+            {trainer.mode === "rockband" ? (
+              <PlayOverlay
+                hud={hud}
+                pro={pro}
+                anchor={anchor}
+                theme={theme}
+                mascot={null}
+                expression={mood.expression}
+                meter={mood.meter}
+                hideCombo={showPerspectiveMascot}
+                hudMode={perspectiveHudSlot?.placement ?? "edge-dock"}
+              />
+            ) : null}
           </div>
           <canvas ref={upperRef} className="upper-canvas" hidden />
           {trainer.mode === "melodics" && (trainer.separatePhase === "download" || trainer.separatePhase === "separate") ? (
             <p className="sep-pill lane-sep" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
           ) : null}
           {visible !== "sheet" ? <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} /> : null}
-          <PlayOverlay
-            hud={hud}
-            pro={pro}
-            anchor={anchor}
-            theme={theme}
-            mascot={theme === "infantil" && trainer.mode === "rockband" && !hud.countIn ? sessionMascot.id : null}
-            expression={mood.expression}
-            meter={mood.meter}
-          />
+          {trainer.mode !== "rockband" ? (
+            <PlayOverlay
+              hud={hud}
+              pro={pro}
+              anchor={anchor}
+              theme={theme}
+              mascot={null}
+              expression={mood.expression}
+              meter={mood.meter}
+            />
+          ) : null}
           {hud.countIn ? (
             <CountInOverlay
               view={hud.countIn}

@@ -1,85 +1,192 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { GameEngine } from "../engine/GameEngine";
+import { isoDay, type LessonProgress } from "../learn/progress";
+import type { PieceColors } from "../pieces/colors";
+import type { NoteStyle } from "../prefs/uiPrefs";
+import type { ThemeId } from "../theme/themes";
+import { EXERCISES } from "../train/library";
+import type { PieceId } from "../types/score";
+import { AdultDrillsView } from "./drills/AdultDrillsView";
+import { DrillPreviewDock } from "./drills/DrillPreviewDock";
 import {
-  EXERCISE_CATEGORIES,
-  filterExercises,
-  type ExerciseCategory,
-  type ExerciseLevel,
-} from "../train/library";
-import { CategoryArt } from "./kid/categoryArt";
-import { KidCard } from "./kid/KidWidgets";
-import { PatternPreview } from "./kid/PatternPreview";
+  buildDrillCatalog,
+  buildQuickWarmup,
+  drillToWaitPassage,
+  pickDailyChallenge,
+  type DrillItem,
+} from "./drills/drillsModel";
+import { KidsDrillsView } from "./drills/KidsDrillsView";
+import { useDrillPreview } from "./drills/useDrillPreview";
+import { WaitModeScreen } from "./wait/WaitModeScreen";
 
-const LEVELS: (ExerciseLevel | "all")[] = ["all", "Fácil", "Médio", "Difícil"];
+type TrainerSession = {
+  drill: DrillItem;
+  bpm?: number;
+  queue: readonly DrillItem[] | null;
+  index: number;
+};
 
-export function TrainingPage({
-  friendly,
-  onBack,
-  onPick,
-}: {
-  friendly: boolean;
+type Props = {
+  theme: ThemeId;
+  engine: GameEngine;
+  colors: PieceColors;
+  colored: boolean;
+  initialEnabledPieces: readonly PieceId[];
+  initialMetronome: boolean;
+  noteStyle: NoteStyle;
+  onNoteStyle: (next: NoteStyle) => void;
+  songsProgress?: Readonly<Record<string, Readonly<Record<string, LessonProgress>>>>;
+  lessonsProgress?: Readonly<Record<string, LessonProgress>>;
   onBack: () => void;
-  onPick: (id: string) => void;
-}) {
-  const [category, setCategory] = useState<ExerciseCategory | "all">("all");
-  const [level, setLevel] = useState<ExerciseLevel | "all">("all");
-  const cards = filterExercises(category, level);
+};
+
+/**
+ * Drills ("Treinos") coordinator screen.
+ * Switches between KidsDrillsView (Infantil) and AdultDrillsView (Escuro / Claro),
+ * shares real Web Audio preview scheduling, and launches the real WaitModeScreen ("Treinar")
+ * with a clean "← Treinos" return flow.
+ */
+export function TrainingPage({
+  theme,
+  engine,
+  colors,
+  colored,
+  initialEnabledPieces,
+  initialMetronome,
+  noteStyle,
+  onNoteStyle,
+  songsProgress,
+  lessonsProgress,
+  onBack,
+}: Props) {
+  const [todayIso] = useState(() => isoDay(new Date()));
+  const [session, setSession] = useState<TrainerSession | null>(null);
+  const { previewDrill, previewBpm, activeBeat, start, setBpm, stop } = useDrillPreview(engine);
+
+  const catalog = useMemo(
+    () => buildDrillCatalog(EXERCISES, { songsProgress, lessonsProgress }),
+    [songsProgress, lessonsProgress],
+  );
+  const dailyChallenge = useMemo(() => pickDailyChallenge(catalog, todayIso), [catalog, todayIso]);
+  const warmupDrills = useMemo(() => buildQuickWarmup(catalog), [catalog]);
+
+  const handleTogglePreview = useCallback(
+    (drill: DrillItem) => {
+      if (previewDrill?.id === drill.id) {
+        stop();
+        return;
+      }
+      engine.clock.pause();
+      start(drill);
+    },
+    [engine.clock, previewDrill?.id, start, stop],
+  );
+
+  const handleOpenTrainer = useCallback(
+    (drill: DrillItem, bpmOverride?: number) => {
+      stop();
+      engine.clock.pause();
+      setSession({ drill, bpm: bpmOverride, queue: null, index: 0 });
+    },
+    [engine.clock, stop],
+  );
+
+  const handleStartWarmup = useCallback(
+    (drills: readonly DrillItem[]) => {
+      if (drills.length === 0) return;
+      stop();
+      engine.clock.pause();
+      setSession({ drill: drills[0], queue: drills, index: 0 });
+    },
+    [engine.clock, stop],
+  );
+
+  const handleBack = useCallback(() => {
+    stop();
+    onBack();
+  }, [onBack, stop]);
+
+  const activePassage = useMemo(
+    () => (session ? drillToWaitPassage(session.drill.exercise, session.bpm) : null),
+    [session],
+  );
+
+  const handleWarmupNext = useCallback(() => {
+    setSession((current) => {
+      if (!current?.queue) return null;
+      const nextIndex = current.index + 1;
+      if (nextIndex >= current.queue.length) return null;
+      return {
+        drill: current.queue[nextIndex],
+        queue: current.queue,
+        index: nextIndex,
+      };
+    });
+  }, []);
+
+  if (session && activePassage) {
+    const warmup = session.queue
+      ? {
+          step: session.index + 1,
+          total: session.queue.length,
+          onNext: handleWarmupNext,
+        }
+      : undefined;
+
+    return (
+      <WaitModeScreen
+        key={`${session.drill.id}-${session.bpm ?? session.drill.bpm}-${session.index}`}
+        passage={activePassage}
+        engine={engine}
+        colors={colors}
+        colored={colored}
+        initialEnabledPieces={initialEnabledPieces}
+        initialMetronome={initialMetronome}
+        noteStyle={noteStyle}
+        theme={theme}
+        backLabel="← Treinos"
+        warmup={warmup}
+        onNoteStyle={onNoteStyle}
+        onBack={() => setSession(null)}
+      />
+    );
+  }
+
   return (
-    <div className="drills" data-screen="drills" data-friendly={friendly ? "1" : "0"}>
-      <header className="library-top">
-        <button type="button" className="round-btn" aria-label="Voltar" onClick={onBack}>
-          ←
-        </button>
-        <h1>Treinos</h1>
-      </header>
-      <div className="category-bar" role="group" aria-label="Categoria">
-        {EXERCISE_CATEGORIES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`category-btn${category === item.id ? " is-on" : ""}`}
-            aria-pressed={category === item.id}
-            onClick={() => setCategory((current) => (current === item.id ? "all" : item.id))}
-          >
-            <CategoryArt id={item.id} />
-            <span>{friendly ? item.title : item.subtitle}</span>
-          </button>
-        ))}
-      </div>
-      <div className="choice-row" role="group" aria-label="Nível">
-        {LEVELS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`choice${level === item ? " is-on" : ""}`}
-            aria-pressed={level === item}
-            onClick={() => setLevel(item)}
-          >
-            {item === "all" ? "Todos" : item}
-          </button>
-        ))}
-      </div>
-      {cards.length === 0 ? <p className="drill-empty">Nenhum treino com esse filtro.</p> : null}
-      <div className="drill-grid">
-        {cards.map((card) => (
-          <KidCard
-            key={card.id}
-            className="drill-card"
-            icon={friendly ? <CategoryArt id={card.category} /> : undefined}
-            title={card.title}
-            badge={<span aria-label={`${card.stars} de 3`}>{"★".repeat(card.stars)}</span>}
-            meta={
-              <>
-                <span className="drill-badge">{card.badge}</span>
-                <span className="drill-meta">
-                  {card.difficulty} · {card.bpm} BPM · {card.meterLabel}
-                </span>
-                <PatternPreview notes={card.notes} />
-              </>
-            }
-            onClick={() => onPick(card.id)}
-          />
-        ))}
-      </div>
-    </div>
+    <>
+      {theme === "infantil" ? (
+        <KidsDrillsView
+          catalog={catalog}
+          dailyChallenge={dailyChallenge}
+          colors={colors}
+          previewDrillId={previewDrill?.id ?? null}
+          onTogglePreview={handleTogglePreview}
+          onOpenTrainer={(drill) => handleOpenTrainer(drill)}
+          onBack={handleBack}
+        />
+      ) : (
+        <AdultDrillsView
+          catalog={catalog}
+          warmupDrills={warmupDrills}
+          colors={colors}
+          isDark={theme === "escuro"}
+          previewDrillId={previewDrill?.id ?? null}
+          onTogglePreview={handleTogglePreview}
+          onOpenTrainer={(drill) => handleOpenTrainer(drill)}
+          onStartWarmup={handleStartWarmup}
+          onBack={handleBack}
+        />
+      )}
+
+      <DrillPreviewDock
+        drill={previewDrill}
+        bpm={previewBpm}
+        activeBeat={activeBeat}
+        theme={theme}
+        onBpmChange={setBpm}
+        onStop={stop}
+        onOpenTrainer={(drill, bpm) => handleOpenTrainer(drill, bpm)}
+      />
+    </>
   );
 }
