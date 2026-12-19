@@ -29,3 +29,19 @@ Every screen in DrumTrainner MUST follow the **Display Priority Budget** archite
 - Code, types, filenames, and technical comments: **English**.
 - Visible UI text and `aria-label` copy: **PT-BR**.
 - Audio timing and previews must use `AudioContext.currentTime` with lookahead scheduling (never `setInterval` or `Date.now()`).
+
+### Engineering Quality & Performance
+- **SOLID & DRY:** Every module, hook, helper, and component must follow **SOLID** and **DRY** principles — keep pure domain/layout/audio logic decoupled from UI views and share reusable primitives instead of duplicating logic.
+- **Performance First:** Keep 60fps render loops (Canvas 2D/3D, SVG pads, playhead ticks) allocation-free and layout-thrash-free; memoize derived view-models, lazily compute heavy transformations, and avoid unnecessary React re-renders.
+
+### Security & Data Privacy
+- Whenever implementing or modifying anything that involves data exchange, personal/user data, authentication, external APIs/proxies, persistence, or third-party components/libraries:
+  1. Verify that the chosen design follows security best practices (input validation, least privilege, no sensitive data leakage, safe serialization/transport).
+  2. Actively search online for known CVEs, security advisories, breaches, or exploits affecting the component, library, or version before adopting or shipping it, and avoid or remediate any flagged package/pattern.
+
+### Git Workflow (`rodar o git`)
+Whenever the user asks to run git for pending changes, ALWAYS execute this exact sequence:
+1. Create a new descriptive branch from `main` (`git checkout -b <type>/<short-slug>`).
+2. Stage and commit the changes on the new branch.
+3. Push the new branch to `origin` (`git push -u origin <branch>`).
+4. Switch back to `main`, merge the branch (`git merge --no-ff <branch>`), and push `main` to `origin`.
