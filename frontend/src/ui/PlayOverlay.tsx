@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import type { HudSnapshot } from "../engine/GameEngine";
+import type { PerspectiveHudPlacement, PerspectiveHudSlot } from "../layout/perspectiveHudSlot";
 import type { ThemeId } from "../theme/themes";
 import { playMascotArt, playMascotLabel } from "./mascot/art";
 import { meterZone, type MascotExpression, type PlayMascotId } from "./mascot/mood";
@@ -12,6 +14,8 @@ export function PlayOverlay({
   mascot,
   expression,
   meter,
+  hideCombo = false,
+  hudMode,
 }: {
   hud: HudSnapshot;
   pro: boolean;
@@ -22,6 +26,10 @@ export function PlayOverlay({
   expression: MascotExpression;
   /** Same 0–100 meter as the mascot face. Fills the combo bar. */
   meter: number;
+  /** True when combo/score/meter are already shown in the proportional PerspectiveMascotHud. */
+  hideCombo?: boolean;
+  /** Active placement mode from `computePerspectiveHudSlot` ("perspective-corner" | "edge-dock"). */
+  hudMode?: PerspectiveHudPlacement;
 }) {
   const feedback = hudFeedback({
     judgment: hud.judgment,
@@ -36,7 +44,11 @@ export function PlayOverlay({
   const needle = ((hud.timingGauge + 1) / 2) * 76;
   const wordKey = feedback.word ? `${feedback.word}-${hud.perfect}-${hud.good}-${hud.miss}` : "idle";
   return (
-    <div className={`play-overlay is-${anchor}${playful ? " is-playful" : ""}${showMascot ? " has-mascot" : ""}`} aria-live="polite">
+    <div
+      className={`play-overlay is-${anchor}${playful ? " is-playful" : ""}${showMascot ? " has-mascot" : ""}`}
+      data-hud-mode={hudMode}
+      aria-live="polite"
+    >
       {stackHud ? (
         <div className="mascot-stack">
           <StageMascot id={mascot} expression={expression} />
@@ -49,19 +61,19 @@ export function PlayOverlay({
       ) : showMascot ? (
         <StageMascot id={mascot} expression={expression} />
       ) : null}
-      {stackHud && !pro ? null : (
+      {(stackHud || hideCombo) && !pro ? null : (
       <div className="combo-card">
-        {stackHud ? null : playful ? (
+        {stackHud || hideCombo ? null : playful ? (
           <span className="combo-play">{hud.combo}x COMBO!</span>
         ) : (
           <span className="score-num">{formatHudScore(hud.score)}</span>
         )}
-        {stackHud ? null : playful ? (
+        {stackHud || hideCombo ? null : playful ? (
           <span className="score-quiet">{formatHudScore(hud.score)}</span>
         ) : (
           <span className="combo-sub">{hud.combo}×</span>
         )}
-        {stackHud ? null : (
+        {stackHud || hideCombo ? null : (
           <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
             <span style={{ width: `${meter}%` }} />
           </span>
@@ -93,6 +105,52 @@ export function PlayOverlay({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Proportional P3 Mascot + Meter + Combo/Score HUD placed analytically inside the free upper
+ * triangle beside the slanted 3D highway trapezoid (`computePerspectiveHudSlot`).
+ * Scales fluidly via `container-type: inline-size` + `cqi` without compressing or shifting P0.
+ */
+export function PerspectiveMascotHud({
+  id,
+  expression,
+  meter,
+  combo,
+  score,
+  slot,
+}: {
+  id: PlayMascotId;
+  expression: MascotExpression;
+  meter: number;
+  combo: number;
+  score: number;
+  slot: PerspectiveHudSlot;
+}) {
+  return (
+    <aside
+      className="perspective-hud"
+      data-side={slot.side}
+      style={
+        {
+          left: `${slot.left}px`,
+          top: `${slot.top}px`,
+          width: `${slot.width}px`,
+          "--hud-size": `${slot.width}px`,
+        } as CSSProperties
+      }
+      aria-label="Mascote e pontuação"
+    >
+      <StageMascot id={id} expression={expression} />
+      <div className="perspective-hud-footer">
+        <span className="song-progress" data-zone={meterZone(meter)} aria-hidden="true">
+          <span style={{ width: `${meter}%` }} />
+        </span>
+        <span className="combo-play">{combo}x COMBO!</span>
+        <span className="score-quiet">{formatHudScore(score)}</span>
+      </div>
+    </aside>
   );
 }
 

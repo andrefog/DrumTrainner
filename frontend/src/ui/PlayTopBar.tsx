@@ -29,6 +29,8 @@ export function PlayTopBar({
   mode,
   scoreOpen,
   scoreLabel,
+  showScoreToggle = true,
+  compact = false,
   onMenu,
   onEdit,
   onLearn,
@@ -60,6 +62,8 @@ export function PlayTopBar({
   mode: VisualMode;
   scoreOpen: boolean;
   scoreLabel: string;
+  showScoreToggle?: boolean;
+  compact?: boolean;
   onMenu: () => void;
   onEdit: () => void;
   onLearn: () => void;
@@ -75,7 +79,7 @@ export function PlayTopBar({
   const passage = spanPreview(loop) != null;
   const playLabel = countIn ? "Contagem" : playing ? "Pausar" : "Tocar";
   return (
-    <header className="play-top" data-screen="topbar">
+    <header className="play-top" data-screen="topbar" data-compact={compact ? "1" : "0"}>
       <div className="top-left">
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
@@ -173,16 +177,18 @@ export function PlayTopBar({
         </div>
         <div className="top-right-row">
           <ViewModeSwitch mode={mode} onMode={onMode} />
-          <button
-            type="button"
-            className="round-btn"
-            aria-label={scoreLabel}
-            title={scoreLabel}
-            aria-pressed={scoreOpen}
-            onClick={onToggleScore}
-          >
-            <CollapseIcon />
-          </button>
+          {showScoreToggle ? (
+            <button
+              type="button"
+              className="round-btn"
+              aria-label={scoreLabel}
+              title={scoreLabel}
+              aria-pressed={scoreOpen}
+              onClick={onToggleScore}
+            >
+              <CollapseIcon />
+            </button>
+          ) : null}
         </div>
       </div>
     </header>

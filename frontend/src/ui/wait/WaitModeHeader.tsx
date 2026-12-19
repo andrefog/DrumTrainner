@@ -13,9 +13,17 @@ import { NoteStyleSwitch } from "../NoteStyleSwitch";
 import { PauseIcon, PlayIcon } from "../toolIcons";
 import { MetronomeIcon } from "../transportIcons";
 
+export type WaitWarmupControls = {
+  step: number;
+  total: number;
+  onNext: () => void;
+};
+
 type Props = {
   title: string;
   barRangeLabel: string;
+  backLabel?: string;
+  warmup?: WaitWarmupControls;
   status: WaitStatus;
   bpm: number;
   metronome: boolean;
@@ -40,6 +48,8 @@ type Props = {
 export function WaitModeHeader({
   title,
   barRangeLabel,
+  backLabel = "← Partitura",
+  warmup,
   status,
   bpm,
   metronome,
@@ -65,12 +75,22 @@ export function WaitModeHeader({
     <header className="wm-header">
       <div className="wm-header-left">
         <button type="button" className="wm-back-btn" onClick={onBack}>
-          ← Partitura
+          {backLabel}
         </button>
         <div className="wm-title-group" title={`${title} • ${barRangeLabel}`}>
           <strong className="wm-title">{title}</strong>
           <span className="wm-range">{barRangeLabel}</span>
         </div>
+        {warmup ? (
+          <div className="wm-warmup-bar" role="group" aria-label="Progresso do aquecimento">
+            <span className="wm-warmup-badge">
+              ⚡ {warmup.step}/{warmup.total}
+            </span>
+            <button type="button" className="wm-warmup-next" onClick={warmup.onNext}>
+              {warmup.step < warmup.total ? "Próximo →" : "Concluir ✓"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="wm-header-transport">

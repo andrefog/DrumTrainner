@@ -88,6 +88,27 @@ export function getHighwayMetrics(width: number, height: number, laneCount: numb
   };
 }
 
+export interface HighwayTrapezoid {
+  topLeft: Point2D;
+  topRight: Point2D;
+  bottomRight: Point2D;
+  bottomLeft: Point2D;
+}
+
+/**
+ * Single source of truth for the projected 3D highway trapezoid corners in stage CSS pixels.
+ * Uses the exact `getHighwayMetrics` projection shared by the 3D canvas rails and SVG pads.
+ */
+export function getHighwayTrapezoid(width: number, height: number, laneCount: number): HighwayTrapezoid {
+  const metrics = getHighwayMetrics(width, height, Math.max(1, laneCount));
+  return {
+    topLeft: { x: metrics.lerpX(0, 0), y: metrics.topY },
+    topRight: { x: metrics.lerpX(1, 0), y: metrics.topY },
+    bottomRight: { x: metrics.lerpX(1, 1), y: metrics.bottomY },
+    bottomLeft: { x: metrics.lerpX(0, 1), y: metrics.bottomY },
+  };
+}
+
 /** Bilinear interpolation inside a perspective trapezoid preserves true foreshortening. */
 export function bilerpQuad(q: Quad2D, u: number, v: number): Point2D {
   const topX = q[0].x + (q[1].x - q[0].x) * u;

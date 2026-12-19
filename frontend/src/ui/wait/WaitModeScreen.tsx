@@ -19,7 +19,7 @@ import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
 import type { PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
-import { WaitModeHeader } from "./WaitModeHeader";
+import { WaitModeHeader, type WaitWarmupControls } from "./WaitModeHeader";
 import { WaitNoteGlyph, type WaitNoteVisualState } from "./WaitNoteGlyph";
 import { WaitStaffFooter } from "./WaitStaffFooter";
 
@@ -34,6 +34,8 @@ type Props = {
   initialMetronome: boolean;
   noteStyle: NoteStyle;
   theme: ThemeId;
+  backLabel?: string;
+  warmup?: WaitWarmupControls;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
 };
@@ -52,6 +54,8 @@ export function WaitModeScreen({
   initialMetronome,
   noteStyle,
   theme,
+  backLabel,
+  warmup,
   onNoteStyle,
   onBack,
 }: Props) {
@@ -247,6 +251,8 @@ export function WaitModeScreen({
       <WaitModeHeader
         title={passage.title}
         barRangeLabel={barRangeLabel}
+        backLabel={backLabel}
+        warmup={warmup}
         status={snap.status}
         bpm={snap.bpm}
         metronome={snap.metronome}
