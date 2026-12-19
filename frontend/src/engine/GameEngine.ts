@@ -871,6 +871,14 @@ export class GameEngine {
     this.render.setVisualEffects(on);
   }
 
+  /** Configure sticking display (explicit vs auto) and R/L vs D/E notation on 2D/3D tracks. */
+  setStickingOptions(options: { showSticking: boolean; autoSticking: boolean; useUniversalNotation: boolean }) {
+    this.render.showSticking = options.showSticking;
+    this.render.autoSticking = options.autoSticking;
+    this.render.useUniversalStickingNotation = options.useUniversalNotation;
+    this.loop.setAutoSticking(options.autoSticking);
+  }
+
   /** Set the 4-level hit-judgment difficulty. */
   setJudgeDifficulty(difficulty: JudgeDifficultyId) {
     this.judge.difficulty = difficulty;

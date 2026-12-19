@@ -1,8 +1,10 @@
 import { memo } from "react";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import { isCymbalPiece } from "../../pieces/art";
 import { PIECES } from "../../pieces/mapping";
 import type { NoteStyle } from "../../prefs/uiPrefs";
-import type { PieceId } from "../../types/score";
+import type { ThemeId } from "../../theme/themes";
+import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
 
 export type WaitNoteVisualState = "pending" | "waiting" | "hit" | "dimmed";
@@ -12,6 +14,10 @@ type Props = {
   color: string;
   style: NoteStyle;
   state: WaitNoteVisualState;
+  hand?: Hand;
+  stickingOrigin?: StickingOrigin;
+  useUniversalStickingNotation?: boolean;
+  theme?: ThemeId;
 };
 
 /**
@@ -20,10 +26,24 @@ type Props = {
  * - Notação: glowing rounded pad + crisp white percussion symbol
  * - Formas: iconic kick bar / cymbal diamond / drum circle with soft halo
  */
-export const WaitNoteGlyph = memo(function WaitNoteGlyph({ piece, color, style, state }: Props) {
+export const WaitNoteGlyph = memo(function WaitNoteGlyph({
+  piece,
+  color,
+  style,
+  state,
+  hand,
+  stickingOrigin,
+  useUniversalStickingNotation = true,
+  theme = "claro",
+}: Props) {
   const kind = PIECES[piece].kind;
   const openHat = piece === "hihat_open";
   const pedalHat = piece === "hihat_pedal";
+  const showHand = hand != null && !isFootPiece(piece);
+  const handLabel = showHand
+    ? formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation })
+    : null;
+  const handColors = showHand ? HAND_VISUAL_COLORS[hand] : null;
 
   return (
     <span
@@ -114,6 +134,20 @@ export const WaitNoteGlyph = memo(function WaitNoteGlyph({ piece, color, style, 
           </svg>
         </span>
       )}
+      {showHand && handLabel && handColors ? (
+        <span
+          className={`wm-hand-badge is-${hand === "R" ? "right" : "left"}${stickingOrigin === "auto" ? " is-auto" : ""}${theme === "infantil" ? " is-kids" : ""}`}
+          style={
+            {
+              "--hand-bg": handColors.bg,
+              "--hand-border": handColors.border,
+            } as React.CSSProperties
+          }
+          aria-label={`Mão ${hand === "R" ? "direita" : "esquerda"}`}
+        >
+          {handLabel}
+        </span>
+      ) : null}
       {state === "hit" ? (
         <span className="wm-hit-check" aria-hidden="true">
           ✓

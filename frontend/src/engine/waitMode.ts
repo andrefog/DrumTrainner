@@ -1,5 +1,6 @@
+import type { StickingOrigin } from "../notation/sticking";
 import { LANE_ORDER } from "../render/laneLayout";
-import type { PieceId } from "../types/score";
+import type { Hand, PieceId } from "../types/score";
 import type { WaitPassage, WaitPassageNote } from "./waitPassage";
 
 export type WaitDifficulty = "beginner" | "intermediate" | "full";
@@ -28,6 +29,9 @@ export type WaitStepNote = {
   pieceEnabled: boolean;
   /** True when included by the active difficulty filter. */
   inDifficulty: boolean;
+  hand?: Hand;
+  graceHand?: Hand;
+  stickingOrigin?: StickingOrigin;
 };
 
 export type WaitStep = {
@@ -662,6 +666,9 @@ export class WaitModeEngine {
               required,
               pieceEnabled,
               inDifficulty,
+              hand: note.hand ?? existing?.hand,
+              graceHand: note.graceHand ?? existing?.graceHand,
+              stickingOrigin: note.stickingOrigin ?? existing?.stickingOrigin,
             });
           }
         }

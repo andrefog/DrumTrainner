@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { extractWaitPassage, type WaitPassage } from "../engine/waitPassage";
 import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "../notation/sheetSeek";
+import {
+  AUTO_STICKING_TOAST_MESSAGE,
+  hasExplicitSticking,
+  resolveScoreSticking,
+  shouldTriggerAutoStickingToast,
+} from "../notation/sticking";
 import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
@@ -36,6 +42,8 @@ import { PieceFooter } from "./PieceFooter";
 import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
 import { SheetView } from "./SheetView";
+import { ToastMessage } from "./ToastMessage";
+import { useToastNotice } from "./useToastNotice";
 import { WaitModeScreen } from "./wait/WaitModeScreen";
 import type { Trainer } from "./useTrainer";
 
@@ -49,9 +57,8 @@ export function GameScreen({
   colors,
   covered,
   onMenu,
-  onLearn,
-  learnLabel,
   theme,
+  useUniversalStickingNotation = true,
   judgeDifficulty,
   onJudgeDifficulty,
   countAnimation,
@@ -74,10 +81,8 @@ export function GameScreen({
   colors: PieceColors;
   covered: boolean;
   onMenu: () => void;
-  onLearn: () => void;
-  /** Compact learn entry. Null hides it; the menu still has the item. */
-  learnLabel: string | null;
   theme: ThemeId;
+  useUniversalStickingNotation?: boolean;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   countAnimation: boolean;
@@ -101,6 +106,9 @@ export function GameScreen({
   });
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
   const [waitPassage, setWaitPassage] = useState<WaitPassage | null>(null);
+  const [autoSticking, setAutoSticking] = useState(false);
+  const [explicitSticking, setExplicitSticking] = useState(true);
+  const toast = useToastNotice();
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
@@ -308,6 +316,41 @@ export function GameScreen({
     commitPieces(togglePiece(latestRef.current.activePieces, id));
   }, [commitPieces]);
 
+  const rawScore = engine.loop.score;
+  const scoreHasExplicitSticking = useMemo(
+    () => Boolean(rawScore) && hasExplicitSticking(rawScore?.notes ?? []),
+    [rawScore],
+  );
+  const handsAuto = Boolean(rawScore) && !scoreHasExplicitSticking;
+  const handsActive = handsAuto ? autoSticking : explicitSticking;
+  const sheetScore = useMemo(
+    () => (rawScore ? resolveScoreSticking(rawScore, handsAuto && autoSticking) : null),
+    [rawScore, handsAuto, autoSticking],
+  );
+
+  // Sync sticking visibility, auto-sticking heuristic, and R/L vs D/E notation to 2D & 3D canvas tracks
+  useEffect(() => {
+    engine.setStickingOptions({
+      showSticking: handsActive,
+      autoSticking: handsAuto && autoSticking,
+      useUniversalNotation: useUniversalStickingNotation,
+    });
+  }, [engine, handsActive, handsAuto, autoSticking, useUniversalStickingNotation, rawScore, songKey]);
+
+  const handleToggleHands = useCallback(() => {
+    if (handsAuto) {
+      setAutoSticking((prev) => {
+        const next = !prev;
+        if (shouldTriggerAutoStickingToast(prev, next)) {
+          toast.show(AUTO_STICKING_TOAST_MESSAGE);
+        }
+        return next;
+      });
+      return;
+    }
+    setExplicitSticking((prev) => !prev);
+  }, [handsAuto, toast]);
+
   const canTrainSelection = activeSelection != null && !trainer.loop.enabled;
 
   const handleOpenWaitMode = useCallback(() => {
@@ -355,7 +398,6 @@ export function GameScreen({
         isFavorite={isFavorite}
         onToggleFavorite={onToggleFavorite}
         canEdit={Boolean(trainer.chart)}
-        learnLabel={learnLabel}
         judgeDifficulty={judgeDifficulty}
         onJudgeDifficulty={onJudgeDifficulty}
         playing={hud.playing}
@@ -367,6 +409,10 @@ export function GameScreen({
         freeBpm={trainer.bpm}
         hasAudio={hasAudio}
         metronome={trainer.metronome}
+        theme={theme}
+        handsActive={handsActive}
+        handsAuto={handsAuto}
+        onToggleHands={handleToggleHands}
         mode={trainer.mode}
         scoreOpen={scoreOpen}
         scoreLabel={scoreOpen ? "Ocultar partitura" : "Mostrar partitura"}
@@ -374,7 +420,6 @@ export function GameScreen({
         compact={budget.compactHeader}
         onMenu={onMenu}
         onEdit={trainer.openEditor}
-        onLearn={onLearn}
         onPlay={() => void trainer.onPlay()}
         onStop={() => engine.stopReset()}
         onLoop={(marks, error) => {
@@ -518,7 +563,7 @@ export function GameScreen({
         </section>
         <section className="sheet-pane" aria-label="Partitura">
           <SheetView
-            score={engine.loop.score}
+            score={sheetScore}
             form={sheetForm}
             colored={trainer.coloredNotes}
             colors={colors}
@@ -526,6 +571,9 @@ export function GameScreen({
             clock={engine.clock}
             selection={activeSelection}
             enabledPieces={activePieces}
+            theme={theme}
+            showSticking={handsActive}
+            useUniversalStickingNotation={useUniversalStickingNotation}
             canTrain={canTrainSelection}
             onTrain={handleOpenWaitMode}
             onForm={onSheetForm}
@@ -562,10 +610,15 @@ export function GameScreen({
         initialMetronome={trainer.metronome}
         noteStyle={noteStyle}
         theme={theme}
+        useUniversalStickingNotation={useUniversalStickingNotation}
+        handsActive={handsActive}
+        handsAuto={handsAuto}
+        onToggleHands={handleToggleHands}
         onNoteStyle={onNoteStyle}
         onBack={handleCloseWaitMode}
       />
     ) : null}
+    <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
     </>
   );
 }

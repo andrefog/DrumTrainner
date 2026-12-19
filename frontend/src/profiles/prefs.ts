@@ -40,6 +40,8 @@ export type ProfilePrefs = {
   judgeDifficulty: JudgeDifficultyId;
   /** Suppress weak pad-to-pad crosstalk and accidental hi-hat pedal chicks. */
   crosstalkFilter: boolean;
+  /** When true (default), sticking uses universal R / L; when false, uses locale labels (D / E in pt-BR). */
+  useUniversalStickingNotation: boolean;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -65,6 +67,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     visualEffects: true,
     judgeDifficulty: DEFAULT_JUDGE_DIFFICULTY,
     crosstalkFilter: true,
+    useUniversalStickingNotation: true,
   };
 }
 
@@ -106,6 +109,10 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     visualEffects: typeof value.visualEffects === "boolean" ? value.visualEffects : base.visualEffects,
     judgeDifficulty: isJudgeDifficulty(value.judgeDifficulty) ? value.judgeDifficulty : base.judgeDifficulty,
     crosstalkFilter: typeof value.crosstalkFilter === "boolean" ? value.crosstalkFilter : base.crosstalkFilter,
+    useUniversalStickingNotation:
+      typeof value.useUniversalStickingNotation === "boolean"
+        ? value.useUniversalStickingNotation
+        : base.useUniversalStickingNotation,
   };
 }
 

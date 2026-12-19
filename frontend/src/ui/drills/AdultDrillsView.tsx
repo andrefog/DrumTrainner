@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatStickingSequence } from "../../notation/sticking";
 import type { PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
 import { DrillStaffPreview } from "./DrillStaffPreview";
@@ -26,6 +27,7 @@ export function AdultDrillsView({
   warmupDrills,
   colors,
   isDark,
+  useUniversalStickingNotation,
   previewDrillId,
   onTogglePreview,
   onOpenTrainer,
@@ -36,6 +38,7 @@ export function AdultDrillsView({
   warmupDrills: readonly DrillItem[];
   colors: PieceColors;
   isDark: boolean;
+  useUniversalStickingNotation: boolean;
   previewDrillId: string | null;
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
@@ -274,7 +277,16 @@ export function AdultDrillsView({
                               quarters={drill.quarters}
                               colors={colors}
                               isDark={isDark}
+                              useUniversalStickingNotation={useUniversalStickingNotation}
+                              showSticking={drill.category === "rudiments"}
                             />
+                            {drill.barSticking.length > 0 ? (
+                              <div className="adult-card-sticking" aria-label="Manulação do exercício">
+                                {formatStickingSequence(drill.barSticking, {
+                                  useUniversalNotation: useUniversalStickingNotation,
+                                })}
+                              </div>
+                            ) : null}
                           </div>
 
                           <div className="adult-card-foot">

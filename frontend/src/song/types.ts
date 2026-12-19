@@ -7,6 +7,8 @@
  * Lane ids are stable English keys; Portuguese labels live in `LANE_LABELS`.
  */
 
+import type { Hand } from "../types/score";
+
 export const SONG_VERSION = 1;
 
 export const LANES = [
@@ -44,6 +46,10 @@ export type SongNote = {
   /** 1–127. */
   velocity: number;
   flags?: NoteFlags;
+  /** Optional canonical sticking hand ('R' | 'L'). Never set on feet. */
+  hand?: Hand;
+  /** Optional grace-note hand for flams. */
+  graceHand?: Hand;
 };
 
 export type TempoEvent = {

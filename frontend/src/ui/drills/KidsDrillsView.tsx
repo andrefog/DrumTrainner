@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from "react";
+import { formatHandLabel, HAND_VISUAL_COLORS } from "../../notation/sticking";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
 import { DrumPieceIcon, type DrumPieceId } from "../DrumPieceIcon";
@@ -48,6 +49,7 @@ export function KidsDrillsView({
   catalog,
   dailyChallenge,
   colors,
+  useUniversalStickingNotation,
   previewDrillId,
   onTogglePreview,
   onOpenTrainer,
@@ -56,6 +58,7 @@ export function KidsDrillsView({
   catalog: readonly DrillItem[];
   dailyChallenge: DrillItem | null;
   colors: PieceColors;
+  useUniversalStickingNotation: boolean;
   previewDrillId: string | null;
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
@@ -326,6 +329,29 @@ export function KidsDrillsView({
 
                     {/* Simplified Colored Beat Strip using real --piece-color */}
                     <KidsBeatStrip drill={drill} colors={colors} />
+
+                    {/* Color-coded hand sequence chips on Rudiments / Mãos cards */}
+                    {drill.barSticking.length > 0 ? (
+                      <div className="kids-sticking-strip" aria-label="Sequência de mãos">
+                        {drill.barSticking.slice(0, 8).map((hand, idx) => {
+                          const hc = HAND_VISUAL_COLORS[hand];
+                          return (
+                            <span
+                              key={`${hand}-${idx}`}
+                              className={`kids-hand-chip is-${hand === "R" ? "right" : "left"}`}
+                              style={
+                                {
+                                  "--hand-bg": hc.bg,
+                                  "--hand-border": hc.border,
+                                } as CSSProperties
+                              }
+                            >
+                              {formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation })}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : null}
 
                     {/* Touch-First Footer: Big Speaker Button (>= 50px) + Always-Visible Play Pill */}
                     <div className="kids-card-footer">

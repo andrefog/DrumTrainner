@@ -5,8 +5,55 @@
 
 .sheet-form-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* Compact sticking badge on 2D Wait Mode notes (anchored to top-left corner: zero overlap with icon or top-right hit check) */
+.wm-icon-btn.is-hands {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.wm-hand-badge {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  z-index: 3;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--hand-bg, #2563eb);
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.wm-hand-badge.is-auto {
+  opacity: 0.84;
+  border-style: dashed;
+  font-style: italic;
+}
+
+.wm-hand-badge.is-kids {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 8px;
+  border: 2px solid #1e1b2e;
+  font-family: "Fredoka", var(--font-ui), system-ui, sans-serif;
+  font-size: 12px;
+  box-shadow: 0 2px 0 #1e1b2e;
 }
 
 .sheet-train-btn {
@@ -1072,7 +1119,7 @@
 .wm-staff-footer {
   display: grid;
   grid-template-columns: var(--wait-gutter) minmax(0, 1fr);
-  height: 124px;
+  height: 140px;
   margin: 0 12px 0;
   border-radius: 20px 20px 0 0;
   overflow: hidden;

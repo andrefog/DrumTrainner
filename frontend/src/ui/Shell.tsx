@@ -9,7 +9,6 @@ import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
 import { useLearnBridge } from "../learn/ui/bridge";
 import { LearnScreen } from "../learn/ui/LearnScreen";
-import { SongLearn } from "../learn/ui/SongLearn";
 import {
   enchorSongId,
   fileSongId,
@@ -55,7 +54,7 @@ export function Shell() {
   const [mapping, setMapping] = useState(false);
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
-  const [learning, setLearning] = useState<"trail" | "song" | null>(null);
+  const [learning, setLearning] = useState(false);
   const charts = useLocalCharts();
   const [activeSongHolder, setActiveSongHolder] = useState<{
     profileId: string | null;
@@ -111,7 +110,7 @@ export function Shell() {
     if (learning) dismissSummary(summarySeq);
   }, [learning, summarySeq, dismissSummary]);
 
-  function openLearn(mode: "trail" | "song") {
+  function openLearn() {
     if (!player) {
       setMenu(false);
       setPicking(true);
@@ -120,7 +119,7 @@ export function Shell() {
     trainer.engine.clock.pause();
     setMenu(false);
     setDrills(false);
-    setLearning(mode);
+    setLearning(true);
   }
 
   async function openLocalSong(song: Song, chartId?: string, opts?: { record?: boolean }) {
@@ -279,7 +278,7 @@ export function Shell() {
     applied.current = { id: player.id, engine: trainer.engine };
     if (switching) {
       trainer.engine.haltSession();
-      setLearning(null);
+      setLearning(false);
       setMenu(false);
       setDrills(false);
     }
@@ -345,15 +344,14 @@ export function Shell() {
           onNoteStyle={ui.setNoteStyle}
           sheetForm={ui.sheetForm}
           colors={colors}
-          covered={drills || learning != null}
+          covered={drills || learning}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
           theme={theme}
+          useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
           judgeDifficulty={judgeDifficulty}
           onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
-          learnLabel={trainer.chart ? COPY.song.learnThis : player?.kind === "kid" ? COPY.trail.entry : null}
-          onLearn={() => openLearn(trainer.chart ? "song" : "trail")}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -383,8 +381,8 @@ export function Shell() {
             onSettings={() => { setMenu(false); setSettings(true); }}
             onHelp={() => { setMenu(false); setHelp(true); }}
             onTheme={(next) => save({ theme: next })}
-            onProfiles={() => { setMenu(false); setLearning(null); setPicking(true); }}
-            onLearn={() => openLearn("trail")}
+            onProfiles={() => { setMenu(false); setLearning(false); setPicking(true); }}
+            onLearn={() => openLearn()}
             learnLabel={COPY.trail.entry}
             localCharts={charts.charts}
             onOpenLocal={(song, chartId) => void openLocalSong(song, chartId)}
@@ -408,6 +406,7 @@ export function Shell() {
             initialMetronome={trainer.metronome}
             noteStyle={ui.noteStyle}
             onNoteStyle={ui.setNoteStyle}
+            useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
             songsProgress={player?.songs}
             lessonsProgress={player?.lessons}
             onBack={() => setDrills(false)}
@@ -455,6 +454,7 @@ export function Shell() {
             visualEffects={player.prefs.visualEffects}
             judgeDifficulty={judgeDifficulty}
             crosstalkFilter={crosstalkFilter}
+            useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
             volume={player.prefs.volume}
             onHitSound={(on) => {
               trainer.setHitSound(on);
@@ -491,6 +491,7 @@ export function Shell() {
             onVisualEffects={(on) => save({ visualEffects: on })}
             onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
             onCrosstalkFilter={(on) => save({ crosstalkFilter: on })}
+            onUniversalStickingNotation={(on) => save({ useUniversalStickingNotation: on })}
             onVolume={(value) => {
               trainer.engine.stems.setMaster(value);
               save({ volume: value });
@@ -498,7 +499,7 @@ export function Shell() {
             onClose={() => setSettings(false)}
           />
         ) : null}
-        {learning === "trail" && player ? (
+        {learning && player ? (
           <LearnScreen
             progress={profiles.store}
             profile={profile}
@@ -513,24 +514,7 @@ export function Shell() {
             releaseCanvas={learn.releaseCanvas}
             restoreSong={learn.restoreSong}
             onClose={() => {
-              setLearning(null);
-              profiles.refresh();
-            }}
-          />
-        ) : null}
-        {learning === "song" && player && trainer.chart ? (
-          <SongLearn
-            song={trainer.chart}
-            progress={profiles.store}
-            engine={learn.engine}
-            pro={player.prefs.pro}
-            theme={theme}
-            countAnimation={player.prefs.countInAnimation}
-            prepare={learn.prepare}
-            releaseCanvas={learn.releaseCanvas}
-            onClose={() => {
-              learn.restoreSong();
-              setLearning(null);
+              setLearning(false);
               profiles.refresh();
             }}
           />

@@ -7,53 +7,61 @@ function goal(minStars: 1 | 2 | 3, passesAtTarget = 1): GoalCriteria {
   return { minStars, minAccuracy: STAR_RULES[minStars], passesAtTarget };
 }
 
-/** Steady snare pulse: one hit on every quarter. */
+/** Steady snare pulse: one hit on every quarter (alternating R L R L). */
 const snarePulse: PatternLayer = {
-  cells: [0, 1, 2, 3].map((quarter) => ({ quarter, lane: "snare" as const })),
+  cells: [0, 1, 2, 3].map((quarter, i) => ({
+    quarter,
+    lane: "snare" as const,
+    hand: i % 2 === 0 ? ("R" as const) : ("L" as const),
+  })),
 };
 
-/** Two snares per beat. */
+/** Two snares per beat (alternating R L R L R L R L). */
 const snareEighths: PatternLayer = {
-  cells: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter) => ({ quarter, lane: "snare" as const })),
+  cells: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter, i) => ({
+    quarter,
+    lane: "snare" as const,
+    hand: i % 2 === 0 ? ("R" as const) : ("L" as const),
+  })),
 };
 
-/** Play, rest, play, rest. */
+/** Play, rest, play, rest (R, L). */
 const snareRests: PatternLayer = {
   cells: [
-    { quarter: 0, lane: "snare" },
-    { quarter: 2, lane: "snare" },
+    { quarter: 0, lane: "snare", hand: "R" },
+    { quarter: 2, lane: "snare", hand: "L" },
   ],
 };
 
-/** Soft on 1 and 3, strong on 2 and 4. */
+/** Soft on 1 and 3, strong on 2 and 4 (alternating R L R L). */
 const snareAccents: PatternLayer = {
   cells: [
-    { quarter: 0, lane: "snare", velocity: 72 },
-    { quarter: 1, lane: "snare", velocity: 122 },
-    { quarter: 2, lane: "snare", velocity: 72 },
-    { quarter: 3, lane: "snare", velocity: 122 },
+    { quarter: 0, lane: "snare", velocity: 72, hand: "R" },
+    { quarter: 1, lane: "snare", velocity: 122, hand: "L" },
+    { quarter: 2, lane: "snare", velocity: 72, hand: "R" },
+    { quarter: 3, lane: "snare", velocity: 122, hand: "L" },
   ],
 };
 
 const hatEighths: PatternLayer = {
-  cells: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter) => ({ quarter, lane: "hihat" as const })),
+  cells: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter) => ({ quarter, lane: "hihat" as const, hand: "R" as const })),
 };
 
 const kickSnare: PatternLayer = {
   cells: [
     { quarter: 0, lane: "kick" },
-    { quarter: 1, lane: "snare" },
+    { quarter: 1, lane: "snare", hand: "L" },
     { quarter: 2, lane: "kick" },
-    { quarter: 3, lane: "snare" },
+    { quarter: 3, lane: "snare", hand: "L" },
   ],
 };
 
 const tomFill: PatternLayer = {
   cells: [
-    { quarter: 0, lane: "tom_a" },
-    { quarter: 1, lane: "tom_a" },
-    { quarter: 2, lane: "tom_m" },
-    { quarter: 3, lane: "surdo" },
+    { quarter: 0, lane: "tom_a", hand: "R" },
+    { quarter: 1, lane: "tom_a", hand: "L" },
+    { quarter: 2, lane: "tom_m", hand: "R" },
+    { quarter: 3, lane: "surdo", hand: "L" },
   ],
   onlyBars: [2],
 };
@@ -61,10 +69,10 @@ const tomFill: PatternLayer = {
 const crashOnOne: PatternLayer = {
   cells: [
     { quarter: 0, lane: "kick" },
-    { quarter: 0, lane: "crash" },
-    { quarter: 1, lane: "snare" },
+    { quarter: 0, lane: "crash", hand: "R" },
+    { quarter: 1, lane: "snare", hand: "L" },
     { quarter: 2, lane: "kick" },
-    { quarter: 3, lane: "snare" },
+    { quarter: 3, lane: "snare", hand: "L" },
   ],
 };
 

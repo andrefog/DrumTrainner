@@ -1,5 +1,6 @@
 import { secondsAtTick } from "../song/time";
 import type { LaneId, SongNote } from "../song/types";
+import type { Hand } from "../types/score";
 import { clampBars, emptySong } from "./document";
 import { isCymbalLane } from "./lanes";
 import { barWidthTicks, beatUnitTicks, openingMeter } from "./meter";
@@ -52,7 +53,7 @@ function kickSnareNotes(doc: EditorDoc): SongNote[] {
   const notes: SongNote[] = [];
   for (let bar = 0; bar < doc.barCount; bar++) {
     for (const beat of kick) notes.push(hit(doc, bar, beat, "kick", 110));
-    for (const beat of snare) notes.push(hit(doc, bar, beat, "snare", 112));
+    for (const beat of snare) notes.push(hit(doc, bar, beat, "snare", 112, "L"));
   }
   return notes;
 }
@@ -67,7 +68,7 @@ function rockHatNotes(doc: EditorDoc): SongNote[] {
     for (let step = 0; step < steps; step++) {
       const tick = start + step * eighth;
       if (tick >= start + width) break;
-      notes.push(hitAt(doc, tick, "hihat", step % 2 === 0 ? 90 : 70));
+      notes.push(hitAt(doc, tick, "hihat", step % 2 === 0 ? 90 : 70, "R"));
     }
   }
   return sortNotes(notes);
@@ -83,12 +84,12 @@ export function kickSnareBeats(numerator: number, denominator: number): { kick: 
   return { kick: [0], snare: last === 0 ? [] : [last] };
 }
 
-function hit(doc: EditorDoc, bar: number, beat: number, lane: LaneId, velocity: number): SongNote {
+function hit(doc: EditorDoc, bar: number, beat: number, lane: LaneId, velocity: number, hand?: Hand): SongNote {
   const tick = bar * barWidthTicks(doc.song) + beat * beatUnitTicks(doc.song);
-  return hitAt(doc, tick, lane, velocity);
+  return hitAt(doc, tick, lane, velocity, hand);
 }
 
-function hitAt(doc: EditorDoc, tick: number, lane: LaneId, velocity: number): SongNote {
+function hitAt(doc: EditorDoc, tick: number, lane: LaneId, velocity: number, hand?: Hand): SongNote {
   const song = doc.song;
   const note: SongNote = {
     tick,
@@ -97,5 +98,6 @@ function hitAt(doc: EditorDoc, tick: number, lane: LaneId, velocity: number): So
     time: roundSec(secondsAtTick(tick, song.resolution, song.tempo, song.offsetMs / 1000)),
   };
   if (isCymbalLane(lane)) note.flags = { cymbal: true };
+  if (hand && lane !== "kick") note.hand = hand;
   return note;
 }

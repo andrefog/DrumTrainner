@@ -1,9 +1,10 @@
 import { extractWaitPassage, totalBarsInScore, type WaitPassage } from "../../engine/waitPassage";
 import { isoDay, type LessonProgress } from "../../learn/progress";
+import { isFootPiece } from "../../notation/sticking";
 import { PIECE_ORDER } from "../../pieces/mapping";
 import { presetSongId } from "../../songs/shelf";
 import type { Exercise, ExerciseCategory, ExerciseLevel } from "../../train/library";
-import type { Note, PieceId, Score } from "../../types/score";
+import type { Hand, Note, PieceId, Score } from "../../types/score";
 
 export type DrillMasteryStatus = "mastered" | "in_progress" | "new";
 export type DrillStatusFilter = "all" | "pending" | "mastered";
@@ -79,6 +80,8 @@ export type DrillItem = {
   meterLabel: string;
   quarters: number;
   barNotes: readonly Note[];
+  /** Ordered primary hand sequence in bar 0 for hand-focused drills (e.g. rudiments). */
+  barSticking: readonly Hand[];
   pieces: readonly PieceId[];
   stars: 0 | 1 | 2 | 3;
   bestAccuracy: number | null;
@@ -181,6 +184,7 @@ export function buildDrillCatalog(
 ): DrillItem[] {
   return exercises.map((exercise) => {
     const barNotes = exercise.score.notes.filter((note) => note.bar === 0);
+    const barSticking = extractPrimaryBarSticking(barNotes, exercise.category);
     const pieceSet = new Set<PieceId>(exercise.score.notes.map((n) => n.piece));
     const pieces = PIECE_ORDER.filter((id) => pieceSet.has(id));
     const progress = resolveDrillProgress(exercise.id, options.songsProgress, options.lessonsProgress);
@@ -197,10 +201,22 @@ export function buildDrillCatalog(
       meterLabel: exercise.meterLabel,
       quarters: exercise.score.timeSignature[0] || 4,
       barNotes,
+      barSticking,
       pieces,
       ...progress,
     };
   });
+}
+
+function extractPrimaryBarSticking(barNotes: readonly Note[], category: ExerciseCategory): Hand[] {
+  if (category !== "rudiments") return [];
+  const sorted = [...barNotes]
+    .filter((n) => !isFootPiece(n.piece) && n.hand != null)
+    .sort((a, b) => a.t - b.t);
+  // For flams (low-vel grace note followed immediately by main stroke with graceHand), keep the main stroke sequence
+  const hasGracePairs = sorted.some((n) => n.graceHand != null);
+  const filtered = hasGracePairs ? sorted.filter((n) => n.graceHand != null) : sorted;
+  return filtered.map((n) => n.hand!);
 }
 
 export function availableMeters(drills: readonly DrillItem[]): string[] {

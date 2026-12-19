@@ -3,6 +3,7 @@ import { chimbalLane, foldOpenHihat } from "./laneLayout";
 import type { PieceId, RuntimeNote } from "../types/score";
 import type { Point2D } from "./arcadePads";
 import { drawStyledNote } from "./glyphs";
+import { drawHandBadge } from "./handBadge";
 import { drawGlowPad } from "./notePad";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import { drawHatAccent, drawPieceShape } from "./noteShape";
@@ -187,6 +188,28 @@ export function drawMelodics(paint: Paint) {
       if (note.piece === "hihat_open" || note.piece === "hihat_pedal") drawHatAccent(fgCtx, note.piece, x, cy, padW, padH);
     }
     fgCtx.restore();
+
+    if (paint.showSticking) {
+      const resolvedHand = note.hand ?? (paint.autoSticking ? note.autoHand : undefined);
+      const isAuto = note.hand == null && paint.autoSticking && note.autoHand != null;
+      if (resolvedHand) {
+        const badgeSize = Math.max(14, Math.min(20, Math.round(padH * 0.74)));
+        const anchorHalfW = paint.noteStyle === "shapes" ? shape * 0.44 : padW * 0.46;
+        const anchorHalfH = paint.noteStyle === "shapes" ? shape * 0.42 : padH * 0.52;
+        const badgeAlpha = dimmed ? DISABLED_NOTE_ALPHA * runoffAlpha : missed ? 0.86 * runoffAlpha : runoffAlpha;
+        drawHandBadge(fgCtx, {
+          piece: note.piece,
+          hand: resolvedHand,
+          isAuto,
+          x: x - anchorHalfW,
+          y: cy - anchorHalfH,
+          size: badgeSize,
+          universal: paint.useUniversalStickingNotation,
+          isInfantil,
+          alpha: badgeAlpha,
+        });
+      }
+    }
 
     if (missed) {
       const frameW = paint.noteStyle === "shapes"

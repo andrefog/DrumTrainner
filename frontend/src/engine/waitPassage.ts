@@ -1,4 +1,5 @@
-import type { PieceId, Score } from "../types/score";
+import { isFootPiece, type StickingOrigin } from "../notation/sticking";
+import type { Hand, PieceId, Score } from "../types/score";
 
 export type WaitPassageNote = {
   /** 0-based bar index relative to the start of the extracted passage. */
@@ -9,6 +10,9 @@ export type WaitPassageNote = {
   absBeat: number;
   piece: PieceId;
   vel: number;
+  hand?: Hand;
+  graceHand?: Hand;
+  stickingOrigin?: StickingOrigin;
 };
 
 /**
@@ -71,12 +75,14 @@ export function extractWaitPassage(input: {
     const relBar = note.bar - sourceStartBar;
     const beatInBar = Math.max(0, Math.min(beatsPerBar - 1e-4, note.t));
     const absBeat = relBar * beatsPerBar + beatInBar;
+    const foot = isFootPiece(note.piece);
     notes.push({
       bar: relBar,
       beatInBar,
       absBeat,
       piece: note.piece,
       vel: note.vel || 100,
+      ...(foot ? {} : { hand: note.hand, graceHand: note.graceHand, stickingOrigin: note.stickingOrigin }),
     });
   }
 
@@ -85,7 +91,12 @@ export function extractWaitPassage(input: {
   for (const note of notes) {
     const prev = deduped[deduped.length - 1];
     if (prev && prev.piece === note.piece && Math.abs(prev.absBeat - note.absBeat) < DEDUP_BEAT_EPS) {
-      if (note.vel > prev.vel) prev.vel = note.vel;
+      if (note.vel > prev.vel) {
+        prev.vel = note.vel;
+        if (note.hand) prev.hand = note.hand;
+        if (note.graceHand) prev.graceHand = note.graceHand;
+        if (note.stickingOrigin) prev.stickingOrigin = note.stickingOrigin;
+      }
       continue;
     }
     deduped.push(note);

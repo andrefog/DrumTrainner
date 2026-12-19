@@ -8,6 +8,7 @@ import {
 } from "../../engine/waitMode";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
 import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
+import { inferAutoSticking, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import {
   WAIT_GUTTER_PX,
   beatToTrackPercent,
@@ -17,7 +18,7 @@ import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
 import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
-import type { PieceId } from "../../types/score";
+import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
 import { WaitModeHeader, type WaitWarmupControls } from "./WaitModeHeader";
 import { WaitNoteGlyph, type WaitNoteVisualState } from "./WaitNoteGlyph";
@@ -36,6 +37,11 @@ type Props = {
   theme: ThemeId;
   backLabel?: string;
   warmup?: WaitWarmupControls;
+  useUniversalStickingNotation?: boolean;
+  /** Controlled hands visibility (for GameScreen). When omitted, WaitModeScreen manages local toggle (default on for explicit sticking). */
+  handsActive?: boolean;
+  handsAuto?: boolean;
+  onToggleHands?: () => void;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
 };
@@ -56,6 +62,10 @@ export function WaitModeScreen({
   theme,
   backLabel,
   warmup,
+  useUniversalStickingNotation = true,
+  handsActive,
+  handsAuto = false,
+  onToggleHands,
   onNoteStyle,
   onBack,
 }: Props) {
@@ -68,7 +78,10 @@ export function WaitModeScreen({
   );
 
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
+  const [localHandsActive, setLocalHandsActive] = useState(true);
   const [flashPiece, setFlashPiece] = useState<PieceId | null>(null);
+  const effectiveHandsActive = handsActive ?? localHandsActive;
+  const handleToggleHands = onToggleHands ?? (() => setLocalHandsActive((prev) => !prev));
   const flashTimerRef = useRef<number>(0);
   const gridHeadRef = useRef<HTMLDivElement>(null);
   const staffHeadRef = useRef<HTMLDivElement>(null);
@@ -240,6 +253,68 @@ export function WaitModeScreen({
   // Display highest-pitched pieces at the top and kick at the bottom (natural drum reading order)
   const rows = useMemo(() => [...wait.piecesInPassage].reverse(), [wait.piecesInPassage]);
 
+  // Live auto-sticking lookup when user toggles the Hands icon on an imported song without resetting playback
+  const autoHandsByKey = useMemo(() => {
+    if (!handsAuto || !effectiveHandsActive) return null;
+    const inferred = inferAutoSticking(
+      passage.notes.map((n) => ({
+        bar: n.bar,
+        t: n.beatInBar,
+        piece: n.piece,
+        vel: n.vel,
+        hand: n.hand,
+        graceHand: n.graceHand,
+      })),
+      { bpm: passage.bpm, beatsPerBar: passage.beatsPerBar },
+    );
+    const map = new Map<string, { hand: Hand; origin: StickingOrigin }>();
+    for (const n of inferred) {
+      if (!n.hand || isFootPiece(n.piece)) continue;
+      const absBeat = n.bar * passage.beatsPerBar + n.t;
+      const key = `${Math.round(absBeat * 24)}:${n.piece}`;
+      map.set(key, { hand: n.hand, origin: n.stickingOrigin ?? "auto" });
+    }
+    return map;
+  }, [handsAuto, effectiveHandsActive, passage]);
+
+  const resolveStepNoteHand = useCallback(
+    (
+      absBeat: number,
+      piece: PieceId,
+      fallbackHand?: Hand,
+      fallbackOrigin?: StickingOrigin,
+    ): { hand?: Hand; origin?: StickingOrigin } => {
+      if (!effectiveHandsActive || isFootPiece(piece)) return {};
+      if (fallbackHand != null && fallbackOrigin !== "auto") {
+        return { hand: fallbackHand, origin: "explicit" as StickingOrigin };
+      }
+      if (autoHandsByKey) {
+        const key = `${Math.round(absBeat * 24)}:${piece}`;
+        const hit = autoHandsByKey.get(key);
+        if (hit) return hit;
+      }
+      if (!handsAuto && fallbackHand != null) {
+        return { hand: fallbackHand, origin: fallbackOrigin ?? ("explicit" as StickingOrigin) };
+      }
+      return {};
+    },
+    [autoHandsByKey, effectiveHandsActive, handsAuto],
+  );
+
+  const stepBeatById = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const s of page.steps) map.set(s.id, s.absBeat);
+    return map;
+  }, [page.steps]);
+
+  const resolveFooterHand = useCallback(
+    (stepId: number, piece: PieceId, fallbackHand?: Hand, fallbackOrigin?: StickingOrigin) => {
+      const absBeat = stepBeatById.get(stepId) ?? 0;
+      return resolveStepNoteHand(absBeat, piece, fallbackHand, fallbackOrigin);
+    },
+    [resolveStepNoteHand, stepBeatById],
+  );
+
   return (
     <div
       className="wm-screen"
@@ -253,6 +328,9 @@ export function WaitModeScreen({
         barRangeLabel={barRangeLabel}
         backLabel={backLabel}
         warmup={warmup}
+        handsActive={effectiveHandsActive}
+        handsAuto={handsAuto}
+        onToggleHands={handleToggleHands}
         status={snap.status}
         bpm={snap.bpm}
         metronome={snap.metronome}
@@ -369,13 +447,28 @@ export function WaitModeScreen({
                         else if (completed || partial.has(piece)) state = "hit";
                         else if (snap.waitingStepId === step.id) state = "waiting";
 
+                        const resolvedHand = resolveStepNoteHand(
+                          step.absBeat,
+                          piece,
+                          note.hand,
+                          note.stickingOrigin,
+                        );
                         return (
                           <div
                             key={`${step.id}-${piece}`}
                             className="wm-note-slot"
                             style={{ left: beatToTrackPercent(step.pageBeat, page.totalBeats) }}
                           >
-                            <WaitNoteGlyph piece={piece} color={color} style={noteStyle} state={state} />
+                            <WaitNoteGlyph
+                              piece={piece}
+                              color={color}
+                              style={noteStyle}
+                              state={state}
+                              hand={resolvedHand.hand}
+                              stickingOrigin={resolvedHand.origin}
+                              useUniversalStickingNotation={useUniversalStickingNotation}
+                              theme={theme}
+                            />
                           </div>
                         );
                       })}
@@ -393,6 +486,9 @@ export function WaitModeScreen({
         gridLines={gridLines}
         colors={colors}
         colored={colored}
+        theme={theme}
+        useUniversalStickingNotation={useUniversalStickingNotation}
+        resolveNoteHand={resolveFooterHand}
         status={snap.status}
         waitingStepId={snap.waitingStepId}
         pendingPieces={snap.pendingPieces}

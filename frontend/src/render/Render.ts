@@ -27,6 +27,12 @@ export class Render {
   stageTheme: ThemeId = "escuro";
   /** Decorative effects (star trails, impact bursts, drifting clouds, blinking sky notes). */
   visualEffects = true;
+  /** Show sticking hand badges on 2D & 3D tracks. */
+  showSticking = true;
+  /** Enable heuristic auto-sticking on notes without explicit hand. */
+  autoSticking = false;
+  /** Universal R/L vs localized D/E hand notation. */
+  useUniversalStickingNotation = true;
   /** Replaced by the shell when the chart or the lane setting changes. Not read every allocation. */
   lanes: readonly PieceId[] = [];
   colors: PieceColors = DEFAULT_COLORS;
@@ -250,6 +256,9 @@ export class Render {
       colors: this.colors,
       theme: this.stageTheme,
       stageSky: this.stageTheme === "infantil" && this.skyLive(),
+      showSticking: this.showSticking,
+      autoSticking: this.autoSticking,
+      useUniversalStickingNotation: this.useUniversalStickingNotation,
     };
   }
 

@@ -31,6 +31,7 @@ export function SettingsDialog({
   visualEffects,
   judgeDifficulty,
   crosstalkFilter,
+  useUniversalStickingNotation,
   volume,
   onHitSound,
   onStartMode,
@@ -47,6 +48,7 @@ export function SettingsDialog({
   onVisualEffects,
   onJudgeDifficulty,
   onCrosstalkFilter,
+  onUniversalStickingNotation,
   onVolume,
   onClose,
 }: {
@@ -68,6 +70,7 @@ export function SettingsDialog({
   visualEffects: boolean;
   judgeDifficulty: JudgeDifficultyId;
   crosstalkFilter: boolean;
+  useUniversalStickingNotation: boolean;
   volume: number;
   onHitSound: (on: boolean) => void;
   onStartMode: (mode: StartMode) => void;
@@ -84,6 +87,7 @@ export function SettingsDialog({
   onVisualEffects: (on: boolean) => void;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   onCrosstalkFilter: (on: boolean) => void;
+  onUniversalStickingNotation: (on: boolean) => void;
   onVolume: (value: number) => void;
   onClose: () => void;
 }) {
@@ -103,6 +107,17 @@ export function SettingsDialog({
           <span>
             Filtro de crosstalk
             <small className="settings-hint">Ignora vibrações fracas entre pads e chick acidental do pedal do chimbal</small>
+          </span>
+        </label>
+        <label className="touch-check">
+          <input
+            type="checkbox"
+            checked={useUniversalStickingNotation}
+            onChange={(event) => onUniversalStickingNotation(event.target.checked)}
+          />
+          <span>
+            Notação universal de mãos (R / L)
+            <small className="settings-hint">Quando desativado, usa o padrão do idioma (D / E).</small>
           </span>
         </label>
         <div className="choice-row" role="group" aria-label="Contagem">
