@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { lessonToWaitPassage } from "../learn/chart";
+import { STARTER_CURRICULUM } from "../learn/content";
 import { barsFromScore, layoutSheet, measureEndBars } from "../notation/compact";
 import { beatToTrackRatio, buildPageGridLines } from "../notation/waitLayout";
 import type { PieceId, Score } from "../types/score";
-import { WaitModeEngine } from "./waitMode";
+import { computeWaitPassAccuracy, WaitModeEngine, waitPassToSessionSummary } from "./waitMode";
 import { extractWaitPassage, formatBarRangeLabel, type WaitPassage } from "./waitPassage";
 
 function makePassage(
@@ -300,5 +302,62 @@ describe("WaitModeEngine", () => {
     expect(barLines[2].ratio).toBeCloseTo(beatToTrackRatio(8, 8), 6);
     expect(beatToTrackRatio(2, 8)).toBeGreaterThan(beatToTrackRatio(0, 8));
     expect(beatToTrackRatio(2, 8)).toBeLessThan(beatToTrackRatio(4, 8));
+  });
+
+  it("emits pass completion reports with fluent vs waited accuracy for Learn and Drills", () => {
+    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 4, waitedSteps: 0, wrongHits: 0 })).toBe(100);
+    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 0, waitedSteps: 4, wrongHits: 0 })).toBe(85);
+    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 2, waitedSteps: 2, wrongHits: 4 })).toBeLessThan(70);
+
+    const passage = makePassage(
+      [
+        { bar: 0, beatInBar: 1, piece: "snare" },
+        { bar: 0, beatInBar: 3, piece: "snare" },
+      ],
+      1,
+      120,
+    );
+    const engine = new WaitModeEngine(passage, { barsPerPage: 1 });
+    engine.play(0);
+
+    // Step 1: hit fluently inside early window (beat 1 = 0.5s)
+    engine.advance(0.45);
+    engine.registerHit("snare", 100, 0.45);
+
+    // Step 2: let playhead pause & wait at beat 3 (1.5s), then hit
+    engine.advance(1.6);
+    expect(engine.status).toBe("waiting");
+    engine.registerHit("snare", 100, 1.8);
+
+    // Advance past end of bar (1 beat left = 0.5s -> at t = 2.4s wraps to page 0)
+    engine.advance(2.4);
+    const snap = engine.snapshot();
+    expect(snap.completedPasses).toBe(1);
+    expect(snap.lastPassReport).toEqual({
+      passNumber: 1,
+      bpm: 120,
+      totalSteps: 2,
+      fluentSteps: 1,
+      waitedSteps: 1,
+      wrongHits: 0,
+      accuracy: 93,
+    });
+
+    const summary = waitPassToSessionSummary(snap.lastPassReport!);
+    expect(summary.accuracy).toBe(93);
+    expect(summary.perfect).toBe(1);
+    expect(summary.good).toBe(1);
+    expect(summary.miss).toBe(0);
+  });
+
+  it("converts every Learn curriculum lesson cleanly into a WaitPassage with sticking", () => {
+    for (const lesson of STARTER_CURRICULUM.lessons) {
+      const passage = lessonToWaitPassage(lesson);
+      expect(passage.title).toBe(lesson.title);
+      expect(passage.bpm).toBe(lesson.bpmMin);
+      expect(passage.barCount).toBe(lesson.bars);
+      expect(passage.notes.length).toBeGreaterThan(0);
+      expect(passage.notes.some((n) => n.hand != null)).toBe(true);
+    }
   });
 });

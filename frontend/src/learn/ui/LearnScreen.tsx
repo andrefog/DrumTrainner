@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
+import { waitPassToSessionSummary, type WaitPassReport } from "../../engine/waitMode";
+import type { PieceColors } from "../../pieces/colors";
+import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
-import type { CountCharacterId } from "../../ui/countIn/cast";
 import type { PieceId } from "../../types/score";
+import { ToastMessage } from "../../ui/ToastMessage";
+import { useToastNotice } from "../../ui/useToastNotice";
+import { WaitModeScreen } from "../../ui/wait/WaitModeScreen";
+import { lessonToWaitPassage } from "../chart";
 import { lessonById } from "../curriculum";
 import type { LearnKit } from "../kit";
 import type { ActiveProfileProvider } from "../profile";
 import type { ProgressStore } from "../progress";
 import type { RewardEvent } from "../rewards";
 import { useLearnKit } from "../useLearnKit";
-import { LessonPlayer } from "./LessonPlayer";
 import { Party } from "./Party";
 import { rewardLines } from "./playerMachine";
 import { AdultRoadmapView, type AdultRoadmapTab } from "./roadmap/AdultRoadmapView";
@@ -23,42 +28,46 @@ export function LearnScreen({
   progress,
   profile,
   engine,
-  pro,
+  colors,
+  colored,
+  initialEnabledPieces,
+  initialMetronome,
+  noteStyle,
+  onNoteStyle,
+  useUniversalStickingNotation = true,
   theme,
   onTheme,
-  countAnimation,
-  character,
   accessory,
-  prepare,
-  releaseCanvas,
-  restoreSong,
   onClose,
 }: {
   progress: ProgressStore;
   profile: ActiveProfileProvider;
   engine: GameEngine;
-  pro: boolean;
+  colors: PieceColors;
+  colored: boolean;
+  initialEnabledPieces: readonly PieceId[];
+  initialMetronome: boolean;
+  noteStyle: NoteStyle;
+  onNoteStyle: (next: NoteStyle) => void;
+  useUniversalStickingNotation?: boolean;
   theme: ThemeId;
   onTheme?: (next: ThemeId) => void;
-  countAnimation: boolean;
-  character: CountCharacterId;
   accessory: "hat" | null;
-  prepare: (pieces: readonly PieceId[]) => void;
-  releaseCanvas: () => void;
-  restoreSong: () => void;
   onClose: () => void;
 }) {
   const kit = useLearnKit({ progress });
+  const toast = useToastNotice(4200);
   useEffect(() => {
     const id = profile.activeId();
     if (id && progress.active()?.id !== id) progress.select(id);
   }, [progress, profile]);
+
   const [pane, setPane] = useState<Pane>({ kind: "roadmap" });
   const [kidsTab, setKidsTab] = useState<KidsRoadmapTab>("path");
   const [adultTab, setAdultTab] = useState<AdultRoadmapTab>("path");
   const [loot, setLoot] = useState<string[]>([]);
+  const [progressRev, setProgressRev] = useState(0);
   const [session, setSession] = useState(() => kit.session.snapshot());
-  const dirty = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -70,10 +79,7 @@ export function LearnScreen({
     return () => window.clearInterval(timer);
   }, [kit]);
 
-  useEffect(() => () => {
-    if (dirty.current) restoreSong();
-  }, [restoreSong]);
-
+  void progressRev;
   const activePlayer = kit.progress.active();
   const name = profile.activeName() || activePlayer?.name || "";
   const streak = kit.progress.streak();
@@ -92,11 +98,11 @@ export function LearnScreen({
       setPane({ kind: "party" });
       return;
     }
-    dirty.current = true;
+    engine.clock.pause();
     setPane({ kind: "play", lessonId });
   }
 
-  function remember(events: RewardEvent[]) {
+  const remember = useCallback((events: RewardEvent[]) => {
     const lines = rewardLines(events);
     if (!lines.length) return;
     setLoot((current) => {
@@ -104,7 +110,7 @@ export function LearnScreen({
       for (const line of lines) if (!next.includes(line)) next.push(line);
       return next;
     });
-  }
+  }, []);
 
   function rest() {
     if (kit.session.snapshot().phase === "idle") onClose();
@@ -114,21 +120,24 @@ export function LearnScreen({
   return (
     <div className="learn-screen" data-screen="learn">
       {pane.kind === "play" ? (
-        <PlayLesson
+        <PlayLessonWaitMode
           kit={kit}
-          engine={engine}
-          pro={pro}
-          theme={theme}
-          countAnimation={countAnimation}
-          character={character}
-          accessory={accessory}
-          prepare={prepare}
-          releaseCanvas={releaseCanvas}
-          session={session}
           lessonId={pane.lessonId}
-          onExit={() => setPane({ kind: "roadmap" })}
-          onParty={() => setPane({ kind: "party" })}
-          onSaved={remember}
+          engine={engine}
+          colors={colors}
+          colored={colored}
+          initialEnabledPieces={initialEnabledPieces}
+          initialMetronome={initialMetronome}
+          noteStyle={noteStyle}
+          onNoteStyle={onNoteStyle}
+          useUniversalStickingNotation={useUniversalStickingNotation}
+          theme={theme}
+          onBack={() => setPane({ kind: "roadmap" })}
+          onSaved={(events, message) => {
+            remember(events);
+            setProgressRev((n) => n + 1);
+            toast.show(message);
+          }}
         />
       ) : null}
       {pane.kind === "party" ? <Party lines={loot} streak={roadmap.stats.streakDays} onClose={onClose} /> : null}
@@ -158,31 +167,83 @@ export function LearnScreen({
           />
         )
       ) : null}
+      <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
     </div>
   );
 }
 
-function PlayLesson({
+/**
+ * Unified Wait Mode ("Treinar") host for Learn lessons.
+ * Reuses the exact same WaitModeScreen used by Songs and Drills so every adjustment applies everywhere.
+ */
+function PlayLessonWaitMode({
   kit,
   lessonId,
-  ...rest
+  engine,
+  colors,
+  colored,
+  initialEnabledPieces,
+  initialMetronome,
+  noteStyle,
+  onNoteStyle,
+  useUniversalStickingNotation,
+  theme,
+  onBack,
+  onSaved,
 }: {
   kit: LearnKit;
   lessonId: string;
   engine: GameEngine;
-  pro: boolean;
+  colors: PieceColors;
+  colored: boolean;
+  initialEnabledPieces: readonly PieceId[];
+  initialMetronome: boolean;
+  noteStyle: NoteStyle;
+  onNoteStyle: (next: NoteStyle) => void;
+  useUniversalStickingNotation: boolean;
   theme: ThemeId;
-  countAnimation: boolean;
-  character: CountCharacterId;
-  accessory: "hat" | null;
-  prepare: (pieces: readonly PieceId[]) => void;
-  releaseCanvas: () => void;
-  session: ReturnType<LearnKit["session"]["snapshot"]>;
-  onExit: () => void;
-  onParty: () => void;
-  onSaved: (events: RewardEvent[]) => void;
+  onBack: () => void;
+  onSaved: (events: RewardEvent[], message: string) => void;
 }) {
   const lesson = lessonById(kit.catalog, lessonId);
-  if (!lesson) return null;
-  return <LessonPlayer lesson={lesson} kit={kit} {...rest} />;
+  const passage = useMemo(
+    () => (lesson ? lessonToWaitPassage(lesson, lesson.bpmMin) : null),
+    [lesson],
+  );
+
+  const handlePassComplete = useCallback(
+    (report: WaitPassReport) => {
+      if (!lesson) return;
+      if (kit.session.snapshot().phase === "idle") kit.session.start();
+      const summary = waitPassToSessionSummary(report);
+      const saved = kit.progress.record(lesson.id, summary, report.bpm);
+      if (!saved.ok) return;
+      const stars = "★".repeat(saved.review.stars) + "☆".repeat(3 - saved.review.stars);
+      const rewards = rewardLines(saved.events);
+      const suffix = rewards.length > 0 ? ` • ${rewards[0]}` : "";
+      onSaved(saved.events, `${stars} ${saved.review.accuracy}% • ${report.bpm} BPM${suffix}`);
+    },
+    [kit, lesson, onSaved],
+  );
+
+  if (!lesson || !passage) return null;
+
+  return (
+    <WaitModeScreen
+      key={lesson.id}
+      passage={passage}
+      engine={engine}
+      colors={colors}
+      colored={colored}
+      initialEnabledPieces={initialEnabledPieces}
+      initialMetronome={initialMetronome}
+      noteStyle={noteStyle}
+      theme={theme}
+      backLabel="← Trilha"
+      useUniversalStickingNotation={useUniversalStickingNotation}
+      onPassComplete={handlePassComplete}
+      onNoteStyle={onNoteStyle}
+      onBack={onBack}
+    />
+  );
 }

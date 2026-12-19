@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { GameEngine } from "../engine/GameEngine";
+import type { WaitPassReport } from "../engine/waitMode";
 import { isoDay, type LessonProgress } from "../learn/progress";
 import type { PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
@@ -17,6 +18,8 @@ import {
 } from "./drills/drillsModel";
 import { KidsDrillsView } from "./drills/KidsDrillsView";
 import { useDrillPreview } from "./drills/useDrillPreview";
+import { ToastMessage } from "./ToastMessage";
+import { useToastNotice } from "./useToastNotice";
 import { WaitModeScreen } from "./wait/WaitModeScreen";
 
 type TrainerSession = {
@@ -38,6 +41,7 @@ type Props = {
   useUniversalStickingNotation?: boolean;
   songsProgress?: Readonly<Record<string, Readonly<Record<string, LessonProgress>>>>;
   lessonsProgress?: Readonly<Record<string, LessonProgress>>;
+  onDrillPassComplete?: (drill: DrillItem, report: WaitPassReport) => { stars: number; accuracy: number } | null;
   onBack: () => void;
 };
 
@@ -59,11 +63,13 @@ export function TrainingPage({
   useUniversalStickingNotation = true,
   songsProgress,
   lessonsProgress,
+  onDrillPassComplete,
   onBack,
 }: Props) {
   const [todayIso] = useState(() => isoDay(new Date()));
   const [session, setSession] = useState<TrainerSession | null>(null);
   const { previewDrill, previewBpm, activeBeat, start, setBpm, stop } = useDrillPreview(engine);
+  const toast = useToastNotice(4000);
 
   const catalog = useMemo(
     () => buildDrillCatalog(EXERCISES, { songsProgress, lessonsProgress }),
@@ -126,6 +132,17 @@ export function TrainingPage({
     });
   }, []);
 
+  const handleDrillPassComplete = useCallback(
+    (report: WaitPassReport) => {
+      if (!session || !onDrillPassComplete) return;
+      const saved = onDrillPassComplete(session.drill, report);
+      if (!saved) return;
+      const stars = "★".repeat(saved.stars) + "☆".repeat(3 - saved.stars);
+      toast.show(`${stars} ${saved.accuracy}% • ${report.bpm} BPM`);
+    },
+    [onDrillPassComplete, session, toast],
+  );
+
   if (session && activePassage) {
     const warmup = session.queue
       ? {
@@ -136,22 +153,26 @@ export function TrainingPage({
       : undefined;
 
     return (
-      <WaitModeScreen
-        key={`${session.drill.id}-${session.bpm ?? session.drill.bpm}-${session.index}`}
-        passage={activePassage}
-        engine={engine}
-        colors={colors}
-        colored={colored}
-        initialEnabledPieces={initialEnabledPieces}
-        initialMetronome={initialMetronome}
-        noteStyle={noteStyle}
-        theme={theme}
-        backLabel="← Treinos"
-        warmup={warmup}
-        useUniversalStickingNotation={useUniversalStickingNotation}
-        onNoteStyle={onNoteStyle}
-        onBack={() => setSession(null)}
-      />
+      <>
+        <WaitModeScreen
+          key={`${session.drill.id}-${session.bpm ?? session.drill.bpm}-${session.index}`}
+          passage={activePassage}
+          engine={engine}
+          colors={colors}
+          colored={colored}
+          initialEnabledPieces={initialEnabledPieces}
+          initialMetronome={initialMetronome}
+          noteStyle={noteStyle}
+          theme={theme}
+          backLabel="← Treinos"
+          warmup={warmup}
+          useUniversalStickingNotation={useUniversalStickingNotation}
+          onPassComplete={handleDrillPassComplete}
+          onNoteStyle={onNoteStyle}
+          onBack={() => setSession(null)}
+        />
+        <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
+      </>
     );
   }
 

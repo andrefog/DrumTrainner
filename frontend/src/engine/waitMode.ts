@@ -1,3 +1,4 @@
+import type { SessionSummary } from "../judge/scoring";
 import type { StickingOrigin } from "../notation/sticking";
 import { LANE_ORDER } from "../render/laneLayout";
 import type { Hand, PieceId } from "../types/score";
@@ -86,6 +87,16 @@ export type WaitHitResult = {
   completedStep: boolean;
 };
 
+export type WaitPassReport = {
+  passNumber: number;
+  bpm: number;
+  totalSteps: number;
+  fluentSteps: number;
+  waitedSteps: number;
+  wrongHits: number;
+  accuracy: number;
+};
+
 export type WaitSnapshot = {
   status: WaitStatus;
   pageIndex: number;
@@ -99,8 +110,37 @@ export type WaitSnapshot = {
   pendingPieces: readonly PieceId[];
   satisfiedPieces: readonly PieceId[];
   completedStepIds: ReadonlySet<number>;
+  completedPasses: number;
+  lastPassReport: WaitPassReport | null;
   revision: number;
 };
+
+/** Pure accuracy formula for one completed Wait Mode pass (fluent = 100%, waited = 85%, wrong hits soften score). */
+export function computeWaitPassAccuracy(input: {
+  totalSteps: number;
+  fluentSteps: number;
+  waitedSteps: number;
+  wrongHits: number;
+}): number {
+  const total = Math.max(1, input.totalSteps);
+  const numerator = input.fluentSteps + input.waitedSteps * 0.85;
+  const denominator = total + Math.max(0, input.wrongHits) * 0.5;
+  return Math.max(0, Math.min(100, Math.round((numerator / denominator) * 100)));
+}
+
+/** Converts a completed WaitMode pass into a canonical SessionSummary for Learn & Drills persistence. */
+export function waitPassToSessionSummary(report: WaitPassReport): SessionSummary {
+  return {
+    score: report.fluentSteps * 100 + report.waitedSteps * 70,
+    accuracy: report.accuracy,
+    perfect: report.fluentSteps,
+    good: report.waitedSteps,
+    miss: report.wrongHits,
+    maxCombo: report.totalSteps,
+    averageMs: 0,
+    tendency: "no tempo",
+  };
+}
 
 const CHORD_GROUP_EPS_BEATS = 0.04;
 const EIGHTH_GRID_EPS = 0.06;
@@ -169,6 +209,11 @@ export class WaitModeEngine {
   /** Next integer beat to emit on the current page for the Web Audio metronome lookahead. */
   private _nextMetroBeat = 0;
   private _revision = 1;
+  private _waitedSteps = new Set<number>();
+  private _passCompletedSteps = 0;
+  private _passWrongHits = 0;
+  private _completedPasses = 0;
+  private _lastPassReport: WaitPassReport | null = null;
 
   constructor(passage: WaitPassage, options: WaitEngineOptions = {}) {
     this.passage = passage;
@@ -264,6 +309,9 @@ export class WaitModeEngine {
     this._waitingStepId = null;
     this._completedSteps.clear();
     this._stepHits.clear();
+    this._waitedSteps.clear();
+    this._passCompletedSteps = 0;
+    this._passWrongHits = 0;
     this._nextMetroBeat = 0;
     if (keepPlaying && nowSec != null) {
       this._status = "playing";
@@ -284,6 +332,9 @@ export class WaitModeEngine {
     this._waitingStepId = null;
     this._completedSteps.clear();
     this._stepHits.clear();
+    this._waitedSteps.clear();
+    this._passCompletedSteps = 0;
+    this._passWrongHits = 0;
     this._nextMetroBeat = 0;
     if (wasActive && nowSec != null) {
       this._status = "playing";
@@ -377,6 +428,7 @@ export class WaitModeEngine {
       if (step.pageBeat <= targetBeat + 1e-6) {
         if (this.isStepSatisfied(step, nowSec)) {
           this._completedSteps.add(step.id);
+          this._passCompletedSteps += 1;
           this._stepHits.delete(step.id);
           this.bump();
           continue;
@@ -385,12 +437,36 @@ export class WaitModeEngine {
         this._playheadBeat = step.pageBeat;
         this._status = "waiting";
         this._waitingStepId = step.id;
+        this._waitedSteps.add(step.id);
         this.bump();
         return true;
       }
     }
 
     if (targetBeat >= page.totalBeats) {
+      const wrappedFullPassage = this._pageIndex === this._pages.length - 1;
+      if (wrappedFullPassage && this._passCompletedSteps > 0) {
+        const totalSteps = this._passCompletedSteps;
+        const waitedSteps = Math.min(totalSteps, this._waitedSteps.size);
+        const fluentSteps = Math.max(0, totalSteps - waitedSteps);
+        const wrongHits = this._passWrongHits;
+        this._completedPasses += 1;
+        this._lastPassReport = {
+          passNumber: this._completedPasses,
+          bpm: this._bpm,
+          totalSteps,
+          fluentSteps,
+          waitedSteps,
+          wrongHits,
+          accuracy: computeWaitPassAccuracy({ totalSteps, fluentSteps, waitedSteps, wrongHits }),
+        };
+      }
+      if (wrappedFullPassage) {
+        this._waitedSteps.clear();
+        this._passCompletedSteps = 0;
+        this._passWrongHits = 0;
+      }
+
       const nextPageIndex = (this._pageIndex + 1) % this._pages.length;
       const overshootBeats = targetBeat - page.totalBeats;
       this._pageIndex = nextPageIndex;
@@ -408,6 +484,7 @@ export class WaitModeEngine {
           this._playheadBeat = step.pageBeat;
           this._status = "waiting";
           this._waitingStepId = step.id;
+          this._waitedSteps.add(step.id);
           break;
         }
       }
@@ -433,6 +510,9 @@ export class WaitModeEngine {
       return { accepted: true, matchedStepId: null, releasedWait: false, completedStep: false };
     }
     if (!step.required.includes(piece)) {
+      if (this._status === "playing" || this._status === "waiting") {
+        this._passWrongHits += 1;
+      }
       return { accepted: true, matchedStepId: null, releasedWait: false, completedStep: false };
     }
 
@@ -450,6 +530,7 @@ export class WaitModeEngine {
     let releasedWait = false;
     if (complete) {
       this._completedSteps.add(step.id);
+      this._passCompletedSteps += 1;
       this._stepHits.delete(step.id);
       if (this._status === "waiting" && this._waitingStepId === step.id) {
         this._status = "playing";
@@ -530,6 +611,8 @@ export class WaitModeEngine {
       pendingPieces,
       satisfiedPieces,
       completedStepIds: new Set(this._completedSteps),
+      completedPasses: this._completedPasses,
+      lastPassReport: this._lastPassReport,
       revision: this._revision,
     };
   }

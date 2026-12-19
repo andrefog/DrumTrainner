@@ -1,3 +1,4 @@
+import { extractWaitPassage, totalBarsInScore, type WaitPassage } from "../engine/waitPassage";
 import { createExercise } from "../editor/templates";
 import { isCymbalLane } from "../editor/lanes";
 import { emptySong } from "../editor/document";
@@ -62,6 +63,20 @@ export function lessonSong(lesson: Lesson, bpm = lesson.bpmMin): Song {
 
 export function lessonScore(lesson: Lesson, bpm = lesson.bpmMin): Score {
   return songToScore(lessonSong(lesson, bpm));
+}
+
+/** Converts a Learn lesson into the unified WaitPassage consumed by WaitModeScreen ("Treinar"). */
+export function lessonToWaitPassage(lesson: Lesson, bpm = lesson.bpmMin): WaitPassage {
+  const tempo = clampLessonBpm(lesson, bpm);
+  const score = lessonScore(lesson, tempo);
+  const totalBars = totalBarsInScore(score);
+  return extractWaitPassage({
+    title: lesson.title,
+    score,
+    startBar: 0,
+    endBar: Math.max(0, totalBars - 1),
+    bpm: tempo,
+  });
 }
 
 export function piecesInSong(song: Song): PieceId[] {
