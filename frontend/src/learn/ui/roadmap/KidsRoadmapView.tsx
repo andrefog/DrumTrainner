@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COPY } from "../../copy";
 import type { SessionSnapshot } from "../../session";
+import { DEFAULT_THEME_ID, type ThemeId } from "../../../theme/themes";
 import { FinalBossCard } from "../../../ui/FinalBossCard";
 import { PlatinumStar } from "../../../ui/PlatinumStar";
 import { Badge } from "../Badge";
@@ -84,6 +85,7 @@ const BIOME_PALETTE: readonly ChapterBiomeTheme[] = [
 
 export function KidsRoadmapView({
   model,
+  theme = DEFAULT_THEME_ID,
   tab,
   session,
   onTab,
@@ -97,6 +99,7 @@ export function KidsRoadmapView({
   mascotAssets,
 }: {
   model: RoadmapModel;
+  theme?: ThemeId;
   tab: KidsRoadmapTab;
   session: SessionSnapshot;
   onTab: (tab: KidsRoadmapTab) => void;
@@ -387,13 +390,21 @@ export function KidsRoadmapView({
                     style={{
                       left: chapter.kidsXStart,
                       width: chapter.kidsXEnd - chapter.kidsXStart,
-                      borderColor: biome.borderTint,
-                      background: `linear-gradient(180deg, ${biome.bgTop} 0%, ${biome.bgBottom} 100%)`,
+                      borderColor: `color-mix(in srgb, var(--dt-border-accent, ${biome.borderTint}) 55%, ${biome.borderTint})`,
+                      background: `linear-gradient(180deg, color-mix(in srgb, ${biome.accent} 10%, transparent) 0%, color-mix(in srgb, ${biome.accent} 22%, transparent) 100%)`,
                     }}
                   >
                     <svg className="kids-rm-hills" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true">
-                      <path d="M0 120 Q220 20 480 95 T1000 75 V180 H0 Z" fill={biome.hillBack} opacity="0.65" />
-                      <path d="M0 145 Q300 75 620 130 T1000 115 V180 H0 Z" fill={biome.hillFront} opacity="0.55" />
+                      <path
+                        d="M0 120 Q220 20 480 95 T1000 75 V180 H0 Z"
+                        fill={`color-mix(in srgb, var(--dt-brand-secondary, ${biome.hillBack}) 42%, ${biome.hillBack})`}
+                        opacity="0.45"
+                      />
+                      <path
+                        d="M0 145 Q300 75 620 130 T1000 115 V180 H0 Z"
+                        fill={`color-mix(in srgb, var(--dt-brand-primary, ${biome.hillFront}) 36%, ${biome.hillFront})`}
+                        opacity="0.35"
+                      />
                     </svg>
 
                     <div className="kids-rm-biome-head">
@@ -560,7 +571,7 @@ export function KidsRoadmapView({
                     top: "52%",
                   }}
                 >
-                  <FinalBossCard theme="infantil" stage="final-boss" variant="roadmap-node" onLaunch={onFinalBoss} />
+                  <FinalBossCard theme={theme} experienceMode="kids" stage="final-boss" variant="roadmap-node" onLaunch={onFinalBoss} />
                 </div>
               ) : null}
               {extraStageUnlocked && onExtraStage ? (
@@ -571,7 +582,7 @@ export function KidsRoadmapView({
                     top: "52%",
                   }}
                 >
-                  <FinalBossCard theme="infantil" stage="extra-stage" variant="roadmap-node" onLaunch={onExtraStage} />
+                  <FinalBossCard theme={theme} experienceMode="kids" stage="extra-stage" variant="roadmap-node" onLaunch={onExtraStage} />
                 </div>
               ) : null}
             </div>

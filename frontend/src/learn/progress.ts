@@ -1,6 +1,12 @@
 import type { SessionSummary } from "../judge/scoring";
-import { defaultPrefs, parseKind, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
-import type { ThemeId } from "../theme/themes";
+import { defaultPrefs, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
+import {
+  defaultThemeForExperienceMode,
+  migrateLegacyProfileTheme,
+  resolveThemeId,
+  type ExperienceMode,
+  type ThemeId,
+} from "../theme/themes";
 import {
   isMascotChoice,
   migrateLegacyAvatarToMascot,
@@ -37,6 +43,10 @@ export type PlayerProfile = {
   avatar: string;
   /** Linked mascot character or "random" for per-session shuffle. */
   mascotId: MascotChoice;
+  /** Pedagogical & gameplay ruleset (Hit Windows, adapted charts, gamification). */
+  experienceMode: ExperienceMode;
+  /** Visual appearance theme from `THEME_REGISTRY` (completely decoupled from `experienceMode`). */
+  themeId: ThemeId;
   kind: ProfileKind;
   createdAt: string;
   prefs: ProfilePrefs;
@@ -52,8 +62,10 @@ export type PlayerProfile = {
 export type ProfileDraft = {
   avatar?: string;
   mascotId?: MascotChoice;
+  experienceMode?: ExperienceMode;
+  themeId?: ThemeId;
   kind?: ProfileKind;
-  theme?: ThemeId;
+  theme?: ThemeId | string;
   leftHanded?: boolean;
 };
 
@@ -137,12 +149,23 @@ export class ProgressStore {
   create(rawName: string, draft: ProfileDraft = {}): PlayerResult {
     const named = normalizePlayerName(rawName);
     if (!named.ok) return named;
-    const kind = draft.theme ? (draft.theme === "infantil" ? "kid" : "adult") : parseKind(draft.kind);
+    const migrated = migrateLegacyProfileTheme({
+      experienceMode: draft.experienceMode,
+      kind: draft.kind,
+      themeId: draft.themeId,
+      legacyTheme: draft.theme,
+    });
+    const experienceMode = migrated.experienceMode;
+    const kind: ProfileKind = experienceMode === "adult" ? "adult" : "kid";
+    const themeId =
+      draft.themeId !== undefined || draft.theme !== undefined
+        ? migrated.themeId
+        : defaultThemeForExperienceMode(experienceMode);
     const basePrefs = defaultPrefs(kind);
     const prefs = parsePrefs(
       {
         ...basePrefs,
-        ...(draft.theme ? { theme: draft.theme } : {}),
+        theme: themeId,
         ...(draft.leftHanded !== undefined ? { leftHanded: draft.leftHanded } : {}),
       },
       kind,
@@ -160,6 +183,8 @@ export class ProgressStore {
       name: named.name,
       avatar: sanitizeAvatar(draft.avatar),
       mascotId,
+      experienceMode,
+      themeId,
       kind,
       createdAt: this.now().toISOString(),
       prefs,
@@ -218,6 +243,9 @@ export class ProgressStore {
     const player = this.state.players.find((item) => item.id === id);
     if (!player) return false;
     player.prefs = parsePrefs({ ...player.prefs, ...patch }, player.kind);
+    if (patch.theme !== undefined) {
+      player.themeId = player.prefs.theme;
+    }
     this.persist();
     return true;
   }
@@ -237,8 +265,10 @@ export class ProgressStore {
       name?: string;
       avatar?: string;
       mascotId?: MascotChoice;
+      experienceMode?: ExperienceMode;
+      themeId?: ThemeId;
       kind?: ProfileKind;
-      theme?: ThemeId;
+      theme?: ThemeId | string;
       leftHanded?: boolean;
     },
   ): PlayerResult {
@@ -251,27 +281,33 @@ export class ProgressStore {
     }
     if (patch.avatar !== undefined) player.avatar = sanitizeAvatar(patch.avatar);
     if (patch.mascotId !== undefined) player.mascotId = parseMascotChoice(patch.mascotId, player.mascotId);
-    const nextKind: ProfileKind | undefined = patch.theme
-      ? patch.theme === "infantil"
-        ? "kid"
-        : "adult"
-      : patch.kind;
-    if (nextKind && nextKind !== player.kind) {
+
+    const nextMode: ExperienceMode | undefined =
+      patch.experienceMode ?? (patch.kind ? (patch.kind === "adult" ? "adult" : "kids") : undefined);
+    const nextKind: ProfileKind | undefined = nextMode ? (nextMode === "adult" ? "adult" : "kid") : undefined;
+
+    if (nextMode && nextKind && nextKind !== player.kind) {
       const fresh = defaultPrefs(nextKind);
+      player.experienceMode = nextMode;
       player.kind = nextKind;
       player.prefs = {
         ...player.prefs,
-        theme: patch.theme ?? fresh.theme,
         pro: fresh.pro,
         judgeDifficulty: fresh.judgeDifficulty,
       };
-    } else if (patch.theme) {
-      player.prefs = { ...player.prefs, theme: patch.theme };
+    }
+
+    const requestedTheme = patch.themeId ?? patch.theme;
+    if (requestedTheme !== undefined) {
+      const resolved = resolveThemeId(requestedTheme, player.themeId);
+      player.themeId = resolved;
+      player.prefs = { ...player.prefs, theme: resolved };
     }
     if (patch.leftHanded !== undefined) {
       player.prefs = { ...player.prefs, leftHanded: patch.leftHanded };
     }
     player.prefs = parsePrefs(player.prefs, player.kind);
+    player.themeId = player.prefs.theme;
     this.persist();
     return { ok: true, player: clonePlayer(player) };
   }
@@ -506,19 +542,32 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
       if (id && clean) lessons[id] = clean;
     }
   }
-  const kind = parseKind(value.kind);
+  const rawPrefsTheme = isRecord(value.prefs) ? value.prefs.theme : undefined;
+  const migrated = migrateLegacyProfileTheme({
+    experienceMode: value.experienceMode,
+    kind: value.kind,
+    themeId: value.themeId,
+    legacyTheme: rawPrefsTheme,
+  });
+  const kind: ProfileKind = migrated.experienceMode === "adult" ? "adult" : "kid";
   const avatar = sanitizeAvatar(value.avatar);
   const mascotId: MascotChoice = isMascotChoice(value.mascotId)
     ? value.mascotId
     : migrateLegacyAvatarToMascot(value.avatar, kind);
+  const prefs = parsePrefs(
+    isRecord(value.prefs) ? { ...value.prefs, theme: migrated.themeId } : { theme: migrated.themeId },
+    kind,
+  );
   return {
     id: value.id,
     name: value.name.trim(),
     avatar,
     mascotId,
+    experienceMode: migrated.experienceMode,
+    themeId: migrated.themeId,
     kind,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
-    prefs: parsePrefs(value.prefs, kind),
+    prefs,
     lessons,
     songs: sanitizeSongs(value.songs),
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],

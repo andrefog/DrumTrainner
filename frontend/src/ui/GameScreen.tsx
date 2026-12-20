@@ -30,7 +30,7 @@ import {
 import { scoreById } from "../score/catalog";
 import { shouldBoostFinalBossRockMood } from "../score/finalBoss";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
-import type { ThemeId } from "../theme/themes";
+import { type ExperienceMode, type ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
 import { useMascotMood } from "./mascot/useMascotMood";
 import { resolveMascotForSession, type MascotChoice } from "./mascot/mood";
@@ -58,6 +58,7 @@ export function GameScreen({
   colors,
   covered,
   onMenu,
+  experienceMode = "adult",
   theme,
   mascotChoice = "random",
   useUniversalStickingNotation = true,
@@ -86,6 +87,7 @@ export function GameScreen({
   colors: PieceColors;
   covered: boolean;
   onMenu: () => void;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   mascotChoice?: MascotChoice;
   useUniversalStickingNotation?: boolean;
@@ -106,12 +108,13 @@ export function GameScreen({
   onToggleFavorite?: () => void;
 }) {
   const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
+  const isKidsMode = experienceMode === "kids";
   const shellRef = useRef<HTMLDivElement>(null);
   const [auxSheetWanted, setAuxSheetWanted] = useState(true);
   const budget = useViewportLayoutBudget(shellRef, {
     mode: trainer.mode,
     auxSheetWanted,
-    mascotEnabled: theme === "infantil" && trainer.mode === "rockband" && !hud.countIn,
+    mascotEnabled: isKidsMode && trainer.mode === "rockband" && !hud.countIn,
   });
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
   const [waitPassage, setWaitPassage] = useState<WaitPassage | null>(null);
@@ -164,14 +167,15 @@ export function GameScreen({
 
   useLayoutEffect(() => {
     engine.setStageTheme(theme);
+    engine.setExperienceMode(experienceMode);
     const sky = skyRef.current;
-    if (theme !== "infantil" || !sky) {
+    if (!isKidsMode || trainer.mode === "staff" || !sky) {
       engine.render.detachSky();
       return;
     }
     engine.render.attachSky(sky);
     return () => engine.render.detachSky();
-  }, [engine, theme]);
+  }, [engine, experienceMode, isKidsMode, theme, trainer.mode]);
 
   useLayoutEffect(() => {
     const fg = fgRef.current;
@@ -245,7 +249,7 @@ export function GameScreen({
   }, [trainer.mode, stageSize.width, stageSize.height, foldedLanes.length]);
 
   const showPerspectiveMascot =
-    theme === "infantil" &&
+    isKidsMode &&
     trainer.mode === "rockband" &&
     !hud.countIn &&
     perspectiveHudSlot?.placement === "perspective-corner";
@@ -440,6 +444,7 @@ export function GameScreen({
         freeBpm={trainer.bpm}
         hasAudio={hasAudio}
         metronome={trainer.metronome}
+        experienceMode={experienceMode}
         theme={theme}
         handsActive={handsActive}
         handsAuto={handsAuto}
@@ -475,7 +480,7 @@ export function GameScreen({
             notice={trainer.guideNotice}
             progress={separating ? trainer.separateDetail : ""}
             blocked={trainer.separateBlocked || trainer.separateHint}
-            iconTheme={bandIconTheme(theme)}
+            iconTheme={bandIconTheme(theme, experienceMode)}
             onMute={trainer.toggleTrackMute}
             onSolo={trainer.toggleTrackSolo}
             onGuide={onGuide}
@@ -517,7 +522,7 @@ export function GameScreen({
         data-screen="play"
         style={visible === "both" ? { gridTemplateColumns: budget.splitColumns } : undefined}
       >
-        {theme === "infantil" ? <canvas ref={skyRef} className="stage-sky" aria-hidden="true" /> : null}
+        {isKidsMode && trainer.mode !== "staff" ? <canvas ref={skyRef} className="stage-sky" aria-hidden="true" /> : null}
         <section
           className={`highway-pane${trainer.mode === "staff" ? " is-sheet" : ""}`}
           data-highway={trainer.mode}
@@ -557,6 +562,7 @@ export function GameScreen({
                 hud={hud}
                 pro={pro}
                 anchor={anchor}
+                experienceMode={experienceMode}
                 theme={theme}
                 mascot={null}
                 expression={mascotExpression}
@@ -576,6 +582,7 @@ export function GameScreen({
               hud={hud}
               pro={pro}
               anchor={anchor}
+              experienceMode={experienceMode}
               theme={theme}
               mascot={null}
               expression={mood.expression}
@@ -602,6 +609,7 @@ export function GameScreen({
             clock={engine.clock}
             selection={activeSelection}
             enabledPieces={activePieces}
+            experienceMode={experienceMode}
             theme={theme}
             showSticking={handsActive}
             useUniversalStickingNotation={useUniversalStickingNotation}
@@ -641,6 +649,7 @@ export function GameScreen({
         initialEnabledPieces={activePieces}
         initialMetronome={trainer.metronome}
         noteStyle={noteStyle}
+        experienceMode={experienceMode}
         theme={theme}
         useUniversalStickingNotation={useUniversalStickingNotation}
         leftHanded={leftHanded}

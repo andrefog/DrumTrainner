@@ -1,5 +1,5 @@
 import type { ProfileKind } from "../profiles/prefs";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import type { Judgment } from "../types/score";
 
 export type HitWindowPresetId = "adult" | "kid";
@@ -68,8 +68,12 @@ export function getHitWindows(preset: HitWindowPresetId = DEFAULT_HIT_WINDOW_PRE
   return HIT_WINDOWS[preset] ?? HIT_WINDOWS.adult;
 }
 
-export function hitWindowPresetForTheme(theme: ThemeId): HitWindowPresetId {
-  return theme === "infantil" ? "kid" : "adult";
+export function hitWindowPresetForExperienceMode(mode: ExperienceMode): HitWindowPresetId {
+  return mode === "kids" ? "kid" : "adult";
+}
+
+export function hitWindowPresetForTheme(theme: ThemeId | string): HitWindowPresetId {
+  return getThemeById(theme).category === "kids" ? "kid" : "adult";
 }
 
 export function hitWindowPresetForKind(kind: ProfileKind): HitWindowPresetId {

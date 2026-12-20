@@ -31,10 +31,10 @@ export function DrillStaffPreview({
   const topY = 17;
   const gap = 7.2;
   const span = Math.max(1, quarters);
-  const staffColor = isDark ? "rgba(255,255,255,0.20)" : "rgba(15,23,42,0.22)";
-  const barColor = isDark ? "rgba(255,255,255,0.46)" : "rgba(15,23,42,0.46)";
-  const handColorR = isDark ? "#7dd3fc" : "#1d4ed8";
-  const handColorL = isDark ? "#f9a8d4" : "#be185d";
+  const staffColor = `var(--dt-staff-line, ${isDark ? "rgba(255,255,255,0.20)" : "rgba(15,23,42,0.22)"})`;
+  const barColor = `var(--dt-staff-barline, ${isDark ? "rgba(255,255,255,0.46)" : "rgba(15,23,42,0.46)"})`;
+  const handColorR = `var(--dt-sticking-r, ${isDark ? "#7dd3fc" : "#1d4ed8"})`;
+  const handColorL = `var(--dt-sticking-l, ${isDark ? "#f9a8d4" : "#be185d"})`;
 
   // For flams, show sticking under the primary accented stroke to avoid overlapping two letters 60ms apart
   const hasGracePairs = hasHands && notes.some((n) => n.graceHand != null);

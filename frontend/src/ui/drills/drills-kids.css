@@ -1,16 +1,16 @@
 /* Kids Drills ("Estúdio de Treinos") — Edge-to-Edge, Touch-First, Visual-First Infantil Theme */
 
 .kids-drills {
-  --kids-display: "Fredoka", var(--font-ui), system-ui, sans-serif;
+  --kids-display: var(--dt-font-display, "Fredoka", var(--font-ui), system-ui, sans-serif);
   position: fixed;
   inset: 0;
   z-index: 24;
   width: 100%;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #dff4ff 0%, #eef9ff 42%, #fff9ec 100%);
-  color: #1e293b;
-  font-family: var(--font-ui), system-ui, sans-serif;
+  background: var(--dt-bg-app, linear-gradient(180deg, #dff4ff 0%, #eef9ff 42%, #fff9ec 100%));
+  color: var(--dt-text-primary, #1e293b);
+  font-family: var(--dt-font-body, var(--font-ui), system-ui, sans-serif);
   overflow: hidden;
 }
 
@@ -32,8 +32,8 @@
 .kids-drills-header {
   flex-shrink: 0;
   width: 100%;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 3px solid #7dd3fc;
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.96));
+  border-bottom: 3px solid var(--dt-border-accent, #7dd3fc);
   box-shadow: 0 4px 14px rgba(14, 116, 144, 0.08);
   z-index: 4;
 }
@@ -57,20 +57,20 @@
   min-height: 46px;
   padding: 0 18px;
   border-radius: 999px;
-  border: 2.5px solid #0284c7;
-  background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%);
-  color: #0369a1;
+  border: 2.5px solid var(--dt-brand-primary, #0284c7);
+  background: var(--dt-card-bg, linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%));
+  color: var(--dt-brand-primary, #0369a1);
   font-family: var(--kids-display);
   font-size: 20px;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 0 #0284c7;
+  box-shadow: 0 4px 0 var(--dt-brand-primary, #0284c7);
   transition: transform 90ms ease, box-shadow 90ms ease;
 }
 
 .kids-drills-back:active {
   transform: translateY(2px) scale(0.97);
-  box-shadow: 0 2px 0 #0284c7;
+  box-shadow: 0 2px 0 var(--dt-brand-primary, #0284c7);
 }
 
 .kids-drills-brand {
@@ -83,9 +83,9 @@
   width: 42px;
   height: 42px;
   border-radius: 15px;
-  background: linear-gradient(180deg, #ff8f70 0%, #ff5a45 100%);
-  border: 2.5px solid #c93725;
-  box-shadow: 0 3px 0 #c93725;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dt-brand-primary, #ff5a45) 75%, #ffffff) 0%, var(--dt-brand-primary, #ff5a45) 100%);
+  border: 2.5px solid var(--dt-brand-primary-hover, #c93725);
+  box-shadow: 0 3px 0 var(--dt-brand-primary-hover, #c93725);
   display: grid;
   place-items: center;
   font-size: 22px;
@@ -98,7 +98,7 @@
   font-size: 22px;
   font-weight: 800;
   line-height: 1.1;
-  color: #0f172a;
+  color: var(--dt-text-primary, #0f172a);
 }
 
 .kids-drills-counter {
@@ -160,12 +160,12 @@
   min-height: 92px;
   padding: 12px 10px 10px;
   border-radius: 24px;
-  border: 3px solid color-mix(in srgb, var(--island-dark) 48%, #ffffff);
-  background: #ffffff;
-  color: #1e293b;
+  border: 3px solid color-mix(in srgb, var(--island-dark) 48%, var(--dt-border, #ffffff));
+  background: var(--dt-card-bg, #ffffff);
+  color: var(--dt-text-primary, #1e293b);
   font-family: var(--kids-display);
   cursor: pointer;
-  box-shadow: 0 6px 0 color-mix(in srgb, var(--island-accent) 32%, #cbd5e1);
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--island-accent) 32%, var(--dt-border, #cbd5e1));
   transition: transform 100ms ease, box-shadow 100ms ease, background 120ms ease;
 }
 
@@ -231,10 +231,15 @@
   align-items: center;
   gap: 16px 20px;
   padding: 14px 20px;
-  border-radius: 26px;
-  background: linear-gradient(135deg, #fff4d6 0%, #ffe6b3 55%, #ffd9c7 100%);
-  border: 3px solid #f59e0b;
-  box-shadow: 0 6px 0 #d97706, 0 12px 24px rgba(217, 119, 6, 0.14);
+  border-radius: var(--dt-radius-card, 26px);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--dt-brand-accent, #fbbf24) 22%, var(--dt-card-bg, #ffffff)) 0%,
+    color-mix(in srgb, var(--dt-brand-secondary, #a855f7) 18%, var(--dt-card-bg, #ffffff)) 55%,
+    color-mix(in srgb, var(--dt-brand-primary, #f97316) 18%, var(--dt-card-bg, #ffffff)) 100%
+  );
+  border: 3px solid var(--dt-border-accent, #f59e0b);
+  box-shadow: 0 6px 0 var(--dt-brand-primary, #d97706), var(--dt-shadow-card, 0 12px 24px rgba(217, 119, 6, 0.14));
   box-sizing: border-box;
 }
 
@@ -242,8 +247,8 @@
   width: 88px;
   height: 88px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 3px solid #fbbf24;
+  background: var(--dt-card-bg, rgba(255, 255, 255, 0.88));
+  border: 3px solid var(--dt-border-accent, #fbbf24);
   display: grid;
   place-items: center;
   padding: 5px;
@@ -277,9 +282,9 @@
   gap: 5px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #f59e0b;
-  color: #b45309;
+  background: var(--dt-card-bg, #ffffff);
+  border: 2px solid var(--dt-border-accent, #f59e0b);
+  color: var(--dt-brand-primary, #b45309);
   font-family: var(--kids-display);
   font-size: 12.5px;
   font-weight: 800;
@@ -290,7 +295,7 @@
   font-family: var(--kids-display);
   font-size: 21px;
   font-weight: 800;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   line-height: 1.15;
 }
 
@@ -332,17 +337,17 @@
   min-height: 60px;
   padding: 0 24px;
   border-radius: 22px;
-  border: 3px solid #c93725;
-  background: linear-gradient(180deg, #ff8566 0%, #ff5540 100%);
-  color: #ffffff;
+  border: 3px solid var(--dt-brand-primary-hover, #c93725);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dt-brand-primary, #ff5540) 76%, #ffffff) 0%, var(--dt-brand-primary, #ff5540) 100%);
+  color: var(--dt-text-on-primary, #ffffff);
   cursor: pointer;
-  box-shadow: 0 6px 0 #c93725;
+  box-shadow: 0 6px 0 var(--dt-brand-primary-hover, #c93725);
   transition: transform 95ms ease, box-shadow 95ms ease;
 }
 
 .kids-daily-play-btn:active {
   transform: translateY(3px) scale(0.97);
-  box-shadow: 0 2px 0 #c93725;
+  box-shadow: 0 2px 0 var(--dt-brand-primary-hover, #c93725);
 }
 
 /* Purely Visual Filter Bar */
@@ -372,18 +377,18 @@
   font-family: var(--kids-display);
   font-size: 20px;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--dt-text-primary, #0f172a);
 }
 
 .kids-section-pill {
   padding: 4px 11px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #cbd5e1;
+  background: var(--dt-card-bg, #ffffff);
+  border: 2px solid var(--dt-border, #cbd5e1);
   font-family: var(--kids-display);
   font-size: 13px;
   font-weight: 800;
-  color: #475569;
+  color: var(--dt-text-secondary, #475569);
 }
 
 .kids-diff-pills {
@@ -409,11 +414,11 @@
   min-height: 48px;
   padding: 0 16px;
   border-radius: 18px;
-  border: 2.5px solid #cbd5e1;
-  background: #ffffff;
+  border: 2.5px solid var(--dt-border, #cbd5e1);
+  background: var(--dt-card-bg, #ffffff);
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 4px 0 #cbd5e1;
+  box-shadow: 0 4px 0 var(--dt-border, #cbd5e1);
   transition: transform 95ms ease, box-shadow 95ms ease, background-color 110ms ease, border-color 110ms ease;
 }
 
@@ -430,10 +435,10 @@
 }
 
 .kids-diff-pill.is-active {
-  background: #0ea5e9;
-  border-color: #0369a1;
-  color: #ffffff;
-  box-shadow: 0 4px 0 #0369a1;
+  background: var(--dt-brand-primary, #0ea5e9);
+  border-color: var(--dt-brand-primary-hover, #0369a1);
+  color: var(--dt-text-on-primary, #ffffff);
+  box-shadow: 0 4px 0 var(--dt-brand-primary-hover, #0369a1);
 }
 
 .kids-diff-pill.is-easy.is-active {
@@ -479,10 +484,10 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border-radius: 26px;
-  background: #ffffff;
-  border: 3px solid #dbe4f0;
-  box-shadow: 0 7px 0 #cbd5e1, 0 10px 22px rgba(15, 23, 42, 0.06);
+  border-radius: var(--dt-radius-card, 26px);
+  background: var(--dt-card-bg, #ffffff);
+  border: 3px solid var(--dt-border, #dbe4f0);
+  box-shadow: 0 7px 0 var(--dt-border, #cbd5e1), var(--dt-shadow-card, 0 10px 22px rgba(15, 23, 42, 0.06));
   cursor: pointer;
   transition: transform 95ms ease, border-color 110ms ease, box-shadow 110ms ease;
 }
@@ -515,8 +520,8 @@
   width: 46px;
   height: 46px;
   border-radius: 15px;
-  background: #f8fafc;
-  border: 2px solid #e2e8f0;
+  background: var(--dt-elevated-bg, #f8fafc);
+  border: 2px solid var(--dt-border, #e2e8f0);
   display: grid;
   place-items: center;
 }
@@ -551,7 +556,7 @@
   font-size: 19px;
   font-weight: 800;
   line-height: 1.2;
-  color: #0f172a;
+  color: var(--dt-text-primary, #0f172a);
 }
 
 .kids-card-visual-tags {
@@ -603,22 +608,22 @@
   gap: 6px;
   padding: 10px;
   border-radius: 18px;
-  background: #f8fafc;
-  border: 2px solid #e2e8f0;
+  background: var(--dt-elevated-bg, #f8fafc);
+  border: 2px solid var(--dt-border, #e2e8f0);
 }
 
 .kids-beat-strip.is-compact {
   padding: 6px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.85);
-  border-color: #fbbf24;
+  background: var(--dt-card-bg, rgba(255, 255, 255, 0.85));
+  border-color: var(--dt-border-accent, #fbbf24);
 }
 
 .kids-beat-cell {
   min-height: 40px;
   border-radius: 11px;
-  background: #ffffff;
-  border: 1.5px solid #e2e8f0;
+  background: var(--dt-card-bg, #ffffff);
+  border: 1.5px solid var(--dt-border, #e2e8f0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -630,8 +635,8 @@
 }
 
 .kids-beat-cell.is-downbeat {
-  background: #f0f9ff;
-  border-color: #bae6fd;
+  background: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 12%, var(--dt-card-bg, #ffffff));
+  border-color: var(--dt-border-accent, #bae6fd);
 }
 
 .kids-beat-dots {
@@ -706,11 +711,11 @@
   min-height: 50px;
   padding: 0 18px;
   border-radius: 18px;
-  border: 2.5px solid #38bdf8;
-  background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
-  color: #0284c7;
+  border: 2.5px solid var(--dt-brand-primary, #38bdf8);
+  background: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 14%, var(--dt-card-bg, #ffffff));
+  color: var(--dt-brand-primary, #0284c7);
   cursor: pointer;
-  box-shadow: 0 4px 0 #38bdf8;
+  box-shadow: 0 4px 0 var(--dt-brand-primary, #38bdf8);
   transition: transform 95ms ease, box-shadow 95ms ease, background-color 110ms ease;
 }
 
@@ -744,8 +749,8 @@
 .kids-empty-state {
   padding: 36px 24px;
   border-radius: 26px;
-  background: #ffffff;
-  border: 3px dashed #cbd5e1;
+  background: var(--dt-card-bg, #ffffff);
+  border: 3px dashed var(--dt-border, #cbd5e1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -764,14 +769,14 @@
   min-height: 50px;
   padding: 0 22px;
   border-radius: 18px;
-  border: 2.5px solid #0284c7;
-  background: #e0f2fe;
-  color: #0369a1;
+  border: 2.5px solid var(--dt-brand-primary, #0284c7);
+  background: color-mix(in srgb, var(--dt-brand-primary, #0284c7) 14%, var(--dt-card-bg, #ffffff));
+  color: var(--dt-brand-primary, #0369a1);
   font-family: var(--kids-display);
   font-size: 16px;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 0 #0284c7;
+  box-shadow: 0 4px 0 var(--dt-brand-primary, #0284c7);
 }
 
 .kids-empty-reset:active {

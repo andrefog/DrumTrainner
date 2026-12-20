@@ -13,13 +13,13 @@ import { browserPrefs } from "../prefs/uiPrefs";
 
 const storage: ColorStorage = browserPrefs;
 
-/** Resolved sticker colors for one kit. Reads storage only when the kit or a swatch changes. */
-export function usePieceColors(profile: KitProfileId) {
+/** Resolved sticker colors for one kit, using the active theme's voice palette as default base. */
+export function usePieceColors(profile: KitProfileId, themeVoices?: Partial<Record<PieceId, string>>) {
   const [tick, setTick] = useState(0);
   const colors = useMemo<PieceColors>(() => {
     void tick;
-    return resolveColors(readOverrides(storage, profile));
-  }, [profile, tick]);
+    return resolveColors(readOverrides(storage, profile), themeVoices);
+  }, [profile, themeVoices, tick]);
   const setColor = useCallback(
     (piece: PieceId, hex: string) => {
       writeColor(storage, profile, piece, hex);

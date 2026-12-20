@@ -1,100 +1,77 @@
-export type ThemeId = "claro" | "escuro" | "infantil";
+import { applyThemeToRoot, themeCssVariables } from "./applyTheme";
+import {
+  DEFAULT_THEME_ID,
+  defaultThemeForExperienceMode,
+  getAllThemes,
+  getThemeById,
+  getThemesByCategory,
+  isLegacyThemeId,
+  isThemeId,
+  migrateLegacyProfileTheme,
+  resolveThemeId,
+  THEME_IDS,
+  THEME_REGISTRY,
+} from "./themeRegistry";
+import {
+  CANONICAL_HIGHWAY_VOICES,
+  type ExperienceMode,
+  type HighwayVoiceId,
+  type LegacyThemeId,
+  type ThemeBackdropPattern,
+  type ThemeButtonStyle,
+  type ThemeCategory,
+  type ThemeColorScheme,
+  type ThemeDefinition,
+  type ThemeId,
+  type ThemeMascotFrameStyle,
+  type ThemeTokens,
+} from "./types";
 
-export type ThemeTokens = {
-  bg: string;
-  text: string;
-  muted: string;
-  control: string;
-  controlText: string;
-  line: string;
-  accent: string;
-  sheet: string;
-  sheetInk: string;
-  play: string;
-  playText: string;
-  playhead: string;
-  stage: string;
-  glowA: string;
-  glowB: string;
-  glowC: string;
-  /** Text-safe green. Decorations may use a brighter grass. */
-  green: string;
-  sky: string;
-  grass: string;
+export {
+  applyThemeToRoot,
+  CANONICAL_HIGHWAY_VOICES,
+  DEFAULT_THEME_ID,
+  defaultThemeForExperienceMode,
+  getAllThemes,
+  getThemeById,
+  getThemesByCategory,
+  isLegacyThemeId,
+  isThemeId,
+  migrateLegacyProfileTheme,
+  resolveThemeId,
+  THEME_IDS,
+  THEME_REGISTRY,
+  themeCssVariables,
 };
 
-export const THEME_IDS: readonly ThemeId[] = ["claro", "escuro", "infantil"];
+export type {
+  ExperienceMode,
+  HighwayVoiceId,
+  LegacyThemeId,
+  ThemeBackdropPattern,
+  ThemeButtonStyle,
+  ThemeCategory,
+  ThemeColorScheme,
+  ThemeDefinition,
+  ThemeId,
+  ThemeMascotFrameStyle,
+  ThemeTokens,
+};
 
+/** Backwards-compatible map of solid WCAG base tokens indexed by `ThemeId`. */
 export const THEMES: Record<ThemeId, ThemeTokens> = {
-  claro: {
-    bg: "#ffffff",
-    text: "#1c1917",
-    muted: "#44403c",
-    control: "#ffffff",
-    controlText: "#1c1917",
-    line: "#d6d3d1",
-    accent: "#5b21b6",
-    sheet: "#ffffff",
-    sheetInk: "#1c1917",
-    play: "#5b21b6",
-    playText: "#ffffff",
-    playhead: "#be123c",
-    stage: "#4a5768",
-    glowA: "#ffffff",
-    glowB: "#ffffff",
-    glowC: "#ffffff",
-    green: "#166534",
-    sky: "#ffffff",
-    grass: "#ffffff",
-  },
-  escuro: {
-    bg: "#14121c",
-    text: "#f7f4ec",
-    muted: "#e4dcc8",
-    control: "#2a2640",
-    controlText: "#f7f4ec",
-    line: "#6d6890",
-    accent: "#e9d5ff",
-    sheet: "#1b1730",
-    sheetInk: "#f7f4ec",
-    play: "#6d28d9",
-    playText: "#ffffff",
-    playhead: "#fb7185",
-    stage: "#121826",
-    glowA: "#14121c",
-    glowB: "#14121c",
-    glowC: "#14121c",
-    green: "#bbf7d0",
-    sky: "#14121c",
-    grass: "#14121c",
-  },
-  infantil: {
-    bg: "#e7f6ff",
-    text: "#10243f",
-    muted: "#1d3f73",
-    control: "#ffffff",
-    controlText: "#10243f",
-    line: "#f6c445",
-    accent: "#0b4f9c",
-    sheet: "#ffffff",
-    sheetInk: "#10243f",
-    play: "#c62828",
-    playText: "#ffffff",
-    playhead: "#c62828",
-    stage: "#5b46e0",
-    glowA: "#ffe14a",
-    glowB: "#4da3ff",
-    glowC: "#ff5a5a",
-    green: "#146c36",
-    sky: "#7ec8ff",
-    grass: "#2f9e44",
-  },
+  "kids-sky": THEME_REGISTRY["kids-sky"].legacyTokens,
+  "kids-pink-pop": THEME_REGISTRY["kids-pink-pop"].legacyTokens,
+  "studio-dark": THEME_REGISTRY["studio-dark"].legacyTokens,
+  "studio-light": THEME_REGISTRY["studio-light"].legacyTokens,
 };
 
+/** Backwards-compatible PT-BR label map indexed by `ThemeId`. */
 export const THEME_LABEL: Record<ThemeId, string> = {
-  claro: "Claro",
-  escuro: "Escuro",
-  infantil: "Infantil",
+  "kids-sky": THEME_REGISTRY["kids-sky"].label,
+  "kids-pink-pop": THEME_REGISTRY["kids-pink-pop"].label,
+  "studio-dark": THEME_REGISTRY["studio-dark"].label,
+  "studio-light": THEME_REGISTRY["studio-light"].label,
 };
 
 export function themeTextPairs(theme: ThemeTokens): { name: string; fg: string; bg: string }[] {

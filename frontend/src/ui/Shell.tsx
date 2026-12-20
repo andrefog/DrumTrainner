@@ -6,7 +6,7 @@ import { sngFileName, type DrumChartHit } from "../enchor/map";
 import { waitPassToSessionSummary } from "../engine/waitMode";
 import type { KitProfileId } from "../input/kitProfile";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
-import { hitWindowPresetForTheme } from "../judge/hitWindows";
+import { hitWindowPresetForExperienceMode } from "../judge/hitWindows";
 import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
 import { STAR_RULES } from "../learn/stars";
@@ -22,7 +22,7 @@ import {
 import { readShelfState } from "../songs/shelfStore";
 import { useSongShelf, type SongPayloadInput } from "../songs/useSongShelf";
 import type { Song } from "../song/types";
-import { KidBackdrop } from "./kid/KidBackdrop";
+import { ThemeBackdrop } from "../theme/ThemeBackdrop";
 import { scoreById } from "../score/catalog";
 import {
   EXTRA_STAGE_AUDIO,
@@ -31,12 +31,13 @@ import {
   FINAL_BOSS_AUDIO,
   FINAL_BOSS_ID,
   FINAL_BOSS_TITLE,
-  extraStageSongForTheme,
-  finalBossSongForTheme,
+  extraStageSongForExperienceMode,
+  finalBossSongForExperienceMode,
   isPerfectFinalBossClear,
 } from "../score/finalBoss";
 import { ThemeProvider } from "../theme/ThemeProvider";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
+import { resolveProfileExperienceMode, resolveProfileTheme } from "../profiles/profileSummary";
 import type { VisualMode } from "../types/score";
 import { filesToNamed } from "../import/ChartImport";
 import { clearAppCache, downloadBackupFile, exportAppBackup, parseAppBackup } from "../prefs/backup";
@@ -94,24 +95,23 @@ export function Shell() {
   const [menuError, setMenuError] = useState("");
   const [mapRev, setMapRev] = useState(0);
   const [colorProfile, setColorProfile] = useState<KitProfileId>("generic");
-  const { colors, setColor, reset } = usePieceColors(colorProfile);
   const applied = useRef<{ id: string; engine: typeof trainer.engine } | null>(null);
   const player = profiles.active;
   const activeProfileId = player?.id ?? null;
   const activeSongEntry = activeSongHolder.profileId === activeProfileId ? activeSongHolder.entry : null;
   const shelf = useSongShelf(activeProfileId);
-  const rawTheme: ThemeId = player?.prefs.theme ?? "infantil";
-  const theme: ThemeId =
-    player?.kind === "adult"
-      ? rawTheme === "infantil" ? "claro" : rawTheme
-      : "infantil";
+  const experienceMode: ExperienceMode = player ? resolveProfileExperienceMode(player) : "kids";
+  const theme: ThemeId = player ? resolveProfileTheme(player) : "kids-sky";
+  const themeDef = getThemeById(theme);
+  const { colors, setColor, reset } = usePieceColors(colorProfile, themeDef.highway.voices);
+  const isKidsMode = experienceMode === "kids";
   // Region detection only chose the festive calendar. It stays off with activeFestivity.
   const festivity = activeFestivity(player?.prefs.festivity ?? "auto", new Date(), "outro");
   const [infantilCount] = useState(pickCountCharacter);
-  const character = theme === "infantil" ? infantilCount : resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
+  const character = isKidsMode ? infantilCount : resolveCountCharacter(player?.prefs.countCharacter ?? "auto", theme);
   const accessory = festivity === "natal" ? "hat" as const : null;
   const subtle = Boolean(player?.prefs.pro);
-  const visualEffects = theme === "infantil" ? (player?.prefs.visualEffects ?? true) : true;
+  const visualEffects = isKidsMode ? (player?.prefs.visualEffects ?? true) : true;
   const judgeDifficulty: JudgeDifficultyId = player?.prefs.judgeDifficulty ?? DEFAULT_JUDGE_DIFFICULTY;
   const playing = trainer.hud.playing;
   useEffect(() => {
@@ -121,8 +121,8 @@ export function Shell() {
     trainer.engine.setJudgeDifficulty(judgeDifficulty);
   }, [trainer.engine, judgeDifficulty]);
   useEffect(() => {
-    trainer.engine.setHitWindowPreset(hitWindowPresetForTheme(theme));
-  }, [trainer.engine, theme]);
+    trainer.engine.setHitWindowPreset(hitWindowPresetForExperienceMode(experienceMode));
+  }, [trainer.engine, experienceMode]);
   useEffect(() => {
     trainer.engine.applyGlobalSettings(global.settings);
   }, [trainer.engine, global.settings, trainer.hud.midiDevices]);
@@ -395,7 +395,7 @@ export function Shell() {
     setDrills(false);
     setLearning(false);
     setMenuError("");
-    const bossSong = finalBossSongForTheme(theme);
+    const bossSong = finalBossSongForExperienceMode(experienceMode);
     const id = localChartSongId(FINAL_BOSS_ID);
     const savedPrefs = shelf.entryById(id)?.prefs;
     await trainer.openImported(bossSong, FINAL_BOSS_AUDIO, savedPrefs);
@@ -408,7 +408,7 @@ export function Shell() {
     const payload: SongPayloadInput = { kind: "local", song: bossSong };
     setActiveSongHolder({ profileId: activeProfileId, entry });
     activePayloadRef.current = payload;
-  }, [activeProfileId, shelf, startTheme, theme, trainer]);
+  }, [activeProfileId, experienceMode, shelf, startTheme, trainer]);
 
   const openExtraStage = useCallback(async () => {
     if (!player?.extraStageUnlocked) return;
@@ -417,7 +417,7 @@ export function Shell() {
     setDrills(false);
     setLearning(false);
     setMenuError("");
-    const extraSong = extraStageSongForTheme(theme);
+    const extraSong = extraStageSongForExperienceMode(experienceMode);
     const id = localChartSongId(EXTRA_STAGE_ID);
     const savedPrefs = shelf.entryById(id)?.prefs;
     await trainer.openImported(extraSong, EXTRA_STAGE_AUDIO, savedPrefs);
@@ -430,7 +430,7 @@ export function Shell() {
     const payload: SongPayloadInput = { kind: "local", song: extraSong };
     setActiveSongHolder({ profileId: activeProfileId, entry });
     activePayloadRef.current = payload;
-  }, [activeProfileId, player?.extraStageUnlocked, shelf, startTheme, theme, trainer]);
+  }, [activeProfileId, experienceMode, player?.extraStageUnlocked, shelf, startTheme, trainer]);
 
   // Unlock secret Extra Stage when active profile clears Final Boss with 100% Perfect
   const lastCheckedSummarySeqRef = useRef(0);
@@ -470,10 +470,21 @@ export function Shell() {
   }, [currentSongEntry, shelf, trainer]);
 
   return (
-    <ThemeProvider theme={theme}>
-      {theme === "infantil" ? <KidBackdrop quiet={playing} /> : null}
+    <ThemeProvider theme={theme} experienceMode={experienceMode}>
+      <ThemeBackdrop theme={themeDef} variant="gameplay" quiet={playing} fixed />
       <SeasonalLayer id={festivity} subtle={subtle || playing} still={playing} />
-      <div id="app" data-pro={player?.prefs.pro ? "on" : "off"} data-note-style={ui.noteStyle} data-theme={theme} data-playing={playing ? "1" : "0"} data-festivity={festivity ?? "off"}>
+      <div
+        id="app"
+        data-pro={player?.prefs.pro ? "on" : "off"}
+        data-note-style={ui.noteStyle}
+        data-theme={theme}
+        data-theme-category={themeDef.category}
+        data-color-scheme={themeDef.colorScheme}
+        data-button-style={themeDef.shape.buttonStyle}
+        data-experience-mode={experienceMode}
+        data-playing={playing ? "1" : "0"}
+        data-festivity={festivity ?? "off"}
+      >
         <GameScreen
           trainer={trainer}
           pro={player?.prefs.pro ?? false}
@@ -486,6 +497,7 @@ export function Shell() {
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
+          experienceMode={experienceMode}
           theme={theme}
           mascotChoice={player?.mascotId ?? "random"}
           useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
@@ -513,6 +525,7 @@ export function Shell() {
         {menu ? (
           <AppMenu
             busy={trainer.importer.busy}
+            experienceMode={experienceMode}
             theme={theme}
             error={menuError}
             onClose={() => setMenu(false)}
@@ -522,7 +535,11 @@ export function Shell() {
             onMapping={() => { setMenu(false); setMapping(true); }}
             onSettings={() => { setMenu(false); setSettings(true); }}
             onHelp={() => { setMenu(false); setHelp(true); }}
-            onTheme={(next) => save({ theme: next })}
+            onTheme={(next) => {
+              if (!player) return;
+              const res = profiles.store.patchAppearance(player.id, { themeId: next, theme: next });
+              if (res.ok) profiles.refresh();
+            }}
             onProfiles={() => { setMenu(false); setLearning(false); setPicking(true); }}
             onLearn={() => openLearn()}
             learnLabel={COPY.trail.entry}
@@ -541,6 +558,7 @@ export function Shell() {
         {drills ? (
           <TrainingPage
             theme={theme}
+            experienceMode={experienceMode}
             engine={trainer.engine}
             colors={colors}
             colored={trainer.coloredNotes}
@@ -605,6 +623,7 @@ export function Shell() {
           <SettingsDialog
             profileName={player.name}
             mascotId={player.mascotId}
+            experienceMode={experienceMode}
             theme={theme}
             startMode={trainer.startMode}
             zoom={player.prefs.zoom}
@@ -640,10 +659,17 @@ export function Shell() {
               const res = profiles.store.patchAppearance(player.id, { mascotId });
               if (res.ok) profiles.refresh();
             }}
+            onExperienceMode={(next) => {
+              const res = profiles.store.patchAppearance(player.id, {
+                experienceMode: next,
+                kind: next === "kids" ? "kid" : "adult",
+              });
+              if (res.ok) profiles.refresh();
+            }}
             onTheme={(next) => {
               const res = profiles.store.patchAppearance(player.id, {
+                themeId: next,
                 theme: next,
-                kind: next === "infantil" ? "kid" : "adult",
               });
               if (res.ok) profiles.refresh();
             }}
@@ -703,6 +729,7 @@ export function Shell() {
             useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
             leftHanded={player.prefs.leftHanded}
             mascotChoice={player.mascotId}
+            experienceMode={experienceMode}
             theme={theme}
             onTheme={(next) => save({ theme: next })}
             onFinalBoss={() => void openFinalBoss()}

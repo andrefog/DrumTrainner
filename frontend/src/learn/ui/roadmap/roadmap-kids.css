@@ -1,7 +1,7 @@
 /* Kids Roadmap ("Trilha de Aventura") — Balloon/Jelly Infantil Visual System */
 
 .kids-rm {
-  --kids-display: "Fredoka", var(--font-ui), system-ui, sans-serif;
+  --kids-display: var(--dt-font-display, "Fredoka", var(--font-ui), system-ui, sans-serif);
   position: relative;
   flex: 1;
   min-height: 0;
@@ -9,8 +9,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #e8f6ff;
-  color: #1e293b;
+  background: var(--dt-bg-app, #e8f6ff);
+  color: var(--dt-text-primary, #1e293b);
   user-select: none;
 }
 
@@ -137,8 +137,8 @@
   position: relative;
   flex-shrink: 0;
   z-index: 30;
-  background: linear-gradient(180deg, #7dd3fc 0%, #bae6fd 100%);
-  border-bottom: 4px solid rgba(96, 165, 250, 0.45);
+  background: var(--dt-bg-app, linear-gradient(180deg, #7dd3fc 0%, #bae6fd 100%));
+  border-bottom: 4px solid var(--dt-border-accent, rgba(96, 165, 250, 0.45));
   padding: 10px 18px;
   display: flex;
   flex-wrap: wrap;
@@ -171,10 +171,10 @@
   gap: 6px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--dt-card-bg, #ffffff);
+  color: var(--dt-text-primary, #334155);
   font-size: 0.8rem;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--dt-border, #e2e8f0);
   border-bottom-width: 4px;
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
 }
@@ -183,19 +183,19 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.92));
   backdrop-filter: blur(6px);
   padding: 4px 14px 4px 6px;
   border-radius: 999px;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--dt-border-accent, #ffffff);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 .kids-rm-avatar-ring {
   width: 44px;
   height: 44px;
   border-radius: 999px;
-  background: #ffe4df;
-  border: 2px solid #ff6b57;
+  background: color-mix(in srgb, var(--dt-brand-primary, #ff6b57) 18%, var(--dt-card-bg, #ffffff));
+  border: 2px solid var(--dt-brand-primary, #ff6b57);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -215,7 +215,7 @@
   font-family: var(--kids-display);
   font-size: 0.92rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   margin: 0;
   line-height: 1;
 }
@@ -225,8 +225,8 @@
   gap: 3px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--dt-streak-bg, #fef3c7);
+  color: var(--dt-streak-text, #b45309);
   font-size: 0.7rem;
   font-weight: 800;
 }
@@ -241,28 +241,28 @@
 .kids-rm-level {
   font-size: 0.7rem;
   font-weight: 800;
-  color: #0369a1;
+  color: var(--dt-brand-primary, #0369a1);
 }
 .kids-rm-xp-track {
   width: 76px;
   height: 8px;
   border-radius: 999px;
-  background: #e0f2fe;
-  border: 1px solid #bae6fd;
+  background: var(--dt-elevated-bg, #e0f2fe);
+  border: 1px solid var(--dt-border, #bae6fd);
   overflow: hidden;
 }
 .kids-rm-xp-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ff6b57 0%, #fbbf24 100%);
+  background: linear-gradient(90deg, var(--dt-brand-primary, #ff6b57) 0%, var(--dt-brand-accent, #fbbf24) 100%);
   transition: width 400ms ease;
 }
 
 .kids-rm-tabs {
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.88));
   padding: 5px;
   border-radius: 999px;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--dt-border-accent, #ffffff);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   gap: 6px;
 }
@@ -275,17 +275,17 @@
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
-  color: #475569;
+  color: var(--dt-text-secondary, #475569);
   font-size: 0.78rem;
 }
 .kids-rm-tab:hover {
-  background: #ffffff;
+  background: var(--dt-elevated-bg, #ffffff);
 }
 .kids-rm-tab.is-active {
-  background: #ff6b57;
-  color: #ffffff;
-  border-bottom-color: #d94632;
-  box-shadow: 0 2px 6px rgba(217, 70, 50, 0.25);
+  background: var(--dt-brand-primary, #ff6b57);
+  color: var(--dt-text-on-primary, #ffffff);
+  border-bottom-color: var(--dt-brand-primary-hover, #d94632);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--dt-brand-primary, #d94632) 32%, transparent);
 }
 
 .kids-rm-stars-pill {
@@ -315,10 +315,10 @@
   gap: 6px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--dt-card-bg, #ffffff);
+  color: var(--dt-text-primary, #334155);
   font-size: 0.78rem;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--dt-border, #e2e8f0);
   border-bottom-width: 4px;
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
 }
@@ -334,9 +334,9 @@
 .kids-rm-jumpbar {
   flex-shrink: 0;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.92));
   backdrop-filter: blur(6px);
-  border-bottom: 2px solid #e0f2fe;
+  border-bottom: 2px solid var(--dt-border, #e0f2fe);
   padding: 8px 18px;
   display: flex;
   align-items: center;
@@ -355,7 +355,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #0284c7;
+  color: var(--dt-brand-primary, #0284c7);
   white-space: nowrap;
 }
 .kids-rm-chapter-pill {
@@ -387,9 +387,9 @@
   width: 34px;
   height: 34px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #334155;
-  border: 2px solid #e2e8f0;
+  background: var(--dt-card-bg, #ffffff);
+  color: var(--dt-text-primary, #334155);
+  border: 2px solid var(--dt-border, #e2e8f0);
   border-bottom-width: 4px;
   display: inline-flex;
   align-items: center;
@@ -417,7 +417,7 @@
   border-radius: 999px;
 }
 .kids-rm-viewport::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.65);
+  background: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 65%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
@@ -469,9 +469,9 @@
 .kids-rm-biome-progress {
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 2px solid #ffffff;
-  color: #334155;
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.92));
+  border: 2px solid var(--dt-border, #ffffff);
+  color: var(--dt-text-primary, #334155);
   font-size: 0.72rem;
   font-weight: 800;
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06);
@@ -509,13 +509,13 @@
   margin-bottom: 46px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: #ff6b57;
-  color: #ffffff;
+  background: var(--dt-brand-primary, #ff6b57);
+  color: var(--dt-text-on-primary, #ffffff);
   font-weight: 700;
   font-size: 0.72rem;
   white-space: nowrap;
   border: 2px solid #ffffff;
-  box-shadow: 0 4px 10px rgba(217, 70, 50, 0.28);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--dt-brand-primary, #d94632) 32%, transparent);
 }
 
 .kids-rm-node-btn {
@@ -595,8 +595,8 @@
 .kids-rm-label-pill {
   padding: 5px 12px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 2px solid #ffffff;
+  background: var(--dt-card-bg, rgba(255, 255, 255, 0.96));
+  border: 2px solid var(--dt-border, #ffffff);
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
   text-align: center;
   max-width: 176px;
@@ -605,7 +605,7 @@
   font-family: var(--kids-display);
   font-size: 0.78rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   line-height: 1.2;
 }
 .kids-rm-label-sub {
@@ -631,19 +631,19 @@
 }
 .kids-rm-dock-card {
   pointer-events: auto;
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.95));
   backdrop-filter: blur(8px);
-  border-radius: 24px;
-  border: 2px solid #bae6fd;
+  border-radius: var(--dt-radius-card, 24px);
+  border: 2px solid var(--dt-border-accent, #bae6fd);
   border-bottom-width: 4px;
   padding: 12px 16px;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--dt-shadow-card, 0 10px 24px rgba(15, 23, 42, 0.12));
 }
 .kids-rm-dock-card.is-session {
   width: 230px;
 }
 .kids-rm-dock-card.is-next {
-  border-color: #fde68a;
+  border-color: var(--dt-border-accent, #fde68a);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -654,33 +654,33 @@
   justify-content: space-between;
   font-size: 0.78rem;
   font-weight: 800;
-  color: #334155;
+  color: var(--dt-text-primary, #334155);
 }
 .kids-rm-dock-heading {
   font-family: var(--kids-display);
 }
 .kids-rm-dock-val {
-  color: #0284c7;
+  color: var(--dt-brand-primary, #0284c7);
 }
 .kids-rm-dock-sub {
   font-size: 0.7rem;
   font-weight: 700;
-  color: #64748b;
+  color: var(--dt-text-muted, #64748b);
   margin-top: 2px;
 }
 .kids-rm-bar-track {
   width: 100%;
   height: 10px;
   border-radius: 999px;
-  background: #e0f2fe;
-  border: 1px solid #bae6fd;
+  background: var(--dt-elevated-bg, #e0f2fe);
+  border: 1px solid var(--dt-border, #bae6fd);
   overflow: hidden;
   margin-top: 8px;
 }
 .kids-rm-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8 0%, #10b981 100%);
+  background: linear-gradient(90deg, var(--dt-brand-primary, #38bdf8) 0%, var(--dt-brand-secondary, #10b981) 100%);
   transition: width 400ms ease;
 }
 .kids-rm-next-kicker {
@@ -689,13 +689,13 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #d97706;
+  color: var(--dt-brand-primary, #d97706);
 }
 .kids-rm-next-title {
   font-family: var(--kids-display);
   font-size: 0.85rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   max-width: 190px;
   white-space: nowrap;
   overflow: hidden;
@@ -707,12 +707,12 @@
   gap: 6px;
   padding: 9px 16px;
   border-radius: 999px;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--dt-brand-primary, #10b981);
+  color: var(--dt-text-on-primary, #ffffff);
   font-size: 0.8rem;
   border: 0;
-  border-bottom: 4px solid #058a5e;
-  box-shadow: 0 3px 8px rgba(5, 138, 94, 0.25);
+  border-bottom: 4px solid var(--dt-brand-primary-hover, #058a5e);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--dt-brand-primary, #058a5e) 32%, transparent);
 }
 
 /* Subpages: Medals & Stickers */
@@ -722,11 +722,9 @@
   overflow-y: auto;
   padding: 24px;
 }
-.kids-rm-subpage.is-medals {
-  background: linear-gradient(180deg, #eaf6ff 0%, #fff8eb 100%);
-}
+.kids-rm-subpage.is-medals,
 .kids-rm-subpage.is-stickers {
-  background: linear-gradient(180deg, #eaf6ff 0%, #fdf2f8 100%);
+  background: var(--dt-bg-app, linear-gradient(180deg, #eaf6ff 0%, #fff8eb 100%));
 }
 .kids-rm-subpage-inner {
   max-width: 960px;
@@ -744,29 +742,29 @@
   font-family: var(--kids-display);
   font-size: 1.55rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   margin: 0;
 }
 .kids-rm-subpage-head p {
   font-size: 0.88rem;
   font-weight: 700;
-  color: #64748b;
+  color: var(--dt-text-secondary, #64748b);
   margin: 4px 0 0;
 }
 .kids-rm-subpage-count {
   font-family: var(--kids-display);
   padding: 8px 16px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #fde68a;
-  color: #b45309;
+  background: var(--dt-card-bg, #ffffff);
+  border: 2px solid var(--dt-border-accent, #fde68a);
+  color: var(--dt-brand-primary, #b45309);
   font-weight: 700;
   font-size: 0.8rem;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 .kids-rm-subpage-count.is-pink {
-  border-color: #fbcfe8;
-  color: #db2777;
+  border-color: var(--dt-border-accent, #fbcfe8);
+  color: var(--dt-brand-primary, #db2777);
 }
 
 .kids-rm-medals-grid {
@@ -776,15 +774,15 @@
 }
 .kids-rm-medal-card {
   border-radius: 24px;
-  border: 2px solid #e2e8f0;
+  border: 2px solid var(--dt-border, #e2e8f0);
   border-bottom-width: 4px;
   padding: 18px;
-  background: rgba(255, 255, 255, 0.75);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.75));
 }
 .kids-rm-medal-card.is-earned {
-  background: #ffffff;
-  border-color: #fde68a;
-  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.12);
+  background: var(--dt-card-bg, #ffffff);
+  border-color: var(--dt-border-accent, #fde68a);
+  box-shadow: var(--dt-shadow-card, 0 8px 20px rgba(245, 158, 11, 0.12));
 }
 .kids-rm-medal-card.is-locked {
   opacity: 0.78;
@@ -816,13 +814,13 @@
   font-family: var(--kids-display);
   font-size: 1rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   margin: 0;
 }
 .kids-rm-medal-card p {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #64748b;
+  color: var(--dt-text-muted, #64748b);
   margin: 4px 0 10px;
   line-height: 1.35;
 }
@@ -838,9 +836,9 @@
 }
 .kids-rm-sticker-card {
   border-radius: 24px;
-  border: 2px dashed #cbd5e1;
+  border: 2px dashed var(--dt-border, #cbd5e1);
   border-bottom-width: 4px;
-  background: rgba(255, 255, 255, 0.65);
+  background: var(--dt-panel-bg, rgba(255, 255, 255, 0.65));
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -849,9 +847,9 @@
 }
 .kids-rm-sticker-card.is-owned {
   border-style: solid;
-  border-color: #fbcfe8;
-  background: #ffffff;
-  box-shadow: 0 8px 20px rgba(236, 72, 153, 0.1);
+  border-color: var(--dt-border-accent, #fbcfe8);
+  background: var(--dt-card-bg, #ffffff);
+  box-shadow: var(--dt-shadow-card, 0 8px 20px rgba(236, 72, 153, 0.1));
 }
 .kids-rm-sticker-circle {
   width: 78px;
@@ -873,13 +871,13 @@
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #ec4899;
+  color: var(--dt-brand-primary, #ec4899);
 }
 .kids-rm-sticker-card h3 {
   font-family: var(--kids-display);
   font-size: 0.88rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--dt-text-primary, #1e293b);
   margin: 4px 0 0;
 }
 

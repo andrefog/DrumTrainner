@@ -19,7 +19,7 @@ import {
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
 import type { NoteStyle } from "../../prefs/uiPrefs";
-import type { ThemeId } from "../../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
 import { PlatinumStar } from "../PlatinumStar";
@@ -37,6 +37,7 @@ type Props = {
   initialEnabledPieces: readonly PieceId[];
   initialMetronome: boolean;
   noteStyle: NoteStyle;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   backLabel?: string;
   warmup?: WaitWarmupControls;
@@ -65,6 +66,7 @@ export function WaitModeScreen({
   initialEnabledPieces,
   initialMetronome,
   noteStyle,
+  experienceMode = "adult",
   theme,
   backLabel,
   warmup,
@@ -346,10 +348,15 @@ export function WaitModeScreen({
     [resolveStepNoteHand, stepBeatById],
   );
 
+  const themeDef = getThemeById(theme);
+
   return (
     <div
       className="wm-screen"
-      data-theme={theme}
+      data-theme={themeDef.id}
+      data-theme-category={themeDef.category}
+      data-color-scheme={themeDef.colorScheme}
+      data-experience-mode={experienceMode}
       data-status={snap.status}
       data-screen="wait-mode"
       style={{ "--wait-gutter": `${WAIT_GUTTER_PX}px` } as React.CSSProperties}
@@ -368,6 +375,7 @@ export function WaitModeScreen({
         difficulty={snap.difficulty}
         chordMode={snap.chordMode}
         noteStyle={noteStyle}
+        experienceMode={experienceMode}
         theme={theme}
         pageIndex={snap.pageIndex}
         pageCount={snap.pageCount}
@@ -501,6 +509,7 @@ export function WaitModeScreen({
                               stickingOrigin={resolvedHand.origin}
                               useUniversalStickingNotation={useUniversalStickingNotation}
                               leftHanded={leftHanded}
+                              experienceMode={experienceMode}
                               theme={theme}
                             />
                           </div>
@@ -560,6 +569,7 @@ export function WaitModeScreen({
         gridLines={gridLines}
         colors={colors}
         colored={colored}
+        experienceMode={experienceMode}
         theme={theme}
         useUniversalStickingNotation={useUniversalStickingNotation}
         leftHanded={leftHanded}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { SavedSongEntry } from "../songs/shelf";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 
 export type ShelfTab = "history" | "favorites";
 
@@ -14,6 +14,7 @@ const KIND_LABEL: Record<SavedSongEntry["kind"], string> = {
 
 type Props = {
   tab: ShelfTab;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   host: HTMLElement | null;
   items: readonly SavedSongEntry[];
@@ -30,6 +31,7 @@ type Props = {
  */
 export function SongShelfPanel({
   tab,
+  experienceMode = "adult",
   theme,
   host,
   items,
@@ -39,7 +41,8 @@ export function SongShelfPanel({
   onToggleFavorite,
   onClose,
 }: Props) {
-  const themeClass = theme === "infantil" ? "is-infantil" : theme === "claro" ? "is-claro" : "is-escuro";
+  const themeDef = getThemeById(theme);
+  const themeClass = `is-mode-${experienceMode} is-scheme-${themeDef.colorScheme}`;
   const heading = tab === "favorites" ? "Favoritos" : "Histórico";
   const emptyText =
     tab === "favorites"

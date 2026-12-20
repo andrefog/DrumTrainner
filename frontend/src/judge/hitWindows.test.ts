@@ -3,6 +3,7 @@ import {
   classifyHitDelta,
   getHitWindows,
   HIT_WINDOWS,
+  hitWindowPresetForExperienceMode,
   hitWindowPresetForKind,
   hitWindowPresetForTheme,
   JUDGMENT_DISPLAY,
@@ -62,10 +63,13 @@ describe("unified hit windows (Main Game + Aprender + Treinos)", () => {
     expect(classifyHitDelta(-210.1, "kid")).toBe("miss");
   });
 
-  it("maps themes, profile kinds, and PT-BR labels cleanly", () => {
-    expect(hitWindowPresetForTheme("infantil")).toBe("kid");
-    expect(hitWindowPresetForTheme("escuro")).toBe("adult");
-    expect(hitWindowPresetForTheme("claro")).toBe("adult");
+  it("maps themes, experience modes, profile kinds, and PT-BR labels cleanly", () => {
+    expect(hitWindowPresetForTheme("kids-sky")).toBe("kid");
+    expect(hitWindowPresetForTheme("kids-pink-pop")).toBe("kid");
+    expect(hitWindowPresetForTheme("studio-dark")).toBe("adult");
+    expect(hitWindowPresetForTheme("studio-light")).toBe("adult");
+    expect(hitWindowPresetForExperienceMode("kids")).toBe("kid");
+    expect(hitWindowPresetForExperienceMode("adult")).toBe("adult");
     expect(hitWindowPresetForKind("kid")).toBe("kid");
     expect(hitWindowPresetForKind("adult")).toBe("adult");
 

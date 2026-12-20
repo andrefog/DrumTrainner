@@ -84,7 +84,7 @@ export default defineConfig({
   plugins: [react(), onnxRuntimeAssets()],
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
   server: {
     port: 5173,

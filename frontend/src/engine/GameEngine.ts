@@ -32,7 +32,7 @@ import { loopShouldRestart, selectionShouldStop, songShouldFinish } from "./sess
 import { activeLoopSpan, emptyLoop, positionInPattern, spanPreview, type LoopMarks } from "../train/loop";
 import { clampSpeed } from "../train/speed";
 import type { NoteStyle } from "../prefs/uiPrefs";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { PieceId, Score, ScoreAudio, StemId, VisualMode } from "../types/score";
 
 export type { HudSnapshot };
@@ -896,6 +896,11 @@ export class GameEngine {
   /** Highway colors only. Does not move notes or change judgment. */
   setStageTheme(theme: ThemeId) {
     this.render.stageTheme = theme;
+  }
+
+  /** Experience mode (controls playful decor independently of color theme). */
+  setExperienceMode(mode: ExperienceMode) {
+    this.render.experienceMode = mode;
   }
 
   /** Toggle decorative visual effects (star trails, drifting clouds, blinking background notes). */

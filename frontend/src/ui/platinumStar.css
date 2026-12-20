@@ -26,7 +26,7 @@
   color: transparent;
 }
 
-[data-theme="claro"] .platinum-star-text {
+[data-color-scheme="light"] .platinum-star-text {
   background: linear-gradient(120deg, #b45309 0%, #0284c7 60%, #4f46e5 100%);
   -webkit-background-clip: text;
   background-clip: text;

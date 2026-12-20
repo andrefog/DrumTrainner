@@ -37,7 +37,7 @@ export function drawRockBand(paint: Paint) {
   const lanes = paint.lanes;
   const count = lanes.length;
   const palette = stagePalette(paint.theme);
-  const isInfantil = paint.theme === "infantil";
+  const isInfantil = paint.experienceMode === "kids";
   const metrics = getHighwayMetrics(w, h, Math.max(1, count));
   const { topY, bottomY, hitT, lerpX, lerpY } = metrics;
   const spanY = Math.max(1, bottomY - topY);
@@ -51,7 +51,7 @@ export function drawRockBand(paint: Paint) {
       bgCtx,
       w,
       h,
-      visualEffects ? palette : { ...palette, decor: false },
+      isInfantil && visualEffects ? palette : { ...palette, decor: false },
       (y) => {
         const persp = Math.max(0, Math.min(1, (y - topY) / spanY));
         const curW = metrics.topW + (metrics.baseW - metrics.topW) * persp;
@@ -263,7 +263,7 @@ function drawNote3D(
         universal: paint.useUniversalStickingNotation,
         leftHanded: paint.leftHanded,
         locale: paint.locale,
-        isInfantil: paint.theme === "infantil",
+        isInfantil: paint.themeDef.category === "kids",
         alpha: badgeAlpha,
       });
     }

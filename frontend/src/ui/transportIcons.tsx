@@ -1,5 +1,5 @@
 import handKidsUrl from "../assets/icons/handkids.svg";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 
 type IconProps = { size?: number };
 
@@ -55,11 +55,15 @@ export function SpeakerOffIcon({ size = 22 }: IconProps) {
 
 /**
  * Sticking (Mãos / Mãos Auto) button icon:
- * - Infantil theme: renders `src/assets/icons/handkids.svg` via <img> (isolated SVG document -> zero defs/id conflicts).
- * - Adult themes (Escuro & Claro): renders `src/assets/icons/handadult.svg` inline with `stroke="currentColor"` and explicit `fill="none"`.
+ * - Kids experienceMode: renders `src/assets/icons/handkids.svg` via <img> (isolated SVG document -> zero defs/id conflicts).
+ * - Adult experienceMode: ALWAYS renders the clean `handadult.svg` inline with `stroke="currentColor"` and explicit `fill="none"`,
+ *   regardless of the chosen color theme (e.g. Adult + Rosinha Pop still gets the crisp adult icon).
  */
-export function HandsIcon({ size = 24, theme = "claro" }: IconProps & { theme?: ThemeId }) {
-  if (theme === "infantil") {
+export function HandsIcon({
+  size = 24,
+  experienceMode = "adult",
+}: IconProps & { experienceMode?: ExperienceMode; theme?: ThemeId }) {
+  if (experienceMode === "kids") {
     return (
       <img
         src={handKidsUrl}

@@ -16,7 +16,7 @@ import type { RegionChoice, RegionId } from "../region/region";
 import { REGION_LABEL } from "../region/region";
 import type { FestivityChoice, FestivityId } from "../seasonal/registry";
 import { FESTIVITIES_ENABLED, SEASONAL_THEMES } from "../seasonal/registry";
-import type { ThemeId } from "../theme/themes";
+import { getAllThemes, type ExperienceMode, type ThemeId } from "../theme/themes";
 import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
 import { CharacterPicker } from "./countIn/CharacterPicker";
 import type { CountCharacterChoice } from "./countIn/cast";
@@ -32,15 +32,15 @@ import "./settings/settingsModal.css";
 type SettingsLevelTab = "profile" | "global";
 type GlobalSubTab = "midi" | "audio" | "system";
 
-const THEME_OPTIONS: readonly { id: ThemeId; label: string }[] = [
-  { id: "infantil", label: "Infantil" },
-  { id: "escuro", label: "Estúdio Escuro" },
-  { id: "claro", label: "Estúdio Claro" },
+const EXPERIENCE_MODE_OPTIONS: readonly { id: ExperienceMode; label: string }[] = [
+  { id: "kids", label: "Infantil" },
+  { id: "adult", label: "Adulto" },
 ];
 
 export function SettingsDialog({
   profileName,
   mascotId,
+  experienceMode,
   theme,
   startMode,
   zoom,
@@ -70,6 +70,7 @@ export function SettingsDialog({
   profileCount,
   onProfileName,
   onMascot,
+  onExperienceMode,
   onTheme,
   onStartMode,
   onZoom,
@@ -101,6 +102,7 @@ export function SettingsDialog({
 }: {
   profileName: string;
   mascotId: MascotChoice;
+  experienceMode: ExperienceMode;
   theme: ThemeId;
   startMode: StartMode;
   zoom: number;
@@ -130,6 +132,7 @@ export function SettingsDialog({
   profileCount: number;
   onProfileName: (name: string) => void;
   onMascot: (mascot: MascotChoice) => void;
+  onExperienceMode: (next: ExperienceMode) => void;
   onTheme: (next: ThemeId) => void;
   onStartMode: (mode: StartMode) => void;
   onZoom: (value: number) => void;
@@ -162,6 +165,7 @@ export function SettingsDialog({
   const [levelTab, setLevelTab] = useState<SettingsLevelTab>("profile");
   const [globalSubTab, setGlobalSubTab] = useState<GlobalSubTab>("audio");
   const [nameDraft, setNameDraft] = useState(profileName);
+  const allThemes = getAllThemes();
 
   const keyboardShortcuts = PIECE_ORDER.map((id) => {
     const keyBinding = bindingBook[id].find((b) => b.kind === "keyboard");
@@ -283,7 +287,7 @@ export function SettingsDialog({
               />
               Animação da contagem
             </label>
-            {theme === "infantil" ? (
+            {experienceMode === "kids" ? (
               <label className="touch-check">
                 <input
                   type="checkbox"
@@ -372,17 +376,37 @@ export function SettingsDialog({
               </button>
             </div>
 
-            <div className="choice-row" role="group" aria-label="Tema do perfil">
-              <span>Tema</span>
-              {THEME_OPTIONS.map((opt) => (
+            <div className="choice-row" role="group" aria-label="Modo de jogo do perfil">
+              <span>Modo de jogo</span>
+              {EXPERIENCE_MODE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
-                  className={`choice${theme === opt.id ? " is-on" : ""}`}
+                  className={`choice${experienceMode === opt.id ? " is-on" : ""}`}
+                  aria-pressed={experienceMode === opt.id}
+                  onClick={() => onExperienceMode(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="settings-theme-grid" role="group" aria-label="Tema do perfil">
+              {allThemes.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`settings-theme-card${theme === opt.id ? " is-active" : ""}`}
                   aria-pressed={theme === opt.id}
                   onClick={() => onTheme(opt.id)}
                 >
-                  {opt.label}
+                  <span className="settings-theme-swatches" aria-hidden="true">
+                    {opt.previewSwatches.map((color, idx) => (
+                      <span key={idx} className="settings-theme-dot" style={{ background: color }} />
+                    ))}
+                  </span>
+                  <strong>{opt.label}</strong>
+                  <small>{opt.shortHint}</small>
                 </button>
               ))}
             </div>

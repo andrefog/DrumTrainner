@@ -3,7 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeDefinition, type ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
 import { getHighwayMetrics } from "./arcadePads";
 import { FloorMagicController } from "./floorMagic";
@@ -23,8 +23,28 @@ export class Render {
   zoom = 1.2;
   coloredNotes = true;
   noteStyle: NoteStyle = "instruments";
-  /** Highway sky. The shell sets this with the profile theme. */
-  stageTheme: ThemeId = "escuro";
+  /** Highway colors. The shell sets this with the profile theme. */
+  private _stageTheme: ThemeId = "studio-dark";
+  private _themeDef: ThemeDefinition = getThemeById("studio-dark");
+  private _experienceMode: ExperienceMode = "adult";
+  get stageTheme(): ThemeId {
+    return this._stageTheme;
+  }
+  set stageTheme(next: ThemeId) {
+    const def = getThemeById(next);
+    if (this._stageTheme === def.id) return;
+    this._stageTheme = def.id;
+    this._themeDef = def;
+    this._staticSkySig = "";
+  }
+  get experienceMode(): ExperienceMode {
+    return this._experienceMode;
+  }
+  set experienceMode(next: ExperienceMode) {
+    if (this._experienceMode === next) return;
+    this._experienceMode = next;
+    this._staticSkySig = "";
+  }
   /** Decorative effects (star trails, impact bursts, drifting clouds, blinking sky notes). */
   visualEffects = true;
   /** Show sticking hand badges on 2D & 3D tracks. */
@@ -258,8 +278,10 @@ export class Render {
       noteStyle: this.noteStyle,
       lanes: this.lanes,
       colors: this.colors,
-      theme: this.stageTheme,
-      stageSky: this.stageTheme === "infantil" && this.skyLive(),
+      theme: this._stageTheme,
+      themeDef: this._themeDef,
+      experienceMode: this._experienceMode,
+      stageSky: this._experienceMode === "kids" && this.mode !== "staff" && this.skyLive(),
       showSticking: this.showSticking,
       autoSticking: this.autoSticking,
       useUniversalStickingNotation: this.useUniversalStickingNotation,
@@ -268,14 +290,14 @@ export class Render {
     };
   }
 
-  /** One sky for the whole Infantil stage. Uses ResizeObserver-cached geometry (zero 60fps layout reads). */
+  /** One shared sky behind the highway for kids mode (never behind dedicated Sheet mode). */
   private drawStageSky() {
-    if (this.stageTheme !== "infantil" || !this.sky || !this.skyCtx || !this.skyLive()) return;
+    if (this._experienceMode !== "kids" || this.mode === "staff" || !this.sky || !this.skyCtx || !this.skyLive()) return;
     const w = this._skyW;
     const h = this._skyH;
-    const palette = stagePalette("infantil");
+    const palette = stagePalette(this._stageTheme);
     if (!this.visualEffects) {
-      const sig = `${w}x${h}`;
+      const sig = `${this._stageTheme}:${w}x${h}`;
       if (this._staticSkySig === sig) return;
       this._staticSkySig = sig;
       drawHighwayBackdrop(

@@ -3,7 +3,7 @@ import type { HitJudge } from "../judge/HitJudge";
 import type { PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ScoreLoop } from "../score/ScoreLoop";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeDefinition, ThemeId } from "../theme/themes";
 import type { PieceId } from "../types/score";
 import type { FloorMagicController } from "./floorMagic";
 
@@ -35,6 +35,10 @@ export type Paint = {
   colors: PieceColors;
   /** Visual theme for the highway sky and lane tints. */
   theme: ThemeId;
+  /** Full in-memory ThemeDefinition passed directly to 60 FPS Canvas renderers (zero getComputedStyle). */
+  themeDef: ThemeDefinition;
+  /** Active pedagogical/layout experience mode (strictly decoupled from theme). */
+  experienceMode: ExperienceMode;
   /**
    * The stage already painted the shared sky behind this canvas.
    * The highway stays transparent so that one sky shows through.

@@ -4,7 +4,7 @@ import type { WaitPassReport } from "../engine/waitMode";
 import { isoDay, type LessonProgress } from "../learn/progress";
 import type { PieceColors } from "../pieces/colors";
 import type { NoteStyle } from "../prefs/uiPrefs";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import { EXERCISES } from "../train/library";
 import type { PieceId } from "../types/score";
 import { AdultDrillsView } from "./drills/AdultDrillsView";
@@ -32,6 +32,7 @@ type TrainerSession = {
 
 type Props = {
   theme: ThemeId;
+  experienceMode?: ExperienceMode;
   engine: GameEngine;
   colors: PieceColors;
   colored: boolean;
@@ -62,6 +63,7 @@ type Props = {
  */
 export function TrainingPage({
   theme,
+  experienceMode,
   engine,
   colors,
   colored,
@@ -179,6 +181,7 @@ export function TrainingPage({
           initialEnabledPieces={initialEnabledPieces}
           initialMetronome={initialMetronome}
           noteStyle={noteStyle}
+          experienceMode={experienceMode ?? "adult"}
           theme={theme}
           backLabel="← Treinos"
           warmup={warmup}
@@ -193,10 +196,14 @@ export function TrainingPage({
     );
   }
 
+  const themeDef = getThemeById(theme);
+  const resolvedMode: ExperienceMode = experienceMode ?? (themeDef.category === "kids" ? "kids" : "adult");
+
   return (
     <>
-      {theme === "infantil" ? (
+      {resolvedMode === "kids" ? (
         <KidsDrillsView
+          theme={theme}
           catalog={catalog}
           dailyChallenge={dailyChallenge}
           colors={colors}
@@ -227,10 +234,11 @@ export function TrainingPage({
         />
       ) : (
         <AdultDrillsView
+          theme={theme}
           catalog={catalog}
           warmupDrills={warmupDrills}
           colors={colors}
-          isDark={theme === "escuro"}
+          isDark={themeDef.colorScheme === "dark"}
           useUniversalStickingNotation={useUniversalStickingNotation}
           leftHanded={leftHanded}
           previewDrillId={previewDrill?.id ?? null}
@@ -262,6 +270,7 @@ export function TrainingPage({
         drill={previewDrill}
         bpm={previewBpm}
         activeBeat={activeBeat}
+        experienceMode={resolvedMode}
         theme={theme}
         onBpmChange={setBpm}
         onStop={stop}

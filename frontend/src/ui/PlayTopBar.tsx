@@ -7,7 +7,7 @@ import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
 import { FavoriteStarIcon } from "./SongShelfPanel";
 import { ViewModeSwitch } from "./ViewModeSwitch";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { VisualMode } from "../types/score";
 
 export function PlayTopBar({
@@ -26,7 +26,8 @@ export function PlayTopBar({
   freeBpm,
   hasAudio,
   metronome,
-  theme = "claro",
+  experienceMode = "adult",
+  theme = "studio-light",
   handsActive = false,
   handsAuto = false,
   onToggleHands,
@@ -61,6 +62,7 @@ export function PlayTopBar({
   freeBpm: number;
   hasAudio: boolean;
   metronome: boolean;
+  experienceMode?: ExperienceMode;
   theme?: ThemeId;
   handsActive?: boolean;
   handsAuto?: boolean;
@@ -189,7 +191,7 @@ export function PlayTopBar({
               aria-pressed={handsActive}
               onClick={onToggleHands}
             >
-              <HandsIcon theme={theme} size={theme === "infantil" ? 28 : 22} />
+              <HandsIcon experienceMode={experienceMode} theme={theme} size={experienceMode === "kids" ? 28 : 22} />
             </button>
           ) : null}
           {mixer}

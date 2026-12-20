@@ -3,7 +3,7 @@ import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand, t
 import { isCymbalPiece } from "../../pieces/art";
 import { PIECES } from "../../pieces/mapping";
 import type { NoteStyle } from "../../prefs/uiPrefs";
-import type { ThemeId } from "../../theme/themes";
+import type { ExperienceMode, ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
 
@@ -18,6 +18,7 @@ type Props = {
   stickingOrigin?: StickingOrigin;
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
+  experienceMode?: ExperienceMode;
   theme?: ThemeId;
 };
 
@@ -36,8 +37,9 @@ export const WaitNoteGlyph = memo(function WaitNoteGlyph({
   stickingOrigin,
   useUniversalStickingNotation = true,
   leftHanded = false,
-  theme = "claro",
+  experienceMode = "adult",
 }: Props) {
+  const isKidsMode = experienceMode === "kids";
   const kind = PIECES[piece].kind;
   const openHat = piece === "hihat_open";
   const pedalHat = piece === "hihat_pedal";
@@ -139,7 +141,7 @@ export const WaitNoteGlyph = memo(function WaitNoteGlyph({
       )}
       {showHand && handLabel && handColors ? (
         <span
-          className={`wm-hand-badge is-${hand === "R" ? "right" : "left"}${stickingOrigin === "auto" ? " is-auto" : ""}${theme === "infantil" ? " is-kids" : ""}`}
+          className={`wm-hand-badge is-${hand === "R" ? "right" : "left"}${stickingOrigin === "auto" ? " is-auto" : ""}${isKidsMode ? " is-kids" : ""}`}
           style={
             {
               "--hand-bg": handColors.bg,

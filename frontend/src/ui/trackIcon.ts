@@ -1,5 +1,5 @@
 import type { MixRow } from "../audio/mixRows";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import { resolveStemInstrument, type BandInstrumentId, type IconTheme } from "./BandInstrumentIcons";
 
 /**
@@ -15,7 +15,8 @@ export function iconForMixRow(row: Pick<MixRow, "id" | "label" | "stem">): BandI
   return resolveStemInstrument(row.id);
 }
 
-/** Infantil uses its drawing. Claro and Escuro use the dark drawing; the track panel is dark, so the strokes stay readable. */
-export function bandIconTheme(theme: ThemeId): IconTheme {
-  return theme === "infantil" ? "infantil" : "dark";
+/** Kids experienceMode uses playful illustrations; adult mode uses the crisp outlined icons. */
+export function bandIconTheme(theme: ThemeId, experienceMode?: ExperienceMode): IconTheme {
+  const isKids = experienceMode !== undefined ? experienceMode === "kids" : getThemeById(theme).category === "kids";
+  return isKids ? "infantil" : "dark";
 }

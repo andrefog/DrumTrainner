@@ -1,9 +1,17 @@
 import { STARTER_CURRICULUM } from "../learn/content";
 import { isoDay, practiceStreak, type PlayerProfile } from "../learn/progress";
-import type { ThemeId } from "../theme/themes";
+import {
+  getThemeById,
+  resolveThemeId,
+  type ExperienceMode,
+  type ThemeDefinition,
+  type ThemeId,
+} from "../theme/themes";
 
 export type ProfileCardSummary = {
   theme: ThemeId;
+  themeDef: ThemeDefinition;
+  experienceMode: ExperienceMode;
   themeBadge: string;
   level: number;
   levelSubtitle: string;
@@ -15,24 +23,29 @@ export type ProfileCardSummary = {
   practicedCount: number;
 };
 
-export function resolveProfileTheme(player: PlayerProfile): ThemeId {
-  if (player.kind === "adult") {
-    return player.prefs.theme === "infantil" ? "claro" : player.prefs.theme;
+export function resolveProfileExperienceMode(player: PlayerProfile): ExperienceMode {
+  if (player.experienceMode === "kids" || player.experienceMode === "adult") {
+    return player.experienceMode;
   }
-  return "infantil";
+  return player.kind === "adult" ? "adult" : "kids";
 }
 
-export function themeBadgeLabel(theme: ThemeId): string {
-  if (theme === "infantil") return "Modo Infantil";
-  if (theme === "claro") return "Estúdio Claro";
-  return "Estúdio Escuro";
+export function resolveProfileTheme(player: PlayerProfile): ThemeId {
+  return resolveThemeId(player.themeId ?? player.prefs.theme);
+}
+
+export function themeBadgeLabel(theme: ThemeId | string): string {
+  return getThemeById(theme).label;
 }
 
 /**
  * Computes real persisted progress metrics for a profile card on the Start Screen.
+ * Badge & accent colors come dynamically from `getThemeById(profile.themeId)`.
  */
 export function buildProfileCardSummary(player: PlayerProfile, now = new Date()): ProfileCardSummary {
+  const experienceMode = resolveProfileExperienceMode(player);
   const theme = resolveProfileTheme(player);
+  const themeDef = getThemeById(theme);
   const lessonEntries = Object.values(player.lessons);
   const songEntries = Object.values(player.songs).flatMap((book) => Object.values(book));
   const allEntries = [...lessonEntries, ...songEntries];
@@ -61,7 +74,7 @@ export function buildProfileCardSummary(player: PlayerProfile, now = new Date())
   const totalCurriculumLessons = STARTER_CURRICULUM.units.reduce((sum, u) => sum + u.lessonIds.length, 0);
   const level = Math.max(1, 1 + Math.floor(completedLessons / 2) + Math.floor(totalStars / 12));
   const levelSubtitle =
-    theme === "infantil"
+    experienceMode === "kids"
       ? completedLessons > 0
         ? `${completedLessons}/${totalCurriculumLessons} aulas`
         : "Pronto para tocar"
@@ -73,7 +86,9 @@ export function buildProfileCardSummary(player: PlayerProfile, now = new Date())
 
   return {
     theme,
-    themeBadge: themeBadgeLabel(theme),
+    themeDef,
+    experienceMode,
+    themeBadge: themeDef.label,
     level,
     levelSubtitle,
     totalStars,

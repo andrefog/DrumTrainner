@@ -1,4 +1,4 @@
-import type { ThemeId } from "../../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
 import type { DrillItem } from "./drillsModel";
 import "./drills-dock.css";
 
@@ -10,6 +10,7 @@ export function DrillPreviewDock({
   drill,
   bpm,
   activeBeat,
+  experienceMode = "adult",
   theme,
   onBpmChange,
   onStop,
@@ -18,6 +19,7 @@ export function DrillPreviewDock({
   drill: DrillItem | null;
   bpm: number;
   activeBeat: number;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   onBpmChange: (nextBpm: number) => void;
   onStop: () => void;
@@ -25,8 +27,9 @@ export function DrillPreviewDock({
 }) {
   if (!drill) return null;
 
-  const isKids = theme === "infantil";
-  const isDark = theme === "escuro";
+  const themeDef = getThemeById(theme);
+  const isKids = experienceMode === "kids";
+  const isDark = themeDef.colorScheme === "dark";
   const beatCount = Math.max(3, Math.min(6, Math.round(drill.quarters)));
 
   return (

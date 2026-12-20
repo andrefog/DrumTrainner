@@ -72,8 +72,19 @@ export function normalizeHex(raw: string): string | null {
   return /^#[0-9a-f]{6}$/.test(text) ? text : null;
 }
 
-export function resolveColors(overrides: ColorOverrides | null | undefined): PieceColors {
+export function resolveColors(
+  overrides: ColorOverrides | null | undefined,
+  base?: Partial<Record<PieceId, string>>,
+): PieceColors {
   const colors = { ...DEFAULT_COLORS };
+  if (base) {
+    for (const id of Object.keys(DEFAULT_COLORS) as PieceId[]) {
+      const hex = base[id];
+      if (typeof hex !== "string") continue;
+      const normal = normalizeHex(hex);
+      if (normal) colors[id] = normal;
+    }
+  }
   if (!overrides) return colors;
   for (const id of Object.keys(DEFAULT_COLORS) as PieceId[]) {
     const hex = overrides[id];
