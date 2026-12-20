@@ -16,14 +16,20 @@ import type { RegionChoice, RegionId } from "../region/region";
 import { REGION_LABEL } from "../region/region";
 import type { FestivityChoice, FestivityId } from "../seasonal/registry";
 import { FESTIVITIES_ENABLED, SEASONAL_THEMES } from "../seasonal/registry";
-import { getAllThemes, type ExperienceMode, type ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 import { COUNT_IN_LABEL, COUNT_IN_STYLES, type CountInStyle } from "../train/countIn";
 import { CharacterPicker } from "./countIn/CharacterPicker";
 import type { CountCharacterChoice } from "./countIn/cast";
 import { DifficultyPicker } from "./DifficultyPicker";
-import { MASCOT_CATALOG } from "./mascot/art";
 import type { MascotChoice } from "./mascot/mood";
+import { MascotPicker } from "./MascotPicker";
 import { Modal } from "./Modal";
+import {
+  PROFILE_NAME_ARIA_LABEL,
+  PROFILE_NAME_PLACEHOLDER,
+  PROFILE_NAME_TITLE,
+} from "./profileFormConstants";
+import { ThemePickerButton } from "./ThemePickerButton";
 import { GlobalAudioTab } from "./settings/GlobalAudioTab";
 import { GlobalMidiTab } from "./settings/GlobalMidiTab";
 import { GlobalSystemTab } from "./settings/GlobalSystemTab";
@@ -165,7 +171,6 @@ export function SettingsDialog({
   const [levelTab, setLevelTab] = useState<SettingsLevelTab>("profile");
   const [globalSubTab, setGlobalSubTab] = useState<GlobalSubTab>("audio");
   const [nameDraft, setNameDraft] = useState(profileName);
-  const allThemes = getAllThemes();
 
   const keyboardShortcuts = PIECE_ORDER.map((id) => {
     const keyBinding = bindingBook[id].find((b) => b.kind === "keyboard");
@@ -360,7 +365,9 @@ export function SettingsDialog({
                 type="text"
                 className="gset-input"
                 maxLength={24}
-                aria-label="Nome do perfil"
+                aria-label={PROFILE_NAME_ARIA_LABEL}
+                title={PROFILE_NAME_TITLE}
+                placeholder={PROFILE_NAME_PLACEHOLDER}
                 value={nameDraft}
                 onChange={(event) => setNameDraft(event.target.value)}
                 onBlur={commitName}
@@ -391,50 +398,26 @@ export function SettingsDialog({
               ))}
             </div>
 
-            <div className="settings-theme-grid" role="group" aria-label="Tema do perfil">
-              {allThemes.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`settings-theme-card${theme === opt.id ? " is-active" : ""}`}
-                  aria-pressed={theme === opt.id}
-                  onClick={() => onTheme(opt.id)}
-                >
-                  <span className="settings-theme-swatches" aria-hidden="true">
-                    {opt.previewSwatches.map((color, idx) => (
-                      <span key={idx} className="settings-theme-dot" style={{ background: color }} />
-                    ))}
-                  </span>
-                  <strong>{opt.label}</strong>
-                  <small>{opt.shortHint}</small>
-                </button>
-              ))}
+            <div className="gset-field">
+              <span className="gset-field-label">Tema visual</span>
+              <ThemePickerButton
+                value={theme}
+                previewScope="root"
+                placement="up"
+                fullWidth
+                ariaLabel="Tema do perfil"
+                onChange={onTheme}
+              />
             </div>
 
-            <div className="settings-mascot-strip" role="group" aria-label="Mascote do perfil">
-              {MASCOT_CATALOG.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`settings-mascot-chip${mascotId === item.id ? " is-active" : ""}`}
-                  aria-pressed={mascotId === item.id}
-                  onClick={() => onMascot(item.id)}
-                >
-                  <img src={item.previewArt} alt="" draggable={false} />
-                  <span>{item.name}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                className={`settings-mascot-chip${mascotId === "random" ? " is-active" : ""}`}
-                aria-pressed={mascotId === "random"}
-                onClick={() => onMascot("random")}
-              >
-                <span style={{ fontSize: "1.6rem", lineHeight: 1 }} aria-hidden="true">
-                  🎲
-                </span>
-                <span>Aleatório</span>
-              </button>
+            <div className="gset-field">
+              <span className="gset-field-label">Mascote do perfil</span>
+              <MascotPicker
+                value={mascotId}
+                compact
+                ariaLabel="Mascote do perfil"
+                onChange={onMascot}
+              />
             </div>
 
             {FESTIVITIES_ENABLED ? (

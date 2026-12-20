@@ -40,7 +40,6 @@ export function themeBadgeLabel(theme: ThemeId | string): string {
 
 /**
  * Computes real persisted progress metrics for a profile card on the Start Screen.
- * Badge & accent colors come dynamically from `getThemeById(profile.themeId)`.
  */
 export function buildProfileCardSummary(player: PlayerProfile, now = new Date()): ProfileCardSummary {
   const experienceMode = resolveProfileExperienceMode(player);

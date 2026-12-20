@@ -9,6 +9,7 @@ type Props = {
 export function Modal({ title, onClose, children }: Props) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") onClose();
     }
     window.addEventListener("keydown", onKey);

@@ -47,10 +47,11 @@ describe("strict decoupling of experienceMode (layout/icons) vs themeId (colors)
     expect(html).toContain("Configurações");
     expect(html).toContain("Trocar perfil");
 
-    // Dynamic footer theme switcher must include ALL registered themes from getAllThemes()
-    for (const theme of getAllThemes()) {
-      expect(html).toContain(theme.label);
-    }
+    // Compact footer ThemePickerButton starts closed displaying the active theme label
+    expect(html).toContain('data-component="theme-picker"');
+    expect(html).toContain('data-open="0"');
+    expect(html).toContain(getThemeById("kids-pink-pop").label);
+    expect(getAllThemes().length).toBeGreaterThanOrEqual(4);
   });
 
   it("renders the clean adult HandsIcon when experienceMode='adult' even with kids-pink-pop or kids-sky, and kids HandsIcon only when experienceMode='kids'", () => {
