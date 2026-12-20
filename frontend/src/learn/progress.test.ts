@@ -46,22 +46,32 @@ describe("progress store", () => {
     expect(store.unlocked("c1-colcheias")).toBe(false);
     expect(store.lessonCards().filter((card) => card.unlocked)).toHaveLength(1);
 
-    const weak = store.record("c1-pulso", summary(4, 0, 6), 60);
+    const weak = store.record("c1-pulso", summary(2, 0, 8), 60);
     if (!weak.ok) throw new Error(weak.error);
     expect(weak.review.stars).toBe(0);
+    expect(weak.review.platinum).toBe(false);
     expect(store.unlocked("c1-colcheias")).toBe(false);
 
     const passed = store.record("c1-pulso", summary(9, 0, 1), 60);
     if (!passed.ok) throw new Error(passed.error);
     expect(passed.progress.stars).toBe(3);
+    expect(passed.progress.platinum).toBe(false);
     expect(passed.events.map((event) => event.kind)).toEqual(["lesson-complete", "three-stars"]);
     expect(store.stickers()).toEqual([STICKERS.caixa.id, STICKERS.threeStars.id]);
     expect(store.unlocked("c1-colcheias")).toBe(true);
 
-    const worse = store.record("c1-pulso", summary(4, 0, 6), 60);
+    const plat = store.record("c1-pulso", summary(10, 0, 0), 60);
+    if (!plat.ok) throw new Error(plat.error);
+    expect(plat.progress.stars).toBe(3);
+    expect(plat.progress.platinum).toBe(true);
+    expect(plat.progress.bestAccuracy).toBe(100);
+
+    const worse = store.record("c1-pulso", summary(2, 0, 8), 60);
     if (!worse.ok) throw new Error(worse.error);
     expect(worse.progress.stars).toBe(3);
-    expect(worse.progress.attempts).toBe(3);
+    expect(worse.progress.platinum).toBe(true);
+    expect(worse.progress.bestAccuracy).toBe(100);
+    expect(worse.progress.attempts).toBe(4);
     expect(worse.events).toEqual([]);
 
     store.select(store.players().find((player) => player.name === "André")!.id);
@@ -83,6 +93,7 @@ describe("progress store", () => {
     const reloaded = new ProgressStore({ storage, now: () => now });
     expect(reloaded.active()?.name).toBe("Liz");
     expect(reloaded.starsOf("c1-pulso")).toBe(3);
+    expect(reloaded.active()?.lessons["c1-pulso"]?.platinum).toBe(true);
     expect(reloaded.unlocked("c2-dupla")).toBe(true);
     expect(reloaded.stickers()).toContain(STICKERS.streak3.id);
     expect(JSON.parse(storage.get(LEARN_STORAGE_KEY) ?? "{}").version).toBe(1);

@@ -44,7 +44,10 @@ type Props = {
   mascotChoice?: MascotChoice;
   songsProgress?: Readonly<Record<string, Readonly<Record<string, LessonProgress>>>>;
   lessonsProgress?: Readonly<Record<string, LessonProgress>>;
-  onDrillPassComplete?: (drill: DrillItem, report: WaitPassReport) => { stars: number; accuracy: number } | null;
+  onDrillPassComplete?: (
+    drill: DrillItem,
+    report: WaitPassReport,
+  ) => { stars: number; accuracy: number; platinum: boolean } | null;
   onFinalBoss?: () => void;
   extraStageUnlocked?: boolean;
   onExtraStage?: () => void;
@@ -148,8 +151,10 @@ export function TrainingPage({
       if (!session || !onDrillPassComplete) return;
       const saved = onDrillPassComplete(session.drill, report);
       if (!saved) return;
-      const stars = "★".repeat(saved.stars) + "☆".repeat(3 - saved.stars);
-      toast.show(`${stars} ${saved.accuracy}% • ${report.bpm} BPM`);
+      const badge = saved.platinum
+        ? "★ PLATINA!"
+        : "★".repeat(saved.stars) + "☆".repeat(3 - saved.stars);
+      toast.show(`${badge} ${saved.accuracy}% • ${report.bpm} BPM`);
     },
     [onDrillPassComplete, session, toast],
   );

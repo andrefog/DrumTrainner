@@ -93,7 +93,8 @@ export const COPY = {
   judgment: {
     perfect: "Perfeito",
     good: "Bom",
-    miss: "Erro",
+    poor: "Ruim",
+    miss: "Errou",
   },
   stars: {
     empty: "Ainda não escutei as batidas. Toca junto comigo.",
@@ -101,6 +102,7 @@ export const COPY = {
     1: "Bom começo! Uma estrela para a sua bateria.",
     2: "Mandou bem! Duas estrelas. Está soando como música.",
     3: "Três estrelas! Ficou lindíssimo.",
+    platinum: "Platina! Você acertou tudinho sem errar nenhuma.",
   },
   tempo: {
     raise: (bpm: number) => `Mandou bem! Agora um pouquinho mais rápido: ${bpm}.`,

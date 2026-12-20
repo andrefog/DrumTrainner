@@ -33,41 +33,73 @@ function makePassage(
   };
 }
 
-describe("WaitModeEngine", () => {
-  it("advances continuously without freezing when hits arrive on time within the early window", () => {
+describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continuous)", () => {
+  it("Junto: judges Perfeito, Bom, and Ruim smoothly without freezing when hit on time", () => {
     const passage = makePassage(
       [
-        { bar: 0, beatInBar: 1, piece: "kick" },
-        { bar: 0, beatInBar: 2, piece: "snare" },
+        { bar: 0, beatInBar: 1, piece: "kick" },   // expected at 0.50s
+        { bar: 0, beatInBar: 2, piece: "snare" },  // expected at 1.00s
+        { bar: 0, beatInBar: 3, piece: "kick" },   // expected at 1.50s
       ],
       1,
-      120, // 2 beats/sec -> beat 1 at 0.5s, beat 2 at 1.0s
+      120, // 2 beats/sec -> 0.5s per beat
     );
-    const engine = new WaitModeEngine(passage);
+    const engine = new WaitModeEngine(passage, { chordMode: "together", hitWindowPreset: "adult" });
     engine.play(10.0);
 
-    // Move to 0.45s (beat 0.9 -> 0.05s before beat 1, inside 0.14s early window)
-    engine.advance(10.45);
-    expect(engine.status).toBe("playing");
-    const hit1 = engine.registerHit("kick", 100, 10.45);
+    // Beat 1 expected at 10.50s -> hit at 10.47s (-30ms -> Perfeito)
+    engine.advance(10.47);
+    const hit1 = engine.registerHit("kick", 100, 10.47);
     expect(hit1.completedStep).toBe(true);
+    expect(hit1.judgment).toBe("perfect");
+    expect(engine.status).toBe("playing");
 
     // Cross beat 1 -> must NOT freeze because beat 1 was already hit
     engine.advance(10.6);
     expect(engine.status).toBe("playing");
     expect(engine.playheadBeat).toBeCloseTo(1.2, 3);
+
+    // Beat 2 expected at 11.00s -> hit at 10.92s (-80ms -> Bom)
+    engine.advance(10.92);
+    const hit2 = engine.registerHit("snare", 100, 10.92);
+    expect(hit2.completedStep).toBe(true);
+    expect(hit2.judgment).toBe("good");
+    expect(engine.status).toBe("playing");
+
+    // Beat 3 expected at 11.50s -> hit at 11.37s (-130ms -> Ruim)
+    engine.advance(11.37);
+    const hit3 = engine.registerHit("kick", 100, 11.37);
+    expect(hit3.completedStep).toBe(true);
+    expect(hit3.judgment).toBe("poor");
+    expect(engine.status).toBe("playing");
+
+    // Complete bar -> 100% accuracy (all 3 hit: 1 perfect, 1 good, 1 poor, 0 miss -> Platinum!)
+    engine.advance(12.1);
+    const report = engine.snapshot().lastPassReport!;
+    expect(report.mode).toBe("together");
+    expect(report.perfect).toBe(1);
+    expect(report.good).toBe(1);
+    expect(report.poor).toBe(1);
+    expect(report.miss).toBe(0);
+    expect(report.accuracy).toBe(100);
+    expect(report.stars).toBe(3);
+    expect(report.platinum).toBe(true);
   });
 
-  it("freezes playhead on missed column, pauses metronome, and resumes once the required piece is played", () => {
+  it("Junto: keeps real delay clock running while waiting on Hit Line (late past Ruim -> Errou) and resets temporal anchor for the next note", () => {
     const passage = makePassage(
       [
-        { bar: 0, beatInBar: 1, piece: "snare" },
-        { bar: 0, beatInBar: 3, piece: "kick" },
+        { bar: 0, beatInBar: 1, piece: "snare" }, // beat 1 -> expected at 0.50s
+        { bar: 0, beatInBar: 3, piece: "kick" },  // beat 3 -> musical interval = 2 beats = 1.00s after beat 1!
       ],
       1,
       120,
     );
-    const engine = new WaitModeEngine(passage, { metronome: true });
+    const engine = new WaitModeEngine(passage, {
+      chordMode: "together",
+      hitWindowPreset: "adult",
+      metronome: true,
+    });
     engine.play(0);
 
     // Metronome schedules beat 0 while playing before beat 1
@@ -75,7 +107,7 @@ describe("WaitModeEngine", () => {
     expect(clicksBefore.length).toBe(1);
     expect(clicksBefore[0].accent).toBe(true);
 
-    // Advance past beat 1 without hitting snare -> freezes precisely on beat 1
+    // Advance past beat 1 without hitting snare -> freezes precisely on beat 1 (expectedSec = 0.50s)
     const changed = engine.advance(0.6);
     expect(changed).toBe(true);
     expect(engine.status).toBe("waiting");
@@ -90,47 +122,69 @@ describe("WaitModeEngine", () => {
     expect(engine.registerHit("kick", 100, 1.1).releasedWait).toBe(false);
     expect(engine.status).toBe("waiting");
 
-    // Playing snare releases wait and resumes playhead + metronome
-    const res = engine.registerHit("snare", 95, 1.5);
+    // Playing snare at t = 2.50s (2000ms late!) -> releases wait, but counts as Errou (miss)!
+    const res = engine.registerHit("snare", 95, 2.5);
     expect(res.releasedWait).toBe(true);
     expect(res.completedStep).toBe(true);
+    expect(res.judgment).toBe("miss");
+    expect(res.deltaMs).toBe(2000);
     expect(engine.status).toBe("playing");
+    expect(engine.snapshot().missedStepIds.size).toBe(1);
 
-    engine.advance(1.75); // +0.25s = +0.5 beats -> beat 1.5
+    // ANCHOR RESET VERIFICATION:
+    // Musical interval between beat 1 and beat 3 at 120 BPM is (3 - 1) * 0.5s = 1.00s.
+    // Because we hit beat 1 at t = 2.50s, beat 3 must now arrive at EXACTLY t = 3.50s!
+    engine.advance(2.75); // +0.25s = +0.5 beats -> beat 1.5
     expect(engine.playheadBeat).toBeCloseTo(1.5, 3);
-    engine.advance(1.95); // beat 1.9 -> beat 2 falls inside 0.15s lookahead
-    const resumedClicks = engine.collectMetronomeClicks(1.95, 0.15);
+    engine.advance(2.95); // beat 1.9 -> beat 2 click inside lookahead at t = 3.00s
+    const resumedClicks = engine.collectMetronomeClicks(2.95, 0.15);
     expect(resumedClicks.length).toBe(1);
     expect(resumedClicks[0].beat).toBe(2);
-    expect(resumedClicks[0].whenSec).toBeCloseTo(2.0, 3);
+    expect(resumedClicks[0].whenSec).toBeCloseTo(3.0, 3);
+
+    // Hit beat 3 right at t = 3.49s (-10ms from 3.50s!) -> Perfeito!
+    engine.advance(3.49);
+    const hit2 = engine.registerHit("kick", 100, 3.49);
+    expect(hit2.completedStep).toBe(true);
+    expect(hit2.judgment).toBe("perfect");
+    expect(Math.abs(hit2.deltaMs!)).toBeLessThanOrEqual(15);
+
+    // Finish bar (1 beat = 0.50s left -> ends at t = 4.00s) -> 1 hit + 1 miss = 50% (1 star)
+    engine.advance(4.1);
+    const report = engine.snapshot().lastPassReport!;
+    expect(report.perfect).toBe(1);
+    expect(report.miss).toBe(1);
+    expect(report.accuracy).toBe(50);
+    expect(report.stars).toBe(1);
+    expect(report.platinum).toBe(false);
   });
 
-  it("distinguishes Livre (free) and Junto (together) chord modes", () => {
+  it("Junto: still judges Perfeito/Bom/Ruim if hit shortly after crossing Hit Line", () => {
+    const passage = makePassage([{ bar: 0, beatInBar: 1, piece: "snare" }], 1, 120);
+    const engine = new WaitModeEngine(passage, { chordMode: "together", hitWindowPreset: "adult" });
+    engine.play(0);
+
+    // Crosses beat 1 (expected 0.50s) at t = 0.52s -> freezes waiting with expectedSec = 0.50s
+    engine.advance(0.52);
+    expect(engine.status).toBe("waiting");
+
+    // Hit at t = 0.58s (+80ms late -> Bom!)
+    const hit = engine.registerHit("snare", 100, 0.58);
+    expect(hit.releasedWait).toBe(true);
+    expect(hit.judgment).toBe("good");
+    expect(hit.deltaMs).toBe(80);
+  });
+
+  it("Junto: requires multi-piece chords within togetherWindowSec", () => {
     const chord = makePassage(
       [
         { bar: 0, beatInBar: 1, piece: "kick" },
-        { bar: 0, beatInBar: 1.01, piece: "hihat_closed" }, // grouped within chord tolerance
+        { bar: 0, beatInBar: 1.01, piece: "hihat_closed" },
       ],
       1,
       120,
     );
 
-    // Free mode: slow sequential hits still complete the column
-    const free = new WaitModeEngine(chord, { chordMode: "free" });
-    free.play(0);
-    free.advance(0.6);
-    expect(free.status).toBe("waiting");
-    expect(free.snapshot().pendingPieces).toEqual(["kick", "hihat_closed"]);
-
-    expect(free.registerHit("kick", 100, 1.0).releasedWait).toBe(false);
-    expect(free.snapshot().satisfiedPieces).toEqual(["kick"]);
-    expect(free.snapshot().pendingPieces).toEqual(["hihat_closed"]);
-
-    // 1.5 seconds later -> still releases in Free mode
-    expect(free.registerHit("hihat_closed", 100, 2.5).releasedWait).toBe(true);
-    expect(free.status).toBe("playing");
-
-    // Together mode: requires both pieces within 160ms
     const together = new WaitModeEngine(chord, { chordMode: "together", togetherWindowSec: 0.16 });
     together.play(0);
     together.advance(0.6);
@@ -141,10 +195,77 @@ describe("WaitModeEngine", () => {
     expect(together.registerHit("hihat_closed", 100, 1.3).releasedWait).toBe(false);
     expect(together.status).toBe("waiting");
 
-    // 80ms apart -> completes and releases
+    // 80ms apart -> completes and releases (late past 160ms -> judged miss)
     expect(together.registerHit("kick", 100, 2.0).releasedWait).toBe(false);
-    expect(together.registerHit("hihat_closed", 100, 2.08).releasedWait).toBe(true);
+    const second = together.registerHit("hihat_closed", 100, 2.08);
+    expect(second.releasedWait).toBe(true);
+    expect(second.judgment).toBe("miss");
     expect(together.status).toBe("playing");
+  });
+
+  it("Livre: runs continuously without pausing, auto-marks skipped notes as Errou, and awards stars/platinum", () => {
+    const passage = makePassage(
+      [
+        { bar: 0, beatInBar: 1, piece: "snare" }, // 0.50s
+        { bar: 0, beatInBar: 2, piece: "kick" },  // 1.00s
+        { bar: 0, beatInBar: 3, piece: "snare" }, // 1.50s
+      ],
+      1,
+      120,
+    );
+
+    const free = new WaitModeEngine(passage, { chordMode: "free", hitWindowPreset: "adult", metronome: true });
+    free.play(0);
+
+    // Skip beat 1 completely -> playhead NEVER freezes!
+    free.advance(0.6);
+    expect(free.status).toBe("playing");
+    expect(free.playheadBeat).toBeCloseTo(1.2, 3);
+    expect(free.snapshot().missedStepIds.size).toBe(0); // +100ms late is still within 160ms Ruim window
+
+    // Advance to 0.70s (+200ms past beat 1 -> exceeds 160ms Ruim window -> auto-miss!)
+    free.advance(0.7);
+    expect(free.status).toBe("playing");
+    expect(free.snapshot().missedStepIds.size).toBe(1);
+    expect(free.snapshot().lastJudgment).toBe("miss");
+
+    // Hit beat 2 slightly late at 1.03s (+30ms -> Perfeito)
+    free.advance(1.03);
+    const hit2 = free.registerHit("kick", 100, 1.03);
+    expect(hit2.completedStep).toBe(true);
+    expect(hit2.judgment).toBe("perfect");
+
+    // Hit beat 3 slightly late at 1.62s (+120ms -> Ruim)
+    free.advance(1.62);
+    const hit3 = free.registerHit("snare", 100, 1.62);
+    expect(hit3.completedStep).toBe(true);
+    expect(hit3.judgment).toBe("poor");
+
+    // Complete bar -> 2 hits / 3 total = 67% -> 2 stars!
+    free.advance(2.1);
+    const report = free.snapshot().lastPassReport!;
+    expect(report.mode).toBe("free");
+    expect(report.perfect).toBe(1);
+    expect(report.poor).toBe(1);
+    expect(report.miss).toBe(1);
+    expect(report.accuracy).toBe(67);
+    expect(report.stars).toBe(2);
+    expect(report.platinum).toBe(false);
+
+    // Second pass in Livre hitting all 3 notes -> 100% Platinum!
+    // Playhead wrapped to beat 0.2 (0.10s into bar) at t = 2.10s -> beat 1 at 2.50s, beat 2 at 3.00s, beat 3 at 3.50s
+    free.advance(2.5);
+    expect(free.registerHit("snare", 100, 2.5).judgment).toBe("perfect");
+    free.advance(3.0);
+    expect(free.registerHit("kick", 100, 3.0).judgment).toBe("perfect");
+    free.advance(3.5);
+    expect(free.registerHit("snare", 100, 3.5).judgment).toBe("perfect");
+    free.advance(4.1);
+    const report2 = free.snapshot().lastPassReport!;
+    expect(report2.passNumber).toBe(2);
+    expect(report2.accuracy).toBe(100);
+    expect(report2.stars).toBe(3);
+    expect(report2.platinum).toBe(true);
   });
 
   it("ignores disabled pieces and auto-releases wait when the awaited piece is muted", () => {
@@ -157,6 +278,7 @@ describe("WaitModeEngine", () => {
       120,
     );
     const engine = new WaitModeEngine(passage, {
+      chordMode: "together",
       enabledPieces: new Set<PieceId>(["snare"]),
     });
     engine.play(0);
@@ -208,21 +330,21 @@ describe("WaitModeEngine", () => {
       4, // 4 bars -> 2 pages of 2 bars (8 beats each)
       120,
     );
-    const engine = new WaitModeEngine(passage, { barsPerPage: 2 });
+    const engine = new WaitModeEngine(passage, { barsPerPage: 2, chordMode: "together" });
     expect(engine.pages).toHaveLength(2);
     expect(engine.pageIndex).toBe(0);
 
     engine.play(0);
     // Hit page 0 note on beat 1 (0.5s), then advance past beat 8 (4.0s)
-    engine.advance(0.45);
-    engine.registerHit("kick", 100, 0.45);
+    engine.advance(0.47);
+    engine.registerHit("kick", 100, 0.47);
     engine.advance(4.1); // 8.2 beats -> enters page 1 at beat 0.2
     expect(engine.pageIndex).toBe(1);
     expect(engine.status).toBe("playing");
 
     // Hit page 1 note on pageBeat 1 (4.5s), then advance past end of page 1 (8.0s)
-    engine.advance(4.45);
-    engine.registerHit("snare", 100, 4.45);
+    engine.advance(4.47);
+    engine.registerHit("snare", 100, 4.47);
     engine.advance(8.1); // wraps cleanly back to page 0!
     expect(engine.pageIndex).toBe(0);
     expect(engine.status).toBe("playing");
@@ -230,7 +352,6 @@ describe("WaitModeEngine", () => {
   });
 
   it("extracts expanded unrolled bars accurately from compact repeat blocks (3x / 2x)", () => {
-    // Score with: bars 0..2 identical (3x), bar 3 unique, bars 4..5 identical (2x), bars 6..7 unique
     const score: Score = {
       version: 1,
       title: "Sad But True",
@@ -239,16 +360,12 @@ describe("WaitModeEngine", () => {
       audio: { drums: null, backing: null },
       sections: [{ id: "intro", name: "Intro B", startBar: 0, barCount: 8, kind: "groove" }],
       notes: [
-        // 3x block (bars 0, 1, 2)
         { bar: 0, t: 0, piece: "kick", vel: 100 },
         { bar: 1, t: 0, piece: "kick", vel: 100 },
         { bar: 2, t: 0, piece: "kick", vel: 100 },
-        // Normal bar 3
         { bar: 3, t: 0, piece: "tom_high", vel: 100 },
-        // 2x block (bars 4, 5)
         { bar: 4, t: 0, piece: "snare", vel: 100 },
         { bar: 5, t: 0, piece: "snare", vel: 100 },
-        // Normal bars 6, 7
         { bar: 6, t: 0, piece: "crash", vel: 100 },
         { bar: 7, t: 0, piece: "ride", vel: 100 },
       ],
@@ -258,12 +375,10 @@ describe("WaitModeEngine", () => {
     const compact = layoutSheet(bars, "compact");
     const ends = measureEndBars(compact);
 
-    // Visual cells: [0: 3x (0..2), 1: bar 3 (3..3), 2: 2x (4..5), 3: bar 6 (6..6), 4: bar 7 (7..7)]
     expect(compact.measures.map((m) => m.repeatText)).toEqual(["3x", null, "2x", null, null]);
     expect(compact.measures.map((m) => m.source)).toEqual([0, 3, 4, 6, 7]);
     expect(ends).toEqual([2, 3, 5, 6, 7]);
 
-    // Selecting visual cells 2..4 (2x + 2 normal bars) resolves to unrolled bars 4..7 (4 bars)
     const passage = extractWaitPassage({
       title: score.title,
       score,
@@ -282,7 +397,6 @@ describe("WaitModeEngine", () => {
       { bar: 3, piece: "ride" },
     ]);
 
-    // Selecting only the 3x visual cell resolves to all 3 unrolled bars (0..2)
     const threeX = extractWaitPassage({
       title: score.title,
       score,
@@ -304,49 +418,34 @@ describe("WaitModeEngine", () => {
     expect(beatToTrackRatio(2, 8)).toBeLessThan(beatToTrackRatio(4, 8));
   });
 
-  it("emits pass completion reports with fluent vs waited accuracy for Learn and Drills", () => {
-    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 4, waitedSteps: 0, wrongHits: 0 })).toBe(100);
-    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 0, waitedSteps: 4, wrongHits: 0 })).toBe(85);
-    expect(computeWaitPassAccuracy({ totalSteps: 4, fluentSteps: 2, waitedSteps: 2, wrongHits: 4 })).toBeLessThan(70);
+  it("computes pass accuracy and converts pass report to SessionSummary cleanly", () => {
+    expect(computeWaitPassAccuracy({ perfect: 4, good: 0, poor: 0, miss: 0 })).toBe(100);
+    expect(computeWaitPassAccuracy({ perfect: 2, good: 1, poor: 1, miss: 0 })).toBe(100);
+    expect(computeWaitPassAccuracy({ perfect: 2, good: 0, poor: 1, miss: 1 })).toBe(75);
+    expect(computeWaitPassAccuracy({ perfect: 0, good: 0, poor: 0, miss: 4 })).toBe(0);
 
-    const passage = makePassage(
-      [
-        { bar: 0, beatInBar: 1, piece: "snare" },
-        { bar: 0, beatInBar: 3, piece: "snare" },
-      ],
-      1,
-      120,
-    );
-    const engine = new WaitModeEngine(passage, { barsPerPage: 1 });
-    engine.play(0);
-
-    // Step 1: hit fluently inside early window (beat 1 = 0.5s)
-    engine.advance(0.45);
-    engine.registerHit("snare", 100, 0.45);
-
-    // Step 2: let playhead pause & wait at beat 3 (1.5s), then hit
-    engine.advance(1.6);
-    expect(engine.status).toBe("waiting");
-    engine.registerHit("snare", 100, 1.8);
-
-    // Advance past end of bar (1 beat left = 0.5s -> at t = 2.4s wraps to page 0)
-    engine.advance(2.4);
-    const snap = engine.snapshot();
-    expect(snap.completedPasses).toBe(1);
-    expect(snap.lastPassReport).toEqual({
+    const summary = waitPassToSessionSummary({
       passNumber: 1,
+      cycle: 0,
+      mode: "together",
       bpm: 120,
-      totalSteps: 2,
-      fluentSteps: 1,
+      totalSteps: 4,
+      perfect: 2,
+      good: 1,
+      poor: 1,
+      miss: 0,
+      fluentSteps: 3,
       waitedSteps: 1,
       wrongHits: 0,
-      accuracy: 93,
+      accuracy: 100,
+      stars: 3,
+      platinum: true,
+      averageMs: 12,
     });
-
-    const summary = waitPassToSessionSummary(snap.lastPassReport!);
-    expect(summary.accuracy).toBe(93);
-    expect(summary.perfect).toBe(1);
+    expect(summary.accuracy).toBe(100);
+    expect(summary.perfect).toBe(2);
     expect(summary.good).toBe(1);
+    expect(summary.poor).toBe(1);
     expect(summary.miss).toBe(0);
   });
 

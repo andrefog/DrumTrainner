@@ -58,10 +58,14 @@ export type Score = {
   notes: Note[];
 };
 
-export type Judgment = "perfect" | "good" | "miss";
+export type Judgment = "perfect" | "good" | "poor" | "miss";
 
 export type RuntimeNote = {
   id: number;
+  /** Unique virtual instance identifier for unrolled loop notes (`"${sourceIdx}_cycle_${cycle}"`). */
+  instanceId?: string;
+  /** 0-based loop cycle index when spawned inside an unrolled section loop. */
+  cycle?: number;
   piece: PieceId;
   absBar: number;
   t: number;

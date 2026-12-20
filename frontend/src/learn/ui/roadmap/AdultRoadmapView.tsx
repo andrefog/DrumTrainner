@@ -3,6 +3,7 @@ import type { GameEngine } from "../../../engine/GameEngine";
 import { PIECES } from "../../../pieces/mapping";
 import type { ThemeId } from "../../../theme/themes";
 import { FinalBossCard } from "../../../ui/FinalBossCard";
+import { PlatinumStar } from "../../../ui/PlatinumStar";
 import { COPY } from "../../copy";
 import type { SessionSnapshot } from "../../session";
 import { DrumNotationStaff } from "./DrumNotationStaff";
@@ -600,7 +601,12 @@ export function AdultRoadmapView({
                       </div>
 
                       <div className="adult-rm-card-status">
-                        {item.passed ? (
+                        {item.platinum ? (
+                          <span className="adult-rm-acc-ok is-platinum" title="Platina — 100% de acerto">
+                            <PlatinumStar size={20} />
+                            100%
+                          </span>
+                        ) : item.passed ? (
                           <span className="adult-rm-acc-ok">
                             <CheckIcon size={13} />
                             {item.bestAccuracy > 0 ? `${item.bestAccuracy}%` : `${item.stars}★`}
@@ -1037,7 +1043,13 @@ export function AdultRoadmapView({
                       Melhor BPM: <strong>{selectedLesson.bestBpm || selectedLesson.lastBpm}</strong>
                     </span>
                     <span>
-                      Estrelas: <strong>{selectedLesson.stars}/3</strong>
+                      {selectedLesson.platinum ? (
+                        <PlatinumStar size={22} showText />
+                      ) : (
+                        <>
+                          Estrelas: <strong>{selectedLesson.stars}/3</strong>
+                        </>
+                      )}
                     </span>
                   </div>
                 )}

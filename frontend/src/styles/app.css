@@ -1102,6 +1102,7 @@ html[data-theme="infantil"], html[data-theme="infantil"] body {
 .judgment-pop.is-idle { visibility: hidden; }
 .judgment-pop.perfect { color: #4ade80; }
 .judgment-pop.good { color: #fbbf24; }
+.judgment-pop.poor { color: #fb923c; }
 .judgment-pop.miss { color: #f87171; }
 .judgment-pop.oops { color: #ffe7a3; }
 .stage.is-sheet .play-overlay { color: #2a1848; }

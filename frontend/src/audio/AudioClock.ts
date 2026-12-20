@@ -58,6 +58,8 @@ export class AudioClock {
   playbackRate = 1;
   /** Metronome stays quiet before this beat so the stick count-off is the only click. */
   silentBeforeBeat: number | null = null;
+  /** Active continuous unrolled A–B loop span in musical beats (null when not looping a section). */
+  loopBeatSpan: { readonly startBeat: number; readonly endBeat: number } | null = null;
 
   private _timer: number | null = null;
   private _schedulerGen = 0;
@@ -128,13 +130,102 @@ export class AudioClock {
     return [{ beat: 0, bpm: this.bpm }];
   }
 
-  /** Position in the audio file when the transport is at `beat`. */
-  audioTimeForBeat(beat: number): number {
+  private rawAudioTimeForBeat(beat: number): number {
     return musicalSecondsAtBeat(beat, this.spans()) + this.songOffsetSec;
   }
 
-  private beatForAudioTime(audioSec: number): number {
+  private rawBeatForAudioTime(audioSec: number): number {
     return beatAtMusicalSeconds(audioSec - this.songOffsetSec, this.spans());
+  }
+
+  /**
+   * Enable or disable an unrolled monotonic A–B section loop.
+   * While active, `currentBeat()`, `audioTimeForBeat()`, and `timeForBeat()` advance monotonically
+   * across cycles while `projectedBeat()` and `projectedAudioTimeForBeat()` fold cleanly into `[startBeat, endBeat)`.
+   */
+  setLoopBeatSpan(span: { startBeat: number; endBeat: number } | null) {
+    const valid =
+      span && Number.isFinite(span.startBeat) && Number.isFinite(span.endBeat) && span.endBeat - span.startBeat > 1e-4
+        ? { startBeat: Math.max(0, span.startBeat), endBeat: span.endBeat }
+        : null;
+    const same =
+      (this.loopBeatSpan === null && valid === null) ||
+      (this.loopBeatSpan !== null &&
+        valid !== null &&
+        Math.abs(this.loopBeatSpan.startBeat - valid.startBeat) < 1e-4 &&
+        Math.abs(this.loopBeatSpan.endBeat - valid.endBeat) < 1e-4);
+    if (same) return;
+
+    const live = this.playing && !this.paused;
+    const localBeat = this.projectedBeat(live ? this.currentBeat() : this.pausedBeats);
+    this.loopBeatSpan = valid;
+    this.pausedBeats = localBeat;
+    if (live) {
+      this.origin = this.now();
+      this._nextBeat = Math.ceil(localBeat - 1e-6);
+      this._nextClickTime = this.timeForBeat(this._nextBeat);
+    }
+  }
+
+  /** Projected visual/chart beat inside `[startBeat, endBeat)` when a section loop is active. */
+  projectedBeat(beat = this.currentBeat()): number {
+    const span = this.loopBeatSpan;
+    if (!span || beat < span.startBeat) return beat;
+    const len = span.endBeat - span.startBeat;
+    if (!(len > 1e-4)) return beat;
+    const offset = ((beat - span.startBeat) % len + len) % len;
+    return span.startBeat + offset;
+  }
+
+  /** Projected file position in seconds inside `[aSec, bSec)` for stems and UI progress bar. */
+  projectedAudioTimeForBeat(beat = this.currentBeat()): number {
+    return this.rawAudioTimeForBeat(this.projectedBeat(beat));
+  }
+
+  /** Audio file boundaries `{ a, b }` for the active unrolled section loop, or null. */
+  loopFileSpan(): { a: number; b: number } | null {
+    const span = this.loopBeatSpan;
+    if (!span) return null;
+    const a = Math.max(0, this.rawAudioTimeForBeat(span.startBeat));
+    const b = Math.max(a, this.rawAudioTimeForBeat(span.endBeat));
+    if (b - a <= 1e-4) return null;
+    return { a, b };
+  }
+
+  /** Continuous unrolled musical time in seconds for `beat` (monotonic across section loop wraps). */
+  audioTimeForBeat(beat: number): number {
+    const span = this.loopBeatSpan;
+    if (!span || beat <= span.startBeat) return this.rawAudioTimeForBeat(beat);
+    const loopBeats = span.endBeat - span.startBeat;
+    if (!(loopBeats > 1e-4)) return this.rawAudioTimeForBeat(beat);
+    const startSec = this.rawAudioTimeForBeat(span.startBeat);
+    const endSec = this.rawAudioTimeForBeat(span.endBeat);
+    const loopSec = endSec - startSec;
+    if (!(loopSec > 1e-4)) return this.rawAudioTimeForBeat(beat);
+    const cycle = Math.floor((beat - span.startBeat) / loopBeats);
+    const localBeat = span.startBeat + (beat - span.startBeat - cycle * loopBeats);
+    return startSec + cycle * loopSec + (this.rawAudioTimeForBeat(localBeat) - startSec);
+  }
+
+  /** Convert an audio file timestamp (or unrolled musical second) into a musical beat. */
+  beatForAudioTime(audioSec: number): number {
+    const span = this.loopBeatSpan;
+    if (!span) return this.rawBeatForAudioTime(audioSec);
+    const loopBeats = span.endBeat - span.startBeat;
+    const startSec = this.rawAudioTimeForBeat(span.startBeat);
+    const endSec = this.rawAudioTimeForBeat(span.endBeat);
+    const loopSec = endSec - startSec;
+    if (!(loopBeats > 1e-4) || !(loopSec > 1e-4) || audioSec <= startSec) {
+      return this.rawBeatForAudioTime(audioSec);
+    }
+    const cycle = Math.floor((audioSec - startSec) / loopSec);
+    const localSec = startSec + (audioSec - startSec - cycle * loopSec);
+    return span.startBeat + cycle * loopBeats + (this.rawBeatForAudioTime(localSec) - span.startBeat);
+  }
+
+  /** Raw chart beat for an audio file position (ignoring any active loop unrolling). */
+  rawBeatForFileTime(fileSec: number): number {
+    return this.rawBeatForAudioTime(fileSec);
   }
 
   /** Musical beats from transport start (AudioContext-based). */
@@ -147,10 +238,11 @@ export class AudioClock {
   }
 
   beatDuration(beat = this.pausedBeats): number {
+    const projected = this.projectedBeat(beat);
     const spans = this.spans();
     let bpm = spans[0].bpm;
     for (const span of spans) {
-      if (span.beat <= beat + 1e-9) bpm = span.bpm;
+      if (span.beat <= projected + 1e-9) bpm = span.bpm;
       else break;
     }
     return 60 / bpm;
@@ -384,7 +476,8 @@ export class AudioClock {
     let guard = 0;
     while (this._nextClickTime < horizon && guard < 64) {
       guard += 1;
-      const beatInBar = this._nextBeat % this.beatsPerBar;
+      const localBeat = this.projectedBeat(this._nextBeat);
+      const beatInBar = Math.round(localBeat) % this.beatsPerBar;
       const audible = this.silentBeforeBeat == null || this._nextBeat >= this.silentBeforeBeat - 1e-6;
       if (this.metronome && this.synth && audible) this.synth.click(this._nextClickTime, beatInBar === 0);
       this._nextBeat += 1;

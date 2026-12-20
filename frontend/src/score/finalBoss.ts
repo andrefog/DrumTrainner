@@ -207,7 +207,7 @@ export function isPerfectFinalBossClear(
 ): boolean {
   if (summary.accuracy !== 100) return false;
   if (summary.perfect <= 0) return false;
-  if (summary.good !== 0 || summary.miss !== 0) return false;
+  if (summary.good !== 0 || (summary.poor ?? 0) !== 0 || summary.miss !== 0) return false;
   if (expectedTotalNotes !== undefined && expectedTotalNotes > 0 && summary.perfect < expectedTotalNotes) {
     return false;
   }

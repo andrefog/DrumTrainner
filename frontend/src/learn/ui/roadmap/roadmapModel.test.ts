@@ -180,7 +180,7 @@ describe("roadmap view-model", () => {
           notes: [],
         },
       },
-      goal: { minStars: 2, minAccuracy: 70, passesAtTarget: 1 },
+      goal: { minStars: 2, minAccuracy: 60, passesAtTarget: 1 },
       callAndResponse: true,
       requires: [],
     };
@@ -207,7 +207,7 @@ describe("roadmap view-model", () => {
       bpmTarget: 90,
       bars: 1,
       chart: { kind: "pattern", layers: [{ cells: [{ quarter: 0, lane: "snare" }] }] },
-      goal: { minStars: 2, minAccuracy: 70, passesAtTarget: 1 },
+      goal: { minStars: 2, minAccuracy: 60, passesAtTarget: 1 },
       callAndResponse: true,
       requires: [],
     };

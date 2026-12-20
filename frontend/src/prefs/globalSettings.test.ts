@@ -187,7 +187,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     if (!created.ok) throw new Error("create");
     store.record(
       "c1-pulso",
-      { score: 1000, accuracy: 92, perfect: 18, good: 2, miss: 0, maxCombo: 20, averageMs: 4, tendency: "no tempo" },
+      { score: 1000, accuracy: 95, perfect: 18, good: 1, poor: 0, miss: 1, maxCombo: 19, averageMs: 4, tendency: "no tempo" },
       100,
     );
     const active = store.active();

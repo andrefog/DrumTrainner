@@ -20,6 +20,8 @@ export const MAX_PLAYER_NAME = 24;
 
 export type LessonProgress = {
   stars: StarRating;
+  /** True when the player cleared this lesson/drill at 100% accuracy (0 misses). Never downgraded. */
+  platinum?: boolean;
   bestAccuracy: number;
   attempts: number;
   passes: number;
@@ -283,9 +285,11 @@ export class ProgressStore {
     const tempo = clampLessonBpm(lesson, bpm);
     const previous = player.lessons[lessonId] ?? emptyProgress();
     const stars = Math.max(previous.stars, review.stars) as StarRating;
+    const platinum = Boolean(previous.platinum || review.platinum);
     const passed = review.passed;
     const progress: LessonProgress = {
       stars,
+      platinum,
       bestAccuracy: Math.max(previous.bestAccuracy, review.accuracy),
       attempts: previous.attempts + 1,
       passes: previous.passes + (passed ? 1 : 0),
@@ -331,9 +335,11 @@ export class ProgressStore {
     const book = player.songs[songKey] ?? {};
     const previous = book[stepId] ?? emptyProgress();
     const stars = Math.max(previous.stars, review.stars) as StarRating;
+    const platinum = Boolean(previous.platinum || review.platinum);
     const passed = review.passed;
     const progress: LessonProgress = {
       stars,
+      platinum,
       bestAccuracy: Math.max(previous.bestAccuracy, review.accuracy),
       attempts: previous.attempts + 1,
       passes: previous.passes + (passed ? 1 : 0),
@@ -415,7 +421,7 @@ function starMap(player: PlayerProfile | null): Record<string, number> {
 }
 
 function emptyProgress(): LessonProgress {
-  return { stars: 0, bestAccuracy: 0, attempts: 0, passes: 0, targetPasses: 0, bestBpm: 0, lastBpm: 0 };
+  return { stars: 0, platinum: false, bestAccuracy: 0, attempts: 0, passes: 0, targetPasses: 0, bestBpm: 0, lastBpm: 0 };
 }
 
 function addDay(days: readonly string[], day: string): string[] {
@@ -538,9 +544,13 @@ function sanitizeSongs(value: unknown): Record<string, Record<string, LessonProg
 
 function sanitizeProgress(value: unknown): LessonProgress | null {
   if (!isRecord(value)) return null;
+  const stars = clampStar(value.stars);
+  const bestAccuracy = clampNumber(value.bestAccuracy, 0, 100);
+  const platinum = value.platinum === true || (stars === 3 && bestAccuracy >= 100);
   return {
-    stars: clampStar(value.stars),
-    bestAccuracy: clampNumber(value.bestAccuracy, 0, 100),
+    stars,
+    platinum,
+    bestAccuracy,
     attempts: clampNumber(value.attempts, 0, 100_000),
     passes: clampNumber(value.passes, 0, 100_000),
     targetPasses: clampNumber(value.targetPasses, 0, 100_000),
