@@ -4,14 +4,22 @@ import type { MidiDevice } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
 import type { PlayerProfile, ProgressStore } from "../learn/progress";
 import { buildProfileCardSummary, resolveProfileExperienceMode, resolveProfileTheme } from "../profiles/profileSummary";
+import { themeCssVariables } from "../theme/applyTheme";
 import {
   defaultThemeForExperienceMode,
-  getAllThemes,
+  getThemeById,
   type ExperienceMode,
   type ThemeId,
 } from "../theme/themes";
 import { MASCOT_CATALOG, playMascotArt, playMascotName } from "./mascot/art";
 import type { MascotChoice } from "./mascot/mood";
+import { MascotPicker } from "./MascotPicker";
+import {
+  PROFILE_NAME_ARIA_LABEL,
+  PROFILE_NAME_PLACEHOLDER,
+  PROFILE_NAME_TITLE,
+} from "./profileFormConstants";
+import { ThemePickerButton } from "./ThemePickerButton";
 import { midiStatusSummary } from "./settings/midiStatus";
 import type { GlobalSettingsTabId } from "./settings/GlobalSettingsModal";
 import "./settings/settingsModal.css";
@@ -73,6 +81,7 @@ export function ProfilePicker({
 }) {
   const [editMode, setEditMode] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(players.length === 0 ? EMPTY_DRAFT : null);
+  const [previewThemeId, setPreviewThemeId] = useState<ThemeId | null>(null);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [nowDate] = useState(() => new Date());
@@ -136,8 +145,10 @@ export function ProfilePicker({
   useEffect(() => {
     if (!draft) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape" && players.length > 0) {
         setDraft(null);
+        setPreviewThemeId(null);
         setConfirmDelete(false);
       }
     };
@@ -148,12 +159,14 @@ export function ProfilePicker({
   function openCreateModal() {
     setError("");
     setConfirmDelete(false);
+    setPreviewThemeId(null);
     setDraft(EMPTY_DRAFT);
   }
 
   function openEditModal(player: PlayerProfile) {
     setError("");
     setConfirmDelete(false);
+    setPreviewThemeId(null);
     setDraft({
       id: player.id,
       name: player.name,
@@ -162,6 +175,12 @@ export function ProfilePicker({
       themeId: resolveProfileTheme(player),
       leftHanded: player.prefs.leftHanded,
     });
+  }
+
+  function closeModal() {
+    setDraft(null);
+    setPreviewThemeId(null);
+    setConfirmDelete(false);
   }
 
   function saveDraft() {
@@ -191,6 +210,7 @@ export function ProfilePicker({
     }
     setError("");
     setConfirmDelete(false);
+    setPreviewThemeId(null);
     setDraft(null);
     onChange();
   }
@@ -199,6 +219,7 @@ export function ProfilePicker({
     if (!draft?.id) return;
     store.delete(draft.id);
     setConfirmDelete(false);
+    setPreviewThemeId(null);
     onChange();
     if (store.players().length === 0) {
       setEditMode(false);
@@ -209,6 +230,11 @@ export function ProfilePicker({
   }
 
   const previewThumbs = MASCOT_CATALOG.slice(0, 4);
+  const modalTheme = draft ? getThemeById(previewThemeId ?? draft.themeId) : null;
+  const modalThemeStyle = useMemo(
+    () => (modalTheme ? (themeCssVariables(modalTheme) as React.CSSProperties) : undefined),
+    [modalTheme],
+  );
 
   return (
     <div className={`start-screen${themePlaying ? " is-sound-playing" : ""}`} data-screen="profiles">
@@ -286,23 +312,12 @@ export function ProfilePicker({
           {players.map((player) => {
             const summary = buildProfileCardSummary(player, nowDate);
             const selected = player.id === activeId;
-            const themeDef = summary.themeDef;
-            const cardStyle = {
-              "--card-badge-bg": themeDef.badgeBg,
-              "--card-badge-text": themeDef.badgeText,
-              "--card-badge-border": themeDef.badgeBorder,
-              "--card-accent": themeDef.brand.primary,
-              "--card-swatch-0": themeDef.previewSwatches[0],
-              "--card-swatch-1": themeDef.previewSwatches[1],
-              "--card-swatch-2": themeDef.previewSwatches[2],
-            } as React.CSSProperties;
             return (
               <article
                 key={player.id}
                 role="button"
                 tabIndex={0}
-                className={`start-card is-scheme-${themeDef.colorScheme} is-cat-${themeDef.category}${selected ? " is-selected" : ""}`}
-                style={cardStyle}
+                className={`start-card${selected ? " is-selected" : ""}`}
                 aria-label={editMode ? `Editar perfil ${player.name}` : `Entrar no perfil ${player.name}`}
                 onClick={() => {
                   if (editMode) {
@@ -437,8 +452,8 @@ export function ProfilePicker({
         </button>
       </footer>
 
-      {/* Create / Edit Profile Modal */}
-      {draft ? (
+      {/* Create / Edit Profile Modal (live theme preview stays scoped to modal, Start Screen backdrop stays dark) */}
+      {draft && modalTheme ? (
         <div
           className="gset-backdrop"
           role="dialog"
@@ -446,13 +461,16 @@ export function ProfilePicker({
           aria-labelledby="profile-modal-title"
           onClick={(event) => {
             if (event.target === event.currentTarget && players.length > 0) {
-              setDraft(null);
-              setConfirmDelete(false);
+              closeModal();
             }
           }}
         >
           <form
-            className="gset-dialog"
+            className="gset-dialog is-profile-themed"
+            data-theme={modalTheme.id}
+            data-color-scheme={modalTheme.colorScheme}
+            data-experience-mode={draft.experienceMode}
+            style={modalThemeStyle}
             onSubmit={(event) => {
               event.preventDefault();
               saveDraft();
@@ -470,10 +488,7 @@ export function ProfilePicker({
                   type="button"
                   className="gset-close"
                   aria-label="Fechar"
-                  onClick={() => {
-                    setDraft(null);
-                    setConfirmDelete(false);
-                  }}
+                  onClick={closeModal}
                 >
                   ✕
                 </button>
@@ -482,14 +497,32 @@ export function ProfilePicker({
 
             <div className="gset-body">
               <div className="gset-panel">
+                {/* Live mini-preview reflecting the hovered/selected theme without altering Start Screen backdrop */}
+                <div className="start-profile-mini-preview" data-testid="profile-modal-preview">
+                  <div className="start-profile-mini-avatar" aria-hidden="true">
+                    {draft.mascotId === "random" ? (
+                      <span className="dt-mascot-dice">🎲</span>
+                    ) : (
+                      <img src={playMascotArt(draft.mascotId, "normal")} alt="" draggable={false} />
+                    )}
+                  </div>
+                  <div className="start-profile-mini-copy">
+                    <strong>{draft.name.trim() || "Novo baterista"}</strong>
+                    <span className="start-profile-mini-badge">
+                      {draft.experienceMode === "kids" ? "Infantil" : "Adulto"} · {modalTheme.label}
+                    </span>
+                  </div>
+                </div>
+
                 <label className="gset-field">
                   <span className="gset-field-label">Nome do baterista</span>
                   <input
                     type="text"
                     className="gset-input"
-                    aria-label="Nome"
+                    aria-label={PROFILE_NAME_ARIA_LABEL}
+                    title={PROFILE_NAME_TITLE}
                     maxLength={24}
-                    placeholder="Ex.: Liz, André, Tomás..."
+                    placeholder={PROFILE_NAME_PLACEHOLDER}
                     value={draft.name}
                     onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                     autoFocus
@@ -498,31 +531,10 @@ export function ProfilePicker({
 
                 <div className="gset-field">
                   <span className="gset-field-label">Mascote do perfil</span>
-                  <div className="start-modal-grid" role="group" aria-label="Escolher mascote">
-                    {MASCOT_CATALOG.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`start-mascot-opt${draft.mascotId === item.id ? " is-selected" : ""}`}
-                        aria-pressed={draft.mascotId === item.id}
-                        onClick={() => setDraft({ ...draft, mascotId: item.id })}
-                      >
-                        <img src={item.previewArt} alt="" draggable={false} />
-                        <span>{item.name}</span>
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={`start-mascot-opt${draft.mascotId === "random" ? " is-selected" : ""}`}
-                      aria-pressed={draft.mascotId === "random"}
-                      onClick={() => setDraft({ ...draft, mascotId: "random" })}
-                    >
-                      <span style={{ fontSize: "1.9rem", lineHeight: 1 }} aria-hidden="true">
-                        🎲
-                      </span>
-                      <span>Aleatório</span>
-                    </button>
-                  </div>
+                  <MascotPicker
+                    value={draft.mascotId}
+                    onChange={(mascotId) => setDraft({ ...draft, mascotId })}
+                  />
                 </div>
 
                 <div className="gset-field">
@@ -551,25 +563,18 @@ export function ProfilePicker({
 
                 <div className="gset-field">
                   <span className="gset-field-label">Tema visual</span>
-                  <div className="start-theme-grid" role="group" aria-label="Escolher tema">
-                    {getAllThemes().map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`start-theme-opt${draft.themeId === opt.id ? " is-selected" : ""}`}
-                        aria-pressed={draft.themeId === opt.id}
-                        onClick={() => setDraft({ ...draft, themeId: opt.id })}
-                      >
-                        <span className="start-theme-swatches" aria-hidden="true">
-                          {opt.previewSwatches.map((color, idx) => (
-                            <span key={idx} className="start-theme-dot" style={{ background: color }} />
-                          ))}
-                        </span>
-                        <strong>{opt.label}</strong>
-                        <small>{opt.shortHint}</small>
-                      </button>
-                    ))}
-                  </div>
+                  <ThemePickerButton
+                    value={draft.themeId}
+                    previewScope="local"
+                    onPreviewChange={setPreviewThemeId}
+                    placement="up"
+                    fullWidth
+                    ariaLabel="Tema visual do perfil"
+                    onChange={(themeId) => {
+                      setPreviewThemeId(null);
+                      setDraft({ ...draft, themeId });
+                    }}
+                  />
                 </div>
 
                 <div className="gset-field">
@@ -625,10 +630,7 @@ export function ProfilePicker({
                   <button
                     type="button"
                     className="gset-btn"
-                    onClick={() => {
-                      setDraft(null);
-                      setConfirmDelete(false);
-                    }}
+                    onClick={closeModal}
                   >
                     Cancelar
                   </button>

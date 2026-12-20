@@ -4,7 +4,7 @@ import type { DrumChartHit } from "../enchor/map";
 import type { NamedBytes } from "../import/bytes";
 import type { SavedSongEntry } from "../songs/shelf";
 import type { Song } from "../song/types";
-import { getAllThemes, getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import {
   MenuArtDevice,
   MenuArtFolder,
@@ -16,6 +16,7 @@ import {
 } from "./MenuArt";
 import { SongSearch } from "./SongSearch";
 import { FavoriteStarIcon, SongShelfPanel, type ShelfTab } from "./SongShelfPanel";
+import { ThemePickerButton } from "./ThemePickerButton";
 
 const CHART_ACCEPT = ".sng,.chart,.mid,.midi,.zip,.json,.ini";
 
@@ -87,6 +88,7 @@ export function AppMenu({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -284,24 +286,14 @@ export function AppMenu({
 
                 <div className="menu-theme" role="group" aria-label="Tema">
                   <span className="menu-theme-label">Tema</span>
-                  <div className="menu-theme-pills">
-                    {getAllThemes().map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`menu-theme-choice${theme === item.id ? " is-on" : ""}`}
-                        aria-pressed={theme === item.id}
-                        onClick={() => onTheme(item.id)}
-                      >
-                        <span className="menu-theme-swatches" aria-hidden="true">
-                          {item.previewSwatches.map((color, idx) => (
-                            <span key={idx} className="menu-theme-dot" style={{ background: color }} />
-                          ))}
-                        </span>
-                        <span>{item.label}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <ThemePickerButton
+                    value={theme}
+                    previewScope="root"
+                    placement="up"
+                    align="right"
+                    ariaLabel="Tema"
+                    onChange={onTheme}
+                  />
                 </div>
               </div>
             )}

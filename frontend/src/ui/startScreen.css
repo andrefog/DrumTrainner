@@ -264,7 +264,9 @@
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
-  border: 2px solid rgba(148, 163, 184, 0.25);
+  background: linear-gradient(165deg, #13213c 0%, #0b1326 60%, #070d1b 100%);
+  border: 2px solid rgba(56, 189, 248, 0.36);
+  color: #f8fafc;
   box-shadow: 0 18px 40px rgba(2, 6, 23, 0.45);
   transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
@@ -274,25 +276,8 @@
 }
 
 .start-card.is-selected {
-  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.45), 0 20px 44px rgba(2, 6, 23, 0.55);
-}
-
-.start-card.is-scheme-dark {
-  background: linear-gradient(165deg, #13213c 0%, #0b1326 60%, #070d1b 100%);
-  border-color: var(--card-badge-border, rgba(56, 189, 248, 0.55));
-  color: #f8fafc;
-}
-
-.start-card.is-scheme-light.is-cat-kids {
-  background: linear-gradient(165deg, color-mix(in srgb, var(--card-swatch-0, #38b6ff) 24%, #150f29) 0%, #191330 58%, #100c20 100%);
-  border-color: var(--card-badge-border, var(--card-swatch-0, rgba(251, 113, 133, 0.65)));
-  color: #ffffff;
-}
-
-.start-card.is-scheme-light.is-cat-studio {
-  background: linear-gradient(165deg, #ffffff 0%, #eef2ff 60%, #e0e7ff 100%);
-  border-color: var(--card-badge-border, rgba(99, 102, 241, 0.58));
-  color: #0f172a;
+  border-color: rgba(34, 211, 238, 0.78);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.38), 0 20px 44px rgba(2, 6, 23, 0.55);
 }
 
 .start-card.is-new {
@@ -336,9 +321,9 @@
 }
 
 .start-card:not(.is-new) .start-theme-badge {
-  background: var(--card-badge-bg, linear-gradient(90deg, #22d3ee, #3b82f6));
-  color: var(--card-badge-text, #020617);
-  border: 1px solid var(--card-badge-border, transparent);
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  border: 1px solid rgba(56, 189, 248, 0.48);
 }
 
 .start-card.is-new .start-theme-badge {
@@ -438,18 +423,7 @@
   margin: 4px 0 0;
   font-size: 0.82rem;
   font-weight: 800;
-}
-
-.start-card.is-cat-kids .start-card-stat {
-  color: var(--card-swatch-2, #fde047);
-}
-
-.start-card.is-scheme-dark .start-card-stat {
-  color: var(--card-swatch-1, #67e8f9);
-}
-
-.start-card.is-scheme-light.is-cat-studio .start-card-stat {
-  color: var(--card-accent, #2563eb);
+  color: #67e8f9;
 }
 
 /* Create New Card */
