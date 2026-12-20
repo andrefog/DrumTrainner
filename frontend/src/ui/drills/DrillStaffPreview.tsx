@@ -1,4 +1,4 @@
-import { formatHandLabel, isFootPiece } from "../../notation/sticking";
+import { formatHandLabel, isFootPiece, resolveDisplayHand } from "../../notation/sticking";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
 import { staffY } from "../../render/staffDraw";
@@ -14,6 +14,7 @@ export function DrillStaffPreview({
   colors,
   isDark,
   useUniversalStickingNotation = true,
+  leftHanded = false,
   showSticking = false,
 }: {
   notes: readonly Note[];
@@ -21,6 +22,7 @@ export function DrillStaffPreview({
   colors: PieceColors;
   isDark: boolean;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   showSticking?: boolean;
 }) {
   const w = 264;
@@ -133,9 +135,9 @@ export function DrillStaffPreview({
                 fontSize="8.5"
                 fontWeight="800"
                 fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-                fill={note.hand === "R" ? handColorR : handColorL}
+                fill={resolveDisplayHand(note.hand, leftHanded) === "R" ? handColorR : handColorL}
               >
-                {formatHandLabel(note.hand, { useUniversalNotation: useUniversalStickingNotation })}
+                {formatHandLabel(note.hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded })}
               </text>
             ) : null}
           </g>

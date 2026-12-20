@@ -1,7 +1,7 @@
 import type { HitJudge } from "../judge/HitJudge";
 import { liveTimingLabel, timingGauge } from "../judge/scoring";
 import type { SessionSummary } from "../judge/scoring";
-import type { MidiDevice } from "../input/InputHub";
+import type { MidiDevice, MidiMonitorEvent } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
 import { PIECE_ORDER } from "../pieces/mapping";
 import type { CountInView } from "../train/countIn";
@@ -32,6 +32,7 @@ export type HudSnapshot = {
   midiStatus: MidiStatus;
   midiHitNonce: number;
   midiHitText: string;
+  lastMidiEvent: MidiMonitorEvent | null;
   learnPiece: PieceId | null;
   midiNotes: Record<string, number[]>;
   flashPiece: PieceId | null;
@@ -59,6 +60,7 @@ export type HudInput = {
   midiStatus: MidiStatus;
   midiHitNonce: number;
   midiHitText: string;
+  lastMidiEvent: MidiMonitorEvent | null;
   flashPiece: PieceId | null;
   countIn: CountInView | null;
   speed: number;
@@ -101,6 +103,7 @@ export function buildHudSnapshot(input: HudInput): HudSnapshot {
     midiStatus: input.midiStatus,
     midiHitNonce: input.midiHitNonce,
     midiHitText: input.midiHitText,
+    lastMidiEvent: input.lastMidiEvent,
     learnPiece: input.learnPiece,
     midiNotes,
     flashPiece: input.flashPiece,

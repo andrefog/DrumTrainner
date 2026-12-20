@@ -12,8 +12,9 @@ import type { JudgeDifficultyId } from "../judge/difficulty";
 import type { PieceColors } from "../pieces/colors";
 import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
-import { InputHub, type MidiDevice } from "../input/InputHub";
+import { InputHub, type MidiDevice, type MidiMonitorEvent } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
+import type { GlobalSettings } from "../prefs/globalSettings";
 import { beatForSheetBar } from "../notation/sheetSeek";
 import { Render } from "../render/Render";
 import { scoreById } from "../score/catalog";
@@ -80,6 +81,7 @@ export class GameEngine {
   private midiStatus: MidiStatus = "disconnected";
   private midiHitNonce = 0;
   private midiHitText = "Nenhum hit ainda";
+  private lastMidiEvent: MidiMonitorEvent | null = null;
   private flashPiece: PieceId | null = null;
   private flashTimer = 0;
   private started = false;
@@ -109,6 +111,10 @@ export class GameEngine {
     this.input.listeners = {
       onMidiMonitor: (text) => {
         this.midiMonitor = text;
+        this.emitHud();
+      },
+      onMidiEvent: (event) => {
+        this.lastMidiEvent = event;
         this.emitHud();
       },
       onDevices: (devices, selectedId) => {
@@ -167,6 +173,7 @@ export class GameEngine {
       midiStatus: this.midiStatus,
       midiHitNonce: this.midiHitNonce,
       midiHitText: this.midiHitText,
+      lastMidiEvent: this.lastMidiEvent,
       flashPiece: this.flashPiece,
       countIn: this.countIn.view,
       speed: this.clock.playbackRate,
@@ -871,12 +878,56 @@ export class GameEngine {
     this.render.setVisualEffects(on);
   }
 
-  /** Configure sticking display (explicit vs auto) and R/L vs D/E notation on 2D/3D tracks. */
-  setStickingOptions(options: { showSticking: boolean; autoSticking: boolean; useUniversalNotation: boolean }) {
+  /** Configure sticking display (explicit vs auto), R/L vs D/E notation, and left-handed mirroring on 2D/3D tracks. */
+  setStickingOptions(options: {
+    showSticking: boolean;
+    autoSticking: boolean;
+    useUniversalNotation: boolean;
+    leftHanded?: boolean;
+    locale?: string;
+  }) {
     this.render.showSticking = options.showSticking;
     this.render.autoSticking = options.autoSticking;
     this.render.useUniversalStickingNotation = options.useUniversalNotation;
+    if (options.leftHanded !== undefined) this.render.leftHanded = options.leftHanded;
+    if (options.locale !== undefined) this.render.locale = options.locale;
     this.loop.setAutoSticking(options.autoSticking);
+  }
+
+  /** Apply hardware, global audio mixer, and MIDI filters shared across all profiles. */
+  applyGlobalSettings(global: GlobalSettings) {
+    this.input.setDebounceMs(global.midi.debounceMs);
+    this.input.setMinVelocity(global.midi.minVelocity);
+    this.setCrosstalkFilter(global.midi.crosstalkFilter);
+    this.clock.setLatency(global.audio.latencyMs);
+    this.synth.setMix({
+      masterVolume: global.audio.masterVolume,
+      metronomeVolume: global.audio.metronomeVolume,
+      padVolume: global.audio.padVolume,
+      muteInternalPads: global.audio.muteInternalPads,
+    });
+    this.stems.setMaster(global.audio.masterVolume * global.audio.backingVolume);
+    if (
+      global.midi.selectedDeviceId &&
+      global.midi.selectedDeviceId !== this.midiSelectedId &&
+      this.midiDevices.some((device) => device.id === global.midi.selectedDeviceId)
+    ) {
+      this.input.selectDevice(global.midi.selectedDeviceId);
+    }
+  }
+
+  async refreshMidiDevices(): Promise<void> {
+    await this.input.refreshDevices();
+  }
+
+  /** Plays a short groove preview respecting the global mixer (used by Start Screen "Testar Som"). */
+  async playSoundTest(): Promise<boolean> {
+    return this.synth.playTestGroove();
+  }
+
+  /** Plays 4 metronome clicks for latency/audio calibration. */
+  async playMetronomeTest(bpm = 100): Promise<boolean> {
+    return this.synth.playMetronomeTest(bpm);
   }
 
   /** Set the 4-level hit-judgment difficulty. */

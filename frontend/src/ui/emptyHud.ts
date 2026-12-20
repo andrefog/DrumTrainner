@@ -24,6 +24,7 @@ export const emptyHud: HudSnapshot = {
   midiStatus: "disconnected",
   midiHitNonce: 0,
   midiHitText: "Nenhum hit ainda",
+  lastMidiEvent: null,
   learnPiece: null,
   midiNotes: {},
   flashPiece: null,

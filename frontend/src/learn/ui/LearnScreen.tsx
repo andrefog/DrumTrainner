@@ -35,8 +35,12 @@ export function LearnScreen({
   noteStyle,
   onNoteStyle,
   useUniversalStickingNotation = true,
+  leftHanded = false,
   theme,
   onTheme,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   accessory,
   onClose,
 }: {
@@ -50,8 +54,12 @@ export function LearnScreen({
   noteStyle: NoteStyle;
   onNoteStyle: (next: NoteStyle) => void;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   theme: ThemeId;
   onTheme?: (next: ThemeId) => void;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   accessory: "hat" | null;
   onClose: () => void;
 }) {
@@ -131,6 +139,7 @@ export function LearnScreen({
           noteStyle={noteStyle}
           onNoteStyle={onNoteStyle}
           useUniversalStickingNotation={useUniversalStickingNotation}
+          leftHanded={leftHanded}
           theme={theme}
           onBack={() => setPane({ kind: "roadmap" })}
           onSaved={(events, message) => {
@@ -149,6 +158,9 @@ export function LearnScreen({
             session={session}
             onTab={setKidsTab}
             onPlay={openLesson}
+            onFinalBoss={onFinalBoss}
+            extraStageUnlocked={extraStageUnlocked}
+            onExtraStage={onExtraStage}
             onClose={onClose}
             onRest={rest}
             accessory={accessory}
@@ -163,6 +175,9 @@ export function LearnScreen({
             onTab={setAdultTab}
             onTheme={onTheme}
             onPlay={openLesson}
+            onFinalBoss={onFinalBoss}
+            extraStageUnlocked={extraStageUnlocked}
+            onExtraStage={onExtraStage}
             onClose={onClose}
           />
         )
@@ -187,6 +202,7 @@ function PlayLessonWaitMode({
   noteStyle,
   onNoteStyle,
   useUniversalStickingNotation,
+  leftHanded,
   theme,
   onBack,
   onSaved,
@@ -201,6 +217,7 @@ function PlayLessonWaitMode({
   noteStyle: NoteStyle;
   onNoteStyle: (next: NoteStyle) => void;
   useUniversalStickingNotation: boolean;
+  leftHanded: boolean;
   theme: ThemeId;
   onBack: () => void;
   onSaved: (events: RewardEvent[], message: string) => void;
@@ -241,6 +258,7 @@ function PlayLessonWaitMode({
       theme={theme}
       backLabel="← Trilha"
       useUniversalStickingNotation={useUniversalStickingNotation}
+      leftHanded={leftHanded}
       onPassComplete={handlePassComplete}
       onNoteStyle={onNoteStyle}
       onBack={onBack}

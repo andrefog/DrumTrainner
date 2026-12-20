@@ -1,5 +1,12 @@
 import type { SessionSummary } from "../judge/scoring";
 import { defaultPrefs, parseKind, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
+import type { ThemeId } from "../theme/themes";
+import {
+  isMascotChoice,
+  migrateLegacyAvatarToMascot,
+  parseMascotChoice,
+  type MascotChoice,
+} from "../ui/mascot/mood";
 import { clampLessonBpm } from "./chart";
 import { COPY } from "./copy";
 import { STARTER_CURRICULUM } from "./content";
@@ -26,6 +33,8 @@ export type PlayerProfile = {
   id: string;
   name: string;
   avatar: string;
+  /** Linked mascot character or "random" for per-session shuffle. */
+  mascotId: MascotChoice;
   kind: ProfileKind;
   createdAt: string;
   prefs: ProfilePrefs;
@@ -34,11 +43,16 @@ export type PlayerProfile = {
   songs: Record<string, Record<string, LessonProgress>>;
   practiceDays: string[];
   stickers: string[];
+  /** Unlocked exclusively by achieving a 100% Perfect clear on the Final Boss. */
+  extraStageUnlocked: boolean;
 };
 
 export type ProfileDraft = {
   avatar?: string;
+  mascotId?: MascotChoice;
   kind?: ProfileKind;
+  theme?: ThemeId;
+  leftHanded?: boolean;
 };
 
 export type PlayerError = "empty-name" | "long-name" | "missing-player";
@@ -49,11 +63,13 @@ export type RecordResult =
   | { ok: true; progress: LessonProgress; review: AttemptReview; events: RewardEvent[] }
   | { ok: false; error: "no-player" | "unknown-lesson" };
 
-type Save = {
+export type ProgressSave = {
   version: 1;
   activePlayerId: string | null;
   players: PlayerProfile[];
 };
+
+type Save = ProgressSave;
 
 export function isoDay(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -119,22 +135,55 @@ export class ProgressStore {
   create(rawName: string, draft: ProfileDraft = {}): PlayerResult {
     const named = normalizePlayerName(rawName);
     if (!named.ok) return named;
-    const kind = parseKind(draft.kind);
+    const kind = draft.theme ? (draft.theme === "infantil" ? "kid" : "adult") : parseKind(draft.kind);
+    const basePrefs = defaultPrefs(kind);
+    const prefs = parsePrefs(
+      {
+        ...basePrefs,
+        ...(draft.theme ? { theme: draft.theme } : {}),
+        ...(draft.leftHanded !== undefined ? { leftHanded: draft.leftHanded } : {}),
+      },
+      kind,
+    );
+    const mascotId: MascotChoice =
+      draft.mascotId !== undefined
+        ? parseMascotChoice(draft.mascotId, "random")
+        : draft.avatar !== undefined
+          ? migrateLegacyAvatarToMascot(draft.avatar, kind)
+          : kind === "adult"
+            ? "daddy"
+            : "liz";
     const player: PlayerProfile = {
       id: this.options.id?.() ?? defaultId(),
       name: named.name,
       avatar: sanitizeAvatar(draft.avatar),
+      mascotId,
       kind,
       createdAt: this.now().toISOString(),
-      prefs: defaultPrefs(kind),
+      prefs,
       lessons: {},
       songs: {},
       practiceDays: [],
       stickers: [],
+      extraStageUnlocked: false,
     };
     this.state = { ...this.state, activePlayerId: player.id, players: [...this.state.players, player] };
     this.persist();
     return { ok: true, player: clonePlayer(player) };
+  }
+
+  exportState(): ProgressSave {
+    return {
+      version: 1,
+      activePlayerId: this.state.activePlayerId,
+      players: this.state.players.map(clonePlayer),
+    };
+  }
+
+  replaceState(next: unknown): ProgressSave {
+    this.state = sanitizeProgressSave(next);
+    this.persist();
+    return this.exportState();
   }
 
   rename(id: string, rawName: string): PlayerResult {
@@ -171,7 +220,26 @@ export class ProgressStore {
     return true;
   }
 
-  patchAppearance(id: string, patch: { name?: string; avatar?: string; kind?: ProfileKind }): PlayerResult {
+  /** Permanently unlocks the secret Extra Stage for this profile. Returns true if newly unlocked. */
+  unlockExtraStage(id: string): boolean {
+    const player = this.state.players.find((item) => item.id === id);
+    if (!player || player.extraStageUnlocked) return false;
+    player.extraStageUnlocked = true;
+    this.persist();
+    return true;
+  }
+
+  patchAppearance(
+    id: string,
+    patch: {
+      name?: string;
+      avatar?: string;
+      mascotId?: MascotChoice;
+      kind?: ProfileKind;
+      theme?: ThemeId;
+      leftHanded?: boolean;
+    },
+  ): PlayerResult {
     const player = this.state.players.find((item) => item.id === id);
     if (!player) return { ok: false, error: "missing-player" };
     if (patch.name !== undefined) {
@@ -180,10 +248,26 @@ export class ProgressStore {
       player.name = named.name;
     }
     if (patch.avatar !== undefined) player.avatar = sanitizeAvatar(patch.avatar);
-    if (patch.kind && patch.kind !== player.kind) {
-      const fresh = defaultPrefs(patch.kind);
-      player.kind = patch.kind;
-      player.prefs = { ...player.prefs, theme: fresh.theme, pro: fresh.pro };
+    if (patch.mascotId !== undefined) player.mascotId = parseMascotChoice(patch.mascotId, player.mascotId);
+    const nextKind: ProfileKind | undefined = patch.theme
+      ? patch.theme === "infantil"
+        ? "kid"
+        : "adult"
+      : patch.kind;
+    if (nextKind && nextKind !== player.kind) {
+      const fresh = defaultPrefs(nextKind);
+      player.kind = nextKind;
+      player.prefs = {
+        ...player.prefs,
+        theme: patch.theme ?? fresh.theme,
+        pro: fresh.pro,
+        judgeDifficulty: fresh.judgeDifficulty,
+      };
+    } else if (patch.theme) {
+      player.prefs = { ...player.prefs, theme: patch.theme };
+    }
+    if (patch.leftHanded !== undefined) {
+      player.prefs = { ...player.prefs, leftHanded: patch.leftHanded };
     }
     player.prefs = parsePrefs(player.prefs, player.kind);
     this.persist();
@@ -386,6 +470,10 @@ function emptySave(): Save {
   return { version: 1, activePlayerId: null, players: [] };
 }
 
+export function sanitizeProgressSave(value: unknown): ProgressSave {
+  return sanitize(value);
+}
+
 function sanitize(value: unknown): Save {
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.players)) return emptySave();
   const players: PlayerProfile[] = [];
@@ -413,10 +501,15 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     }
   }
   const kind = parseKind(value.kind);
+  const avatar = sanitizeAvatar(value.avatar);
+  const mascotId: MascotChoice = isMascotChoice(value.mascotId)
+    ? value.mascotId
+    : migrateLegacyAvatarToMascot(value.avatar, kind);
   return {
     id: value.id,
     name: value.name.trim(),
-    avatar: sanitizeAvatar(value.avatar),
+    avatar,
+    mascotId,
     kind,
     createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
     prefs: parsePrefs(value.prefs, kind),
@@ -424,6 +517,7 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     songs: sanitizeSongs(value.songs),
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
     stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],
+    extraStageUnlocked: value.extraStageUnlocked === true,
   };
 }
 

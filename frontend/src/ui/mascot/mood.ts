@@ -2,8 +2,20 @@
 export type MeterExpression = "normal" | "animated" | "nervous" | "rock";
 export type MascotExpression = MeterExpression | "frustrated";
 
-export const PLAY_MASCOTS = ["liz", "hedgehog", "metalhead", "daddy", "gwen"] as const;
+export const PLAY_MASCOTS = [
+  "liz",
+  "hedgehog",
+  "metalhead",
+  "daddy",
+  "gwen",
+  "bunny",
+  "filipe",
+  "lion",
+  "tomas",
+] as const;
 export type PlayMascotId = (typeof PLAY_MASCOTS)[number];
+/** Profile mascot assignment: either a fixed character or per-session random pick. */
+export type MascotChoice = PlayMascotId | "random";
 
 /** Rock-meter for the face only. It does not score and it does not end the song. */
 export const METER_START = 50;
@@ -107,4 +119,45 @@ export function stepMood(prev: MoodClock, now: number, meter: number, misses: nu
 export function pickPlayMascot(random: () => number = Math.random): PlayMascotId {
   const index = Math.min(PLAY_MASCOTS.length - 1, Math.floor(random() * PLAY_MASCOTS.length));
   return PLAY_MASCOTS[index] ?? "liz";
+}
+
+const MASCOT_SET: ReadonlySet<string> = new Set(PLAY_MASCOTS);
+
+export function isPlayMascotId(value: unknown): value is PlayMascotId {
+  return typeof value === "string" && MASCOT_SET.has(value);
+}
+
+export function isMascotChoice(value: unknown): value is MascotChoice {
+  return value === "random" || isPlayMascotId(value);
+}
+
+export function parseMascotChoice(value: unknown, fallback: MascotChoice = "random"): MascotChoice {
+  return isMascotChoice(value) ? value : fallback;
+}
+
+export function resolveMascotForSession(choice: MascotChoice, random: () => number = Math.random): PlayMascotId {
+  return choice === "random" ? pickPlayMascot(random) : choice;
+}
+
+const LEGACY_AVATAR_TO_MASCOT: Readonly<Record<string, MascotChoice>> = {
+  "🦁": "lion",
+  "🐱": "bunny",
+  "🎸": "metalhead",
+  "⭐": "liz",
+  "🚀": "tomas",
+  "🎵": "gwen",
+  "🌈": "hedgehog",
+};
+
+/**
+ * Migrates legacy emoji / SVG avatar strings from older saved profiles to a valid MascotChoice.
+ */
+export function migrateLegacyAvatarToMascot(legacyAvatar: unknown, kind: "kid" | "adult" = "kid"): MascotChoice {
+  if (isMascotChoice(legacyAvatar)) return legacyAvatar;
+  if (typeof legacyAvatar === "string") {
+    const trimmed = legacyAvatar.trim();
+    if (trimmed in LEGACY_AVATAR_TO_MASCOT) return LEGACY_AVATAR_TO_MASCOT[trimmed];
+    if (trimmed === "🥁") return kind === "adult" ? "daddy" : "random";
+  }
+  return "random";
 }

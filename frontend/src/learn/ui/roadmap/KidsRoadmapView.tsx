@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COPY } from "../../copy";
 import type { SessionSnapshot } from "../../session";
+import { FinalBossCard } from "../../../ui/FinalBossCard";
 import { Badge } from "../Badge";
 import { MascotAvatar, type MascotAvatarAssets, type MascotAvatarMood } from "./MascotAvatar";
 import {
@@ -86,6 +87,9 @@ export function KidsRoadmapView({
   session,
   onTab,
   onPlay,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   onClose,
   onRest,
   accessory = null,
@@ -96,6 +100,9 @@ export function KidsRoadmapView({
   session: SessionSnapshot;
   onTab: (tab: KidsRoadmapTab) => void;
   onPlay: (lessonId: string) => void;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   onClose: () => void;
   onRest: () => void;
   accessory?: "hat" | null;
@@ -301,6 +308,34 @@ export function KidsRoadmapView({
                   </button>
                 );
               })}
+              {onFinalBoss ? (
+                <button
+                  type="button"
+                  className="kids-jelly-btn kids-rm-chapter-pill"
+                  style={{
+                    backgroundColor: "#EF4444",
+                    borderBottomColor: "#991B1B",
+                  }}
+                  onClick={() => board.scrollToX(model.kidsStageWidth + 180)}
+                >
+                  <span aria-hidden="true">👑</span>
+                  <span>FINAL BOSS</span>
+                </button>
+              ) : null}
+              {extraStageUnlocked && onExtraStage ? (
+                <button
+                  type="button"
+                  className="kids-jelly-btn kids-rm-chapter-pill"
+                  style={{
+                    backgroundColor: "#7C3AED",
+                    borderBottomColor: "#4C1D95",
+                  }}
+                  onClick={() => board.scrollToX(model.kidsStageWidth + 540)}
+                >
+                  <span aria-hidden="true">⚡</span>
+                  <span>EXTRA STAGE</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="kids-rm-scroll-controls">
@@ -330,7 +365,15 @@ export function KidsRoadmapView({
             {...board.pointerHandlers}
             className={`kids-rm-viewport${board.isDragging ? " is-dragging" : ""}`}
           >
-            <div className="kids-rm-stage" style={{ width: model.kidsStageWidth }}>
+            <div
+              className="kids-rm-stage"
+              style={{
+                width:
+                  model.kidsStageWidth +
+                  (onFinalBoss ? 380 : 0) +
+                  (extraStageUnlocked && onExtraStage ? 360 : 0),
+              }}
+            >
               {/* Chapter Biomes */}
               {model.chapters.map((chapter, idx) => {
                 const biome = BIOME_PALETTE[idx % BIOME_PALETTE.length];
@@ -500,6 +543,29 @@ export function KidsRoadmapView({
                   </div>
                 );
               })}
+
+              {onFinalBoss ? (
+                <div
+                  className="kids-rm-node-wrap"
+                  style={{
+                    left: model.kidsStageWidth + 170,
+                    top: "52%",
+                  }}
+                >
+                  <FinalBossCard theme="infantil" stage="final-boss" variant="roadmap-node" onLaunch={onFinalBoss} />
+                </div>
+              ) : null}
+              {extraStageUnlocked && onExtraStage ? (
+                <div
+                  className="kids-rm-node-wrap"
+                  style={{
+                    left: model.kidsStageWidth + 530,
+                    top: "52%",
+                  }}
+                >
+                  <FinalBossCard theme="infantil" stage="extra-stage" variant="roadmap-node" onLaunch={onExtraStage} />
+                </div>
+              ) : null}
             </div>
           </div>
 

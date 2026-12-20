@@ -205,6 +205,8 @@ export function drawMelodics(paint: Paint) {
           y: cy - anchorHalfH,
           size: badgeSize,
           universal: paint.useUniversalStickingNotation,
+          leftHanded: paint.leftHanded,
+          locale: paint.locale,
           isInfantil,
           alpha: badgeAlpha,
         });

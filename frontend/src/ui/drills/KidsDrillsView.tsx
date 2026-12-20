@@ -1,10 +1,11 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { formatHandLabel, HAND_VISUAL_COLORS } from "../../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, resolveDisplayHand } from "../../notation/sticking";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
 import { DrumPieceIcon, type DrumPieceId } from "../DrumPieceIcon";
+import { FinalBossCard } from "../FinalBossCard";
 import { playMascotArt, playMascotLabel } from "../mascot/art";
-import { pickPlayMascot } from "../mascot/mood";
+import { resolveMascotForSession, type MascotChoice } from "../mascot/mood";
 import {
   DRILL_CATEGORIES_META,
   DRILL_CATEGORY_ORDER,
@@ -49,25 +50,42 @@ export function KidsDrillsView({
   catalog,
   dailyChallenge,
   colors,
+  mascotChoice = "random",
   useUniversalStickingNotation,
+  leftHanded = false,
   previewDrillId,
   onTogglePreview,
   onOpenTrainer,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   onBack,
 }: {
   catalog: readonly DrillItem[];
   dailyChallenge: DrillItem | null;
   colors: PieceColors;
+  mascotChoice?: MascotChoice;
   useUniversalStickingNotation: boolean;
+  leftHanded?: boolean;
   previewDrillId: string | null;
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   onBack: () => void;
 }) {
   const [category, setCategory] = useState<ExerciseCategory>("grooves");
   const [difficulty, setDifficulty] = useState<ExerciseLevel | "all">("all");
-  // Pick one real mascot randomly on mount and keep it fixed in the "animated" mood
-  const [dailyMascotId] = useState(() => pickPlayMascot());
+  // Linked profile mascot (or random on mount) fixed in the "animated" mood
+  const [dailyMascotState, setDailyMascotState] = useState(() => ({
+    choice: mascotChoice,
+    id: resolveMascotForSession(mascotChoice),
+  }));
+  if (dailyMascotState.choice !== mascotChoice) {
+    setDailyMascotState({ choice: mascotChoice, id: resolveMascotForSession(mascotChoice) });
+  }
+  const dailyMascotId = dailyMascotState.id;
 
   const counts = useMemo(() => countDrillsByCategory(catalog), [catalog]);
   const totalStars = useMemo(() => catalog.reduce((acc, d) => acc + d.stars, 0), [catalog]);
@@ -334,11 +352,12 @@ export function KidsDrillsView({
                     {drill.barSticking.length > 0 ? (
                       <div className="kids-sticking-strip" aria-label="Sequência de mãos">
                         {drill.barSticking.slice(0, 8).map((hand, idx) => {
-                          const hc = HAND_VISUAL_COLORS[hand];
+                          const displayHand = resolveDisplayHand(hand, leftHanded);
+                          const hc = HAND_VISUAL_COLORS[displayHand];
                           return (
                             <span
                               key={`${hand}-${idx}`}
-                              className={`kids-hand-chip is-${hand === "R" ? "right" : "left"}`}
+                              className={`kids-hand-chip is-${displayHand === "R" ? "right" : "left"}`}
                               style={
                                 {
                                   "--hand-bg": hc.bg,
@@ -346,7 +365,7 @@ export function KidsDrillsView({
                                 } as CSSProperties
                               }
                             >
-                              {formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation })}
+                              {formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded })}
                             </span>
                           );
                         })}
@@ -377,6 +396,15 @@ export function KidsDrillsView({
               })}
             </div>
           )}
+
+          {onFinalBoss ? (
+            <section style={{ marginTop: "20px", display: "grid", gap: "14px" }} aria-label="Desafios Especiais">
+              <FinalBossCard theme="infantil" stage="final-boss" variant="banner" onLaunch={onFinalBoss} />
+              {extraStageUnlocked && onExtraStage ? (
+                <FinalBossCard theme="infantil" stage="extra-stage" variant="banner" onLaunch={onExtraStage} />
+              ) : null}
+            </section>
+          ) : null}
         </div>
       </main>
     </div>
