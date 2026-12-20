@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { HudSnapshot } from "../engine/GameEngine";
 import type { PerspectiveHudPlacement, PerspectiveHudSlot } from "../layout/perspectiveHudSlot";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 import { playMascotArt, playMascotLabel } from "./mascot/art";
 import { meterZone, type MascotExpression, type PlayMascotId } from "./mascot/mood";
 import { formatHudScore, hudFeedback } from "./hudFeedback";
@@ -10,6 +10,7 @@ export function PlayOverlay({
   hud,
   pro,
   anchor,
+  experienceMode = "adult",
   theme,
   mascot,
   expression,
@@ -20,6 +21,7 @@ export function PlayOverlay({
   hud: HudSnapshot;
   pro: boolean;
   anchor: "spread" | "left" | "right";
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   /** Infantil play mascot. Null hides it. The face follows the meter. */
   mascot: PlayMascotId | null;
@@ -35,11 +37,12 @@ export function PlayOverlay({
     judgment: hud.judgment,
     judgmentClass: hud.judgmentClass,
     pro,
+    experienceMode,
     theme,
     msText: hud.msText,
   });
   const showMascot = mascot != null;
-  const playful = theme === "infantil";
+  const playful = experienceMode === "kids";
   const stackHud = showMascot && playful;
   const needle = ((hud.timingGauge + 1) / 2) * 76;
   const wordKey = feedback.word ? `${feedback.word}-${hud.perfect}-${hud.good}-${hud.miss}` : "idle";

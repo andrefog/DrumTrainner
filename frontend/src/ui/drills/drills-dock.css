@@ -55,13 +55,13 @@
 }
 
 .drill-dock.is-kids {
-  background: rgba(255, 255, 255, 0.98);
-  border: 3px solid #38bdf8;
-  color: #1e293b;
-  border-radius: 26px;
+  background: var(--dt-card-bg, rgba(255, 255, 255, 0.98));
+  border: 3px solid var(--dt-border-accent, #38bdf8);
+  color: var(--dt-text-primary, #1e293b);
+  border-radius: var(--dt-radius-card, 26px);
   box-shadow:
-    0 6px 0 #0284c7,
-    0 18px 34px rgba(14, 116, 144, 0.24);
+    0 6px 0 var(--dt-brand-primary, #0284c7),
+    var(--dt-shadow-card, 0 18px 34px rgba(14, 116, 144, 0.24));
 }
 
 .drill-dock-left {
@@ -100,7 +100,7 @@
 
 .drill-dock.is-kids .drill-dock-bar.is-hot {
   height: 24px;
-  background: #ff6b57;
+  background: var(--dt-brand-accent, #ff6b57);
 }
 
 .drill-dock-info {
@@ -230,14 +230,14 @@
 }
 
 .drill-dock.is-kids .drill-dock-open {
-  background: linear-gradient(180deg, #ff8266 0%, #ff5744 100%);
-  border: 2.5px solid #c93725;
-  color: #ffffff;
+  background: var(--dt-brand-primary, linear-gradient(180deg, #ff8266 0%, #ff5744 100%));
+  border: 2.5px solid var(--dt-border-accent, #c93725);
+  color: var(--dt-text-on-primary, #ffffff);
   border-radius: 16px;
-  box-shadow: 0 4px 0 #c93725;
+  box-shadow: 0 4px 0 var(--dt-brand-primary-hover, #c93725);
 }
 
 .drill-dock.is-kids .drill-dock-open:active {
   transform: translateY(2px) scale(0.98);
-  box-shadow: 0 2px 0 #c93725;
+  box-shadow: 0 2px 0 var(--dt-brand-primary-hover, #c93725);
 }

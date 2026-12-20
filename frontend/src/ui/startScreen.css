@@ -277,21 +277,21 @@
   box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.45), 0 20px 44px rgba(2, 6, 23, 0.55);
 }
 
-.start-card.is-infantil {
-  background: linear-gradient(165deg, #36194a 0%, #1d1032 58%, #150b24 100%);
-  border-color: rgba(251, 113, 133, 0.65);
-  color: #ffffff;
-}
-
-.start-card.is-escuro {
+.start-card.is-scheme-dark {
   background: linear-gradient(165deg, #13213c 0%, #0b1326 60%, #070d1b 100%);
-  border-color: rgba(56, 189, 248, 0.55);
+  border-color: var(--card-badge-border, rgba(56, 189, 248, 0.55));
   color: #f8fafc;
 }
 
-.start-card.is-claro {
+.start-card.is-scheme-light.is-cat-kids {
+  background: linear-gradient(165deg, color-mix(in srgb, var(--card-swatch-0, #38b6ff) 24%, #150f29) 0%, #191330 58%, #100c20 100%);
+  border-color: var(--card-badge-border, var(--card-swatch-0, rgba(251, 113, 133, 0.65)));
+  color: #ffffff;
+}
+
+.start-card.is-scheme-light.is-cat-studio {
   background: linear-gradient(165deg, #ffffff 0%, #eef2ff 60%, #e0e7ff 100%);
-  border-color: rgba(99, 102, 241, 0.58);
+  border-color: var(--card-badge-border, rgba(99, 102, 241, 0.58));
   color: #0f172a;
 }
 
@@ -335,19 +335,10 @@
   text-transform: uppercase;
 }
 
-.start-card.is-infantil .start-theme-badge {
-  background: linear-gradient(90deg, #fb7185, #fbbf24);
-  color: #170f26;
-}
-
-.start-card.is-escuro .start-theme-badge {
-  background: linear-gradient(90deg, #22d3ee, #3b82f6);
-  color: #020617;
-}
-
-.start-card.is-claro .start-theme-badge {
-  background: linear-gradient(90deg, #6366f1, #0ea5e9);
-  color: #ffffff;
+.start-card:not(.is-new) .start-theme-badge {
+  background: var(--card-badge-bg, linear-gradient(90deg, #22d3ee, #3b82f6));
+  color: var(--card-badge-text, #020617);
+  border: 1px solid var(--card-badge-border, transparent);
 }
 
 .start-card.is-new .start-theme-badge {
@@ -449,16 +440,16 @@
   font-weight: 800;
 }
 
-.start-card.is-infantil .start-card-stat {
-  color: #fde047;
+.start-card.is-cat-kids .start-card-stat {
+  color: var(--card-swatch-2, #fde047);
 }
 
-.start-card.is-escuro .start-card-stat {
-  color: #67e8f9;
+.start-card.is-scheme-dark .start-card-stat {
+  color: var(--card-swatch-1, #67e8f9);
 }
 
-.start-card.is-claro .start-card-stat {
-  color: #4f46e5;
+.start-card.is-scheme-light.is-cat-studio .start-card-stat {
+  color: var(--card-accent, #2563eb);
 }
 
 /* Create New Card */
@@ -617,10 +608,31 @@
   white-space: nowrap;
 }
 
+.start-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .start-theme-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
   gap: 8px;
+}
+
+.start-theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+}
+
+.start-theme-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 1px 3px rgba(2, 6, 23, 0.35);
 }
 
 .start-theme-opt {

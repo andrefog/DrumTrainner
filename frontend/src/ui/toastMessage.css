@@ -39,28 +39,28 @@
   }
 }
 
-.app-toast-wrap[data-theme="escuro"] .app-toast {
-  background: rgba(15, 22, 38, 0.96);
-  border: 1.5px solid rgba(56, 189, 248, 0.48);
-  color: #f1f5f9;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+.app-toast-wrap[data-color-scheme="dark"] .app-toast {
+  background: var(--dt-card-bg, rgba(15, 22, 38, 0.96));
+  border: 1.5px solid var(--dt-border-accent, rgba(56, 189, 248, 0.48));
+  color: var(--dt-text-primary, #f1f5f9);
+  box-shadow: var(--dt-shadow-card, 0 16px 36px rgba(0, 0, 0, 0.52));
 }
 
-.app-toast-wrap[data-theme="claro"] .app-toast {
-  background: rgba(255, 255, 255, 0.98);
-  border: 1.5px solid #93c5fd;
-  color: #0f172a;
-  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.16);
+.app-toast-wrap[data-theme-category="studio"][data-color-scheme="light"] .app-toast {
+  background: var(--dt-card-bg, rgba(255, 255, 255, 0.98));
+  border: 1.5px solid var(--dt-border-accent, #93c5fd);
+  color: var(--dt-text-primary, #0f172a);
+  box-shadow: var(--dt-shadow-card, 0 16px 34px rgba(15, 23, 42, 0.16));
 }
 
-.app-toast-wrap[data-theme="infantil"] .app-toast {
-  background: #ffffff;
-  border: 3px solid #38bdf8;
-  color: #0f172a;
-  border-radius: 22px;
+.app-toast-wrap[data-theme-category="kids"] .app-toast {
+  background: var(--dt-card-bg, #ffffff);
+  border: 3px solid var(--dt-border-accent, #38bdf8);
+  color: var(--dt-text-primary, #0f172a);
+  border-radius: var(--dt-radius-card, 22px);
   box-shadow:
-    0 5px 0 #0284c7,
-    0 16px 30px rgba(14, 116, 144, 0.22);
+    0 5px 0 var(--dt-brand-primary, #0284c7),
+    var(--dt-shadow-card, 0 16px 30px rgba(14, 116, 144, 0.22));
 }
 
 .app-toast-icon {
@@ -72,12 +72,12 @@
   flex-shrink: 0;
   font-size: 13px;
   font-weight: 900;
-  background: rgba(56, 189, 248, 0.2);
-  color: #0284c7;
+  background: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 18%, transparent);
+  color: var(--dt-brand-primary, #0284c7);
 }
 
-.app-toast-wrap[data-theme="escuro"] .app-toast-icon {
-  color: #38bdf8;
+.app-toast-wrap[data-color-scheme="dark"] .app-toast-icon {
+  color: var(--dt-brand-primary, #38bdf8);
 }
 
 .app-toast-text {

@@ -3,7 +3,7 @@ import type { CountInStyle } from "../train/countIn";
 import { isCountInStyle } from "../train/countIn";
 import type { CountCharacterChoice } from "../ui/countIn/cast";
 import { defaultCountCharacter, isCountCharacterChoice } from "../ui/countIn/cast";
-import type { ThemeId } from "../theme/themes";
+import { defaultThemeForExperienceMode, resolveThemeId, type ThemeId } from "../theme/themes";
 import type { LaneLayoutMode } from "../prefs/uiPrefs";
 import type { VisualMode } from "../types/score";
 import type { FestivityChoice } from "../seasonal/registry";
@@ -57,7 +57,7 @@ export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "�
 export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
   const kid = kind !== "adult";
   return {
-    theme: kid ? "infantil" : "claro",
+    theme: defaultThemeForExperienceMode(kid ? "kids" : "adult"),
     pro: !kid,
     laneLayout: "song",
     visualMode: "rockband",
@@ -97,11 +97,7 @@ export function sanitizeAvatar(value: unknown): string {
 export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
   const base = defaultPrefs(kind);
   if (!isRecord(value)) return base;
-  const rawTheme = isTheme(value.theme) ? value.theme : base.theme;
-  const theme: ThemeId =
-    kind === "adult"
-      ? rawTheme === "infantil" ? base.theme : rawTheme
-      : "infantil";
+  const theme: ThemeId = resolveThemeId(value.theme, base.theme);
   return {
     theme,
     pro: typeof value.pro === "boolean" ? value.pro : base.pro,
@@ -131,10 +127,6 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
     zoom: Math.round(clamp(value.zoom, 0.8, 2, base.zoom) * 10) / 10,
     showGrooveCard: typeof value.showGrooveCard === "boolean" ? value.showGrooveCard : base.showGrooveCard,
   };
-}
-
-function isTheme(value: unknown): value is ThemeId {
-  return value === "claro" || value === "escuro" || value === "infantil";
 }
 
 function isMode(value: unknown): value is VisualMode {

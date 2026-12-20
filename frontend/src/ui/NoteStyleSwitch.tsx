@@ -1,5 +1,5 @@
 import type { NoteStyle } from "../prefs/uiPrefs";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ThemeId } from "../theme/themes";
 import { NoteStyleIcon } from "./NoteStyleIcons";
 
 const MODES: { id: NoteStyle; label: string }[] = [
@@ -18,9 +18,8 @@ export function NoteStyleSwitch({
   theme: ThemeId;
   onChange: (style: NoteStyle) => void;
 }) {
-  // Escuro uses the outlined drawing. Claro's pill is white and the selected
-  // button is purple, so the filled Infantil drawing stays readable there.
-  const look = theme === "escuro" ? "dark" : "infantil";
+  // Dark studio themes use the outlined drawing; light themes use the filled drawing.
+  const look = getThemeById(theme).colorScheme === "dark" ? "dark" : "infantil";
   return (
     <div className="note-style" role="group" aria-label="Estilo das notas">
       {MODES.map((mode) => (

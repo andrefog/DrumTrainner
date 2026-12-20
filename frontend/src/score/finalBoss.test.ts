@@ -64,14 +64,16 @@ describe("Final Boss (Sunrise Over the Tarmac) & Extra Stage (Apex Strike) chart
   });
 
   it("picks Kids vs Adult chart variants cleanly by theme", () => {
-    expect(finalBossSongForTheme("infantil")).toBe(FINAL_BOSS_KIDS_SONG);
-    expect(finalBossSongForTheme("escuro")).toBe(FINAL_BOSS_ADULT_SONG);
-    expect(finalBossSongForTheme("claro")).toBe(FINAL_BOSS_ADULT_SONG);
+    expect(finalBossSongForTheme("kids-sky")).toBe(FINAL_BOSS_KIDS_SONG);
+    expect(finalBossSongForTheme("kids-pink-pop")).toBe(FINAL_BOSS_KIDS_SONG);
+    expect(finalBossSongForTheme("studio-dark")).toBe(FINAL_BOSS_ADULT_SONG);
+    expect(finalBossSongForTheme("studio-light")).toBe(FINAL_BOSS_ADULT_SONG);
     expect(FINAL_BOSS_KIDS_SONG.notes.length).toBeLessThan(FINAL_BOSS_ADULT_SONG.notes.length);
 
-    expect(extraStageSongForTheme("infantil")).toBe(EXTRA_STAGE_KIDS_SONG);
-    expect(extraStageSongForTheme("escuro")).toBe(EXTRA_STAGE_ADULT_SONG);
-    expect(extraStageSongForTheme("claro")).toBe(EXTRA_STAGE_ADULT_SONG);
+    expect(extraStageSongForTheme("kids-sky")).toBe(EXTRA_STAGE_KIDS_SONG);
+    expect(extraStageSongForTheme("kids-pink-pop")).toBe(EXTRA_STAGE_KIDS_SONG);
+    expect(extraStageSongForTheme("studio-dark")).toBe(EXTRA_STAGE_ADULT_SONG);
+    expect(extraStageSongForTheme("studio-light")).toBe(EXTRA_STAGE_ADULT_SONG);
     expect(EXTRA_STAGE_KIDS_SONG.notes.length).toBeLessThan(EXTRA_STAGE_ADULT_SONG.notes.length);
   });
 });
@@ -100,8 +102,8 @@ describe("Secret Extra Stage visibility & 100% Perfect unlock rule", () => {
     const storage = new MemoryStorage();
     const store = new ProgressStore({ storage });
 
-    const p1 = store.create("André", { mascotId: "daddy", theme: "escuro" });
-    const p2 = store.create("Liz", { mascotId: "liz", theme: "infantil" });
+    const p1 = store.create("André", { mascotId: "daddy", experienceMode: "adult", theme: "studio-dark" });
+    const p2 = store.create("Liz", { mascotId: "liz", experienceMode: "kids", theme: "kids-sky" });
     if (!p1.ok || !p2.ok) throw new Error("create");
 
     expect(p1.player.extraStageUnlocked).toBe(false);

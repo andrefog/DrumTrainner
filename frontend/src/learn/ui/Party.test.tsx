@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { getThemeById } from "../../theme/themes";
 import { STARTER_CURRICULUM } from "../content";
 import { STICKERS } from "../copy";
 import type { RewardEvent } from "../rewards";
@@ -75,7 +76,7 @@ describe("Party ('Hora de descansar') view-model & component", () => {
       <Party
         events={[]}
         unitsCatalog={STARTER_CURRICULUM.units}
-        theme="infantil"
+        theme="kids-sky"
         profileName="Liz"
         mascotChoice="liz"
         streak={1}
@@ -107,7 +108,7 @@ describe("Party ('Hora de descansar') view-model & component", () => {
       <Party
         events={events}
         unitsCatalog={STARTER_CURRICULUM.units}
-        theme="claro"
+        theme="studio-light"
         profileName="Filipe"
         mascotChoice="filipe"
         streak={4}
@@ -116,7 +117,7 @@ describe("Party ('Hora de descansar') view-model & component", () => {
       />,
     );
 
-    expect(html).toContain('data-theme="claro"');
+    expect(html).toContain('data-theme="studio-light"');
     expect(html).toContain('class="party-stickers-grid is-compact"');
     expect(html).not.toContain('data-testid="party-units-section"');
     expect(html).toContain("4 DIAS DE SEQUÊNCIA");
@@ -161,7 +162,7 @@ describe("Party ('Hora de descansar') view-model & component", () => {
       <Party
         events={allEvents}
         unitsCatalog={STARTER_CURRICULUM.units}
-        theme="escuro"
+        theme="studio-dark"
         profileName="André"
         mascotChoice="daddy"
         streak={7}
@@ -171,18 +172,18 @@ describe("Party ('Hora de descansar') view-model & component", () => {
       />,
     );
 
-    expect(html).toContain('data-theme="escuro"');
+    expect(html).toContain('data-theme="studio-dark"');
     expect(html).toContain('class="party-stickers-grid is-full"');
     expect(html).toContain('data-testid="party-units-section"');
     expect(html).toContain("O CHIMBAL ENTRA");
     expect(html).toContain("VIRADAS E CRASH");
-    expect(html).toContain("party-dark-eq");
+    expect(html).toContain("dt-backdrop-eq");
     const stickerMatches = html.match(/class="party-sticker-card/g) ?? [];
     expect(stickerMatches.length).toBeGreaterThanOrEqual(12);
   });
 
   it("places mascote-animated exclusively in the left slot (never on the right) and removes old drum Mascot SVG", () => {
-    for (const theme of ["infantil", "escuro", "claro"] as const) {
+    for (const theme of ["kids-sky", "studio-dark", "studio-light", "kids-pink-pop"] as const) {
       const html = renderToStaticMarkup(
         <Party
           events={makeStickerEvents(2)}
@@ -222,7 +223,7 @@ describe("Party ('Hora de descansar') view-model & component", () => {
     });
 
     const tree = PartyView({
-      theme: "infantil",
+      themeDef: getThemeById("kids-sky"),
       profileName: "Liz",
       activeMascot: "liz",
       summary,

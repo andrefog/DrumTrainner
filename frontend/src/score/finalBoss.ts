@@ -3,7 +3,7 @@ import type { SessionSummary } from "../judge/scoring";
 import { isFootPiece } from "../notation/sticking";
 import type { LaneId, NoteFlags, Song, SongNote, SongSection } from "../song/types";
 import { parseSong } from "../song/validate";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import type { ScoreAudio } from "../types/score";
 import apexAdultRaw from "./charts/apex-adult.json";
 import apexKidsRaw from "./charts/apex-kids.json";
@@ -180,12 +180,20 @@ export const EXTRA_STAGE_AUDIO: ScoreAudio = {
   drums: null,
 };
 
-export function finalBossSongForTheme(theme: ThemeId): Song {
-  return theme === "infantil" ? FINAL_BOSS_KIDS_SONG : FINAL_BOSS_ADULT_SONG;
+export function finalBossSongForExperienceMode(mode: ExperienceMode): Song {
+  return mode === "kids" ? FINAL_BOSS_KIDS_SONG : FINAL_BOSS_ADULT_SONG;
 }
 
-export function extraStageSongForTheme(theme: ThemeId): Song {
-  return theme === "infantil" ? EXTRA_STAGE_KIDS_SONG : EXTRA_STAGE_ADULT_SONG;
+export function extraStageSongForExperienceMode(mode: ExperienceMode): Song {
+  return mode === "kids" ? EXTRA_STAGE_KIDS_SONG : EXTRA_STAGE_ADULT_SONG;
+}
+
+export function finalBossSongForTheme(theme: ThemeId | string): Song {
+  return getThemeById(theme).category === "kids" ? FINAL_BOSS_KIDS_SONG : FINAL_BOSS_ADULT_SONG;
+}
+
+export function extraStageSongForTheme(theme: ThemeId | string): Song {
+  return getThemeById(theme).category === "kids" ? EXTRA_STAGE_KIDS_SONG : EXTRA_STAGE_ADULT_SONG;
 }
 
 export function isFinalBossTitle(title: string): boolean {

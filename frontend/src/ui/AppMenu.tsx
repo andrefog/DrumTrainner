@@ -4,7 +4,7 @@ import type { DrumChartHit } from "../enchor/map";
 import type { NamedBytes } from "../import/bytes";
 import type { SavedSongEntry } from "../songs/shelf";
 import type { Song } from "../song/types";
-import { THEME_LABEL, type ThemeId } from "../theme/themes";
+import { getAllThemes, getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import {
   MenuArtDevice,
   MenuArtFolder,
@@ -18,10 +18,10 @@ import { SongSearch } from "./SongSearch";
 import { FavoriteStarIcon, SongShelfPanel, type ShelfTab } from "./SongShelfPanel";
 
 const CHART_ACCEPT = ".sng,.chart,.mid,.midi,.zip,.json,.ini";
-const ADULT_THEMES: readonly ("claro" | "escuro")[] = ["claro", "escuro"];
 
 export function AppMenu({
   busy,
+  experienceMode = "adult",
   theme,
   error,
   onClose,
@@ -47,6 +47,7 @@ export function AppMenu({
   onToggleSavedFavorite,
 }: {
   busy: boolean;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   error: string;
   onClose: () => void;
@@ -79,8 +80,9 @@ export function AppMenu({
     theme,
     view: "root",
   });
-  const isInfantil = theme === "infantil";
-  const subview = subviewState.theme === theme && isInfantil ? subviewState.view : "root";
+  const themeDef = getThemeById(theme);
+  const isKidsMode = experienceMode === "kids";
+  const subview = subviewState.theme === theme && isKidsMode ? subviewState.view : "root";
   const setSubview = (view: "root" | "settings") => setSubviewState({ theme, view });
 
   useEffect(() => {
@@ -95,14 +97,17 @@ export function AppMenu({
     <div className="menu-layer" data-screen="menu">
       <button type="button" className="menu-scrim" aria-label="Fechar menu" onClick={onClose} />
       <nav
-        className={`menu-drawer${isInfantil ? " is-infantil" : theme === "claro" ? " is-claro" : " is-escuro"}`}
+        className={`menu-drawer is-mode-${experienceMode} is-scheme-${themeDef.colorScheme}`}
+        data-experience-mode={experienceMode}
+        data-menu-layout={experienceMode}
         role="dialog"
         aria-label="Menu principal"
       >
-        {subview === "root" || !isInfantil ? (
+        {subview === "root" || !isKidsMode ? (
           <>
             <SongSearch
               disabled={busy}
+              experienceMode={experienceMode}
               theme={theme}
               resultsHost={resultsHost}
               local={localCharts}
@@ -118,7 +123,7 @@ export function AppMenu({
                 <>
                   <button
                     type="button"
-                    className={`menu-file-btn${isInfantil ? " candy-pill-white" : ""}`}
+                    className={`menu-file-btn${isKidsMode ? " candy-pill-white" : ""}`}
                     aria-label="Abrir arquivo"
                     title="Abrir arquivo"
                     onClick={() => fileRef.current?.click()}
@@ -145,7 +150,7 @@ export function AppMenu({
             <div className="menu-shelf-tabs" role="group" aria-label="Listas de músicas">
               <button
                 type="button"
-                className={`menu-shelf-tab${shelfTab === "history" && !searchActive ? " is-on" : ""}${isInfantil ? " candy-pill-white" : ""}`}
+                className={`menu-shelf-tab${shelfTab === "history" && !searchActive ? " is-on" : ""}${isKidsMode ? " candy-pill-white" : ""}`}
                 aria-pressed={shelfTab === "history" && !searchActive}
                 onClick={() => setShelfTab((cur) => (cur === "history" ? null : "history"))}
               >
@@ -155,7 +160,7 @@ export function AppMenu({
               </button>
               <button
                 type="button"
-                className={`menu-shelf-tab${shelfTab === "favorites" && !searchActive ? " is-on" : ""}${isInfantil ? " candy-pill-white" : ""}`}
+                className={`menu-shelf-tab${shelfTab === "favorites" && !searchActive ? " is-on" : ""}${isKidsMode ? " candy-pill-white" : ""}`}
                 aria-pressed={shelfTab === "favorites" && !searchActive}
                 onClick={() => setShelfTab((cur) => (cur === "favorites" ? null : "favorites"))}
               >
@@ -165,7 +170,7 @@ export function AppMenu({
               </button>
             </div>
 
-            {isInfantil ? (
+            {isKidsMode ? (
               <div className="menu-infantil-stack">
                 <div className="menu-grid-infantil-hero">
                   <button
@@ -280,15 +285,20 @@ export function AppMenu({
                 <div className="menu-theme" role="group" aria-label="Tema">
                   <span className="menu-theme-label">Tema</span>
                   <div className="menu-theme-pills">
-                    {ADULT_THEMES.map((id) => (
+                    {getAllThemes().map((item) => (
                       <button
-                        key={id}
+                        key={item.id}
                         type="button"
-                        className={`menu-theme-choice${theme === id ? " is-on" : ""}`}
-                        aria-pressed={theme === id}
-                        onClick={() => onTheme(id)}
+                        className={`menu-theme-choice${theme === item.id ? " is-on" : ""}`}
+                        aria-pressed={theme === item.id}
+                        onClick={() => onTheme(item.id)}
                       >
-                        {THEME_LABEL[id]}
+                        <span className="menu-theme-swatches" aria-hidden="true">
+                          {item.previewSwatches.map((color, idx) => (
+                            <span key={idx} className="menu-theme-dot" style={{ background: color }} />
+                          ))}
+                        </span>
+                        <span>{item.label}</span>
                       </button>
                     ))}
                   </div>
@@ -339,9 +349,10 @@ export function AppMenu({
         )}
       </nav>
       <div ref={setResultsHost} className="menu-results-host" />
-      {shelfTab && !searchActive && (subview === "root" || !isInfantil) ? (
+      {shelfTab && !searchActive && (subview === "root" || !isKidsMode) ? (
         <SongShelfPanel
           tab={shelfTab}
+          experienceMode={experienceMode}
           theme={theme}
           host={resultsHost}
           items={shelfTab === "favorites" ? favoriteSongs : historySongs}

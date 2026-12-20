@@ -2,7 +2,7 @@ import { Fragment, memo, type MutableRefObject } from "react";
 import type { PieceColors } from "../pieces/colors";
 import { PIECES } from "../pieces/mapping";
 import { shadeHex, type ArcadePadGeometry, type PadSvgRefs } from "../render/arcadePads";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ThemeId } from "../theme/themes";
 import type { PieceId } from "../types/score";
 
 /**
@@ -29,9 +29,10 @@ export const PerspectiveArcadePadsSvg = memo(function PerspectiveArcadePadsSvg({
   onPadClick?: (pieceId: PieceId) => void;
 }) {
   if (width <= 0 || height <= 0 || geometries.length === 0) return null;
-  const isInfantil = theme === "infantil";
-  const isClaro = theme === "claro";
-  const soft = isInfantil || isClaro;
+  const themeDef = getThemeById(theme);
+  const isInfantil = themeDef.category === "kids";
+  const isClaro = !isInfantil && themeDef.colorScheme === "light";
+  const soft = themeDef.colorScheme === "light";
 
   return (
     <svg

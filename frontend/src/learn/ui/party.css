@@ -1,6 +1,6 @@
 /* ==========================================================================
-   "Hora de Descansar" (Rest / Party Summary Screen) — 3 Official Themes
-   Fluid from portrait smartphones to 13" drum tablets and 16:9 / ultrawide.
+   "Hora de Descansar" (Rest / Party Summary Screen)
+   100% Design-Token driven (--dt-*) — works automatically with any registered theme.
    ========================================================================== */
 
 .party-screen {
@@ -15,171 +15,11 @@
   overflow-x: hidden;
   overflow-y: auto;
   padding: clamp(10px, 1.8vh, 20px) clamp(12px, 2.2vw, 24px);
-  font-family: var(--font-ui, "Plus Jakarta Sans", system-ui, -apple-system, sans-serif);
+  background: var(--dt-bg-app);
+  color: var(--dt-text-primary);
+  font-family: var(--dt-font-body, var(--font-ui, system-ui, sans-serif));
 }
 
-/* --- Theme 1: Modo Infantil (vibrant daytime sky-blue) --- */
-.party-screen[data-theme="infantil"] {
-  background: linear-gradient(180deg, #38b6ff 0%, #7cd4ff 52%, #d8f3ff 100%);
-  color: #0f172a;
-  --party-card-bg: #ffffff;
-  --party-card-frame: linear-gradient(135deg, #22d3ee 0%, #38bdf8 35%, #a855f7 75%, #ec4899 100%);
-  --party-card-pad: 4px;
-  --party-card-radius: 28px;
-  --party-card-shadow: 0 22px 48px -12px rgba(14, 116, 144, 0.28), 0 8px 20px -8px rgba(168, 85, 247, 0.18);
-  --party-ink: #0f172a;
-  --party-muted: #475569;
-  --party-divider: rgba(148, 163, 184, 0.3);
-  --party-toast-bg: #0f172a;
-  --party-toast-text: #ffffff;
-}
-
-/* --- Theme 2: Estúdio Escuro --- */
-.party-screen[data-theme="escuro"] {
-  background:
-    radial-gradient(ellipse 65% 50% at 18% 12%, rgba(56, 189, 248, 0.16), transparent 62%),
-    radial-gradient(ellipse 55% 45% at 85% 88%, rgba(251, 191, 36, 0.12), transparent 62%),
-    linear-gradient(180deg, #090e1a 0%, #111827 100%);
-  color: #f8fafc;
-  --party-card-bg: rgba(19, 28, 46, 0.94);
-  --party-card-frame: linear-gradient(135deg, rgba(56, 189, 248, 0.58) 0%, rgba(99, 102, 241, 0.48) 55%, rgba(251, 191, 36, 0.45) 100%);
-  --party-card-pad: 1.5px;
-  --party-card-radius: 24px;
-  --party-card-shadow: 0 28px 64px -16px rgba(2, 6, 23, 0.82), 0 0 32px -12px rgba(56, 189, 248, 0.22);
-  --party-ink: #f8fafc;
-  --party-muted: #94a3b8;
-  --party-divider: rgba(148, 163, 184, 0.16);
-  --party-toast-bg: rgba(15, 23, 42, 0.96);
-  --party-toast-text: #f8fafc;
-}
-
-/* --- Theme 3: Estúdio Claro --- */
-.party-screen[data-theme="claro"] {
-  background: linear-gradient(180deg, #eef4fb 0%, #f8fafc 100%);
-  color: #0f172a;
-  --party-card-bg: #ffffff;
-  --party-card-frame: linear-gradient(135deg, #cbd5e1 0%, #dbe5f1 100%);
-  --party-card-pad: 1.5px;
-  --party-card-radius: 24px;
-  --party-card-shadow: 0 20px 46px -14px rgba(15, 23, 42, 0.1), 0 4px 12px rgba(15, 23, 42, 0.04);
-  --party-ink: #0f172a;
-  --party-muted: #475569;
-  --party-divider: #e2e8f0;
-  --party-toast-bg: #0f172a;
-  --party-toast-text: #ffffff;
-}
-
-/* Subtle studio technical grid */
-.party-studio-grid {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.party-screen[data-theme="escuro"] .party-studio-grid {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
-  background-size: 36px 36px;
-}
-
-.party-screen[data-theme="claro"] .party-studio-grid {
-  background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.038) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.038) 1px, transparent 1px);
-  background-size: 36px 36px;
-}
-
-/* Kids daytime decorations (bunting flags, soft clouds, ambient music notes) */
-.party-kids-decor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
-}
-
-.party-flags-left,
-.party-flags-right {
-  position: absolute;
-  top: 0;
-  width: clamp(148px, 18vw, 248px);
-  height: auto;
-}
-
-.party-flags-left {
-  left: 0;
-}
-
-.party-flags-right {
-  right: 0;
-}
-
-.party-cloud {
-  position: absolute;
-  opacity: 0.82;
-  animation: party-cloud-drift 7.5s ease-in-out infinite;
-}
-
-.party-cloud.is-tr {
-  top: 72px;
-  right: 7%;
-  width: clamp(92px, 11vw, 144px);
-}
-
-.party-cloud.is-bl {
-  bottom: 18px;
-  left: 3%;
-  width: clamp(120px, 15vw, 192px);
-  animation-delay: -2.4s;
-}
-
-.party-cloud.is-br {
-  bottom: 14px;
-  right: 4%;
-  width: clamp(110px, 14vw, 176px);
-  animation-delay: -4.2s;
-}
-
-.party-ambient-note {
-  position: absolute;
-  user-select: none;
-  font-size: clamp(18px, 1.9vw, 24px);
-  animation: party-float-slow 3.6s ease-in-out infinite;
-}
-
-.party-ambient-note.is-1 { top: 24%; right: 12%; animation-delay: 0.3s; }
-.party-ambient-note.is-2 { top: 44%; left: 4%; animation-delay: 1.1s; }
-.party-ambient-note.is-3 { bottom: 22%; right: 6%; animation-delay: 0.7s; }
-.party-ambient-note.is-4 { bottom: 28%; left: 6%; animation-delay: 1.5s; }
-
-/* Dark studio bottom equalizer */
-.party-dark-eq {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  height: 54px;
-  padding: 0 16px;
-  pointer-events: none;
-  opacity: 0.36;
-  z-index: 0;
-}
-
-.party-eq-bar {
-  width: 7px;
-  border-radius: 999px 999px 0 0;
-  background: linear-gradient(180deg, rgba(125, 211, 252, 0.9) 0%, rgba(6, 182, 212, 0.6) 100%);
-  transform-origin: bottom;
-  animation: party-eq-pulse var(--dur, 2.4s) ease-in-out infinite;
-  animation-delay: var(--del, 0s);
-}
-
-/* Main centered shell — fits 16:9 desktop without vertical scrolling */
 .party-shell {
   position: relative;
   z-index: 2;
@@ -238,7 +78,7 @@
   width: 108%;
   height: auto;
   pointer-events: none;
-  filter: drop-shadow(0 6px 10px rgba(14, 116, 144, 0.18));
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.16));
 }
 
 .party-mascot-halo {
@@ -248,12 +88,13 @@
   pointer-events: none;
 }
 
-.party-screen[data-theme="escuro"] .party-mascot-halo {
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.3) 0%, rgba(15, 23, 42, 0) 70%);
+.party-mascot-halo.is-neon-ring {
+  background: radial-gradient(circle, color-mix(in srgb, var(--dt-brand-accent) 34%, transparent) 0%, transparent 70%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dt-brand-accent) 42%, transparent);
 }
 
-.party-screen[data-theme="claro"] .party-mascot-halo {
-  background: radial-gradient(circle, rgba(191, 219, 254, 0.8) 0%, rgba(238, 244, 251, 0) 72%);
+.party-mascot-halo.is-clean-circle {
+  background: radial-gradient(circle, color-mix(in srgb, var(--dt-brand-accent) 22%, #ffffff) 0%, transparent 74%);
 }
 
 .party-mascot-img {
@@ -276,31 +117,29 @@
 
 .party-title {
   margin: 0;
+  font-family: var(--dt-font-display, inherit);
   font-size: clamp(1.7rem, 3.2vw, 2.55rem);
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.015em;
+  color: var(--dt-text-primary);
 }
 
-.party-screen[data-theme="infantil"] .party-title {
-  color: #fde047;
-  -webkit-text-stroke: 2.5px #1e3a8a;
+.party-title.is-outlined {
+  color: var(--dt-title-fill);
+  -webkit-text-stroke: 2.5px var(--dt-title-stroke);
   paint-order: stroke fill;
   text-shadow:
-    0 4px 0 #1e3a8a,
-    0 8px 18px rgba(30, 58, 138, 0.28);
+    0 4px 0 var(--dt-title-stroke),
+    0 8px 18px color-mix(in srgb, var(--dt-title-stroke) 32%, transparent);
   letter-spacing: 0.02em;
 }
 
-.party-screen[data-theme="escuro"] .party-title {
-  background: linear-gradient(90deg, #fcd34d 0%, #7dd3fc 52%, #22d3ee 100%);
+.party-title.is-gradient {
+  background: var(--dt-title-fill);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-
-.party-screen[data-theme="claro"] .party-title {
-  color: #0f172a;
 }
 
 .party-subtitle-wrap {
@@ -312,11 +151,11 @@
   align-items: center;
   gap: 8px;
   padding: 5px 16px;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #1e3a8a;
-  border: 2px solid #93c5fd;
-  box-shadow: 0 6px 16px -4px rgba(14, 116, 144, 0.22);
+  border-radius: var(--dt-radius-pill, 999px);
+  background: var(--dt-card-bg);
+  color: var(--dt-text-secondary);
+  border: 2px solid var(--dt-border);
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.16);
   font-size: clamp(0.76rem, 1.3vw, 0.92rem);
   font-weight: 800;
 }
@@ -325,7 +164,7 @@
   margin: 0;
   font-size: clamp(0.84rem, 1.4vw, 0.98rem);
   font-weight: 600;
-  color: var(--party-muted);
+  color: var(--dt-text-muted);
 }
 
 .party-right-slot {
@@ -369,11 +208,11 @@
   gap: 6px;
   white-space: nowrap;
   padding: 5px 16px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
-  color: #451a03;
-  border: 2px solid #fde68a;
-  box-shadow: 0 8px 18px -6px rgba(180, 83, 9, 0.55);
+  border-radius: var(--dt-radius-pill, 999px);
+  background: var(--dt-streak-bg);
+  color: var(--dt-streak-text);
+  border: 2px solid var(--dt-streak-border);
+  box-shadow: 0 8px 18px -6px rgba(180, 83, 9, 0.52);
   font-size: clamp(0.72rem, 1.15vw, 0.84rem);
   font-weight: 900;
   letter-spacing: 0.04em;
@@ -381,17 +220,17 @@
 
 .party-card-frame {
   width: 100%;
-  padding: var(--party-card-pad);
-  border-radius: var(--party-card-radius);
-  background: var(--party-card-frame);
-  box-shadow: var(--party-card-shadow);
+  padding: var(--dt-border-width, 2px);
+  border-radius: var(--dt-radius-card, 24px);
+  background: var(--dt-card-frame);
+  box-shadow: var(--dt-shadow-card);
 }
 
 .party-card-inner {
   width: 100%;
   padding: clamp(24px, 2.8vh, 28px) clamp(14px, 2.4vw, 24px) clamp(14px, 2.2vh, 20px);
-  border-radius: calc(var(--party-card-radius) - var(--party-card-pad));
-  background: var(--party-card-bg);
+  border-radius: calc(var(--dt-radius-card, 24px) - var(--dt-border-width, 2px));
+  background: var(--dt-card-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -409,7 +248,7 @@
   font-weight: 900;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--party-ink);
+  color: var(--dt-text-primary);
 }
 
 .party-stars-row {
@@ -439,7 +278,7 @@
   margin: 0;
   font-size: clamp(0.78rem, 1.25vw, 0.88rem);
   font-weight: 700;
-  color: var(--party-muted);
+  color: var(--dt-text-muted);
 }
 
 .party-metrics-row {
@@ -453,28 +292,20 @@
 
 .party-metric-pill {
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--dt-radius-pill, 999px);
   font-size: 0.74rem;
   font-weight: 700;
-}
-
-.party-screen[data-theme="escuro"] .party-metric-pill {
-  background: rgba(30, 41, 59, 0.78);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  color: #e2e8f0;
-}
-
-.party-screen[data-theme="claro"] .party-metric-pill {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #334155;
+  background: var(--dt-elevated-bg);
+  border: 1px solid var(--dt-border);
+  color: var(--dt-text-secondary);
 }
 
 .party-divider {
   width: 100%;
   height: 1px;
   margin: clamp(10px, 1.6vh, 14px) 0;
-  background: var(--party-divider);
+  background: var(--dt-border);
+  opacity: 0.65;
 }
 
 /* Stickers Album Section */
@@ -483,7 +314,7 @@
   text-align: center;
   font-size: clamp(0.76rem, 1.2vw, 0.88rem);
   font-weight: 800;
-  color: var(--party-ink);
+  color: var(--dt-text-primary);
 }
 
 .party-stickers-grid {
@@ -562,14 +393,14 @@
   border-radius: 16px;
   padding: 14px 16px;
   text-align: center;
-  border: 1.5px dashed var(--party-divider);
+  border: 1.5px dashed var(--dt-border);
 }
 
 .party-empty-stickers p {
   margin: 0;
   font-size: clamp(0.78rem, 1.25vw, 0.88rem);
   font-weight: 700;
-  color: var(--party-muted);
+  color: var(--dt-text-muted);
 }
 
 /* Unlocked Units Section */
@@ -605,21 +436,21 @@
   text-align: left;
 }
 
-.party-unit-card.is-infantil {
+.party-unit-card.is-kids {
   color: #ffffff;
   border: 2px solid rgba(255, 255, 255, 0.62);
   box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.25);
 }
 
-.party-unit-card.is-escuro {
-  background: rgba(15, 23, 42, 0.8);
-  color: #f8fafc;
+.party-unit-card.is-studio.is-dark {
+  background: var(--dt-elevated-bg);
+  color: var(--dt-text-primary);
   box-shadow: 0 8px 20px -8px rgba(2, 6, 23, 0.65);
 }
 
-.party-unit-card.is-claro {
-  background: #f8fafc;
-  color: #0f172a;
+.party-unit-card.is-studio.is-light {
+  background: var(--dt-elevated-bg);
+  color: var(--dt-text-primary);
   box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.08);
 }
 
@@ -633,17 +464,13 @@
   flex-shrink: 0;
 }
 
-.party-unit-card.is-infantil .party-unit-icon {
-  background: rgba(255, 255, 255, 0.2);
+.party-unit-card.is-kids .party-unit-icon {
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.party-unit-card.is-escuro .party-unit-icon {
-  background: rgba(30, 41, 59, 0.95);
-}
-
-.party-unit-card.is-claro .party-unit-icon {
-  background: #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07);
+.party-unit-card.is-studio .party-unit-icon {
+  background: var(--dt-card-bg);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 
 .party-unit-copy {
@@ -667,15 +494,11 @@
   text-overflow: ellipsis;
 }
 
-.party-unit-card.is-escuro .party-unit-desc {
-  color: #cbd5e1;
+.party-unit-card.is-studio .party-unit-desc {
+  color: var(--dt-text-muted);
 }
 
-.party-unit-card.is-claro .party-unit-desc {
-  color: #475569;
-}
-
-/* Primary Footer Close CTA (>= 52px height, touch-first) */
+/* Primary Footer Close CTA (>= 52px height, styled by theme.shape.buttonStyle) */
 .party-footer {
   margin-top: clamp(12px, 1.8vh, 18px);
   width: 100%;
@@ -688,8 +511,10 @@
   min-height: 52px;
   min-width: 210px;
   padding: 12px 38px;
-  border-radius: 999px;
-  font: inherit;
+  border-radius: var(--dt-radius-button, 999px);
+  background: var(--dt-brand-primary-gradient, var(--dt-ctrl-primary-bg));
+  color: var(--dt-ctrl-primary-text, #ffffff);
+  font-family: var(--dt-font-display, inherit);
   font-size: clamp(0.95rem, 1.5vw, 1.08rem);
   font-weight: 900;
   letter-spacing: 0.06em;
@@ -705,44 +530,40 @@
 }
 
 .party-close-btn:focus-visible {
-  outline: 3px solid var(--party-ink);
+  outline: 3px solid var(--dt-text-primary);
   outline-offset: 3px;
 }
 
-.party-close-btn.is-infantil {
-  background: linear-gradient(180deg, #a855f7 0%, #7c3aed 100%);
-  color: #ffffff;
-  border: 2.5px solid #e9d5ff;
+.party-close-btn.is-glossy-3d {
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
   box-shadow:
-    0 6px 0 #5b21b6,
-    0 12px 24px -4px rgba(124, 58, 237, 0.48),
+    0 6px 0 color-mix(in srgb, var(--dt-brand-primary-hover) 72%, #000),
+    0 12px 24px -4px rgba(15, 23, 42, 0.35),
     inset 0 2px 3px rgba(255, 255, 255, 0.45);
 }
 
-.party-close-btn.is-infantil:active {
+.party-close-btn.is-glossy-3d:active {
   transform: translateY(3px) scale(0.98);
-  box-shadow: 0 3px 0 #5b21b6, 0 6px 14px -4px rgba(124, 58, 237, 0.42);
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--dt-brand-primary-hover) 72%, #000),
+    0 6px 14px -4px rgba(15, 23, 42, 0.32);
 }
 
-.party-close-btn.is-escuro {
-  background: linear-gradient(135deg, #06b6d4 0%, #4f46e5 100%);
-  color: #ffffff;
-  border: 1px solid rgba(103, 232, 249, 0.45);
-  box-shadow: 0 12px 26px -6px rgba(6, 182, 212, 0.45);
+.party-close-btn.is-sleek {
+  border: 1px solid color-mix(in srgb, var(--dt-brand-accent) 45%, transparent);
+  box-shadow: 0 12px 26px -6px color-mix(in srgb, var(--dt-brand-accent) 45%, transparent);
 }
 
-.party-close-btn.is-escuro:active {
+.party-close-btn.is-sleek:active {
   transform: scale(0.97);
 }
 
-.party-close-btn.is-claro {
-  background: #2563eb;
-  color: #ffffff;
-  border: 1px solid #1d4ed8;
-  box-shadow: 0 10px 22px -6px rgba(37, 99, 235, 0.45);
+.party-close-btn.is-flat {
+  border: 1px solid var(--dt-brand-primary-hover);
+  box-shadow: 0 10px 22px -6px color-mix(in srgb, var(--dt-brand-primary-hover) 45%, transparent);
 }
 
-.party-close-btn.is-claro:active {
+.party-close-btn.is-flat:active {
   transform: scale(0.97);
 }
 
@@ -756,8 +577,8 @@
   max-width: min(92vw, 520px);
   padding: 10px 18px;
   border-radius: 16px;
-  background: var(--party-toast-bg);
-  color: var(--party-toast-text);
+  background: #0f172a;
+  color: #ffffff;
   font-size: 0.85rem;
   font-weight: 700;
   text-align: center;
@@ -766,7 +587,6 @@
   animation: party-toast-in 200ms ease-out both;
 }
 
-/* Responsive mobile / narrow portrait layout */
 @media (max-width: 720px) {
   .party-screen {
     justify-content: flex-start;
@@ -793,7 +613,6 @@
   }
 }
 
-/* Keyframes */
 @keyframes party-modal-enter {
   from {
     opacity: 0;
@@ -811,15 +630,6 @@
   }
   50% {
     transform: translateY(-6px);
-  }
-}
-
-@keyframes party-cloud-drift {
-  0%, 100% {
-    transform: translateX(0px);
-  }
-  50% {
-    transform: translateX(12px);
   }
 }
 
@@ -849,15 +659,6 @@
   }
 }
 
-@keyframes party-eq-pulse {
-  0%, 100% {
-    transform: scaleY(0.28);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
 @keyframes party-toast-in {
   from {
     opacity: 0;
@@ -872,12 +673,9 @@
 @media (prefers-reduced-motion: reduce) {
   .party-shell,
   .party-mascot-btn,
-  .party-cloud,
-  .party-ambient-note,
   .party-right-sparkle,
   .party-right-note,
-  .party-star-svg.is-lit,
-  .party-eq-bar {
+  .party-star-svg.is-lit {
     animation: none !important;
   }
 }

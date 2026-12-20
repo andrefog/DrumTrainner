@@ -13,14 +13,14 @@
   user-select: none;
 }
 
-.fb-card.is-escuro {
+.fb-card.is-scheme-dark {
   background:
     radial-gradient(circle at 88% 18%, rgba(251, 191, 36, 0.22), transparent 45%),
     linear-gradient(135deg, #270e18 0%, #170d26 52%, #0c1222 100%);
   color: #f8fafc;
 }
 
-.fb-card.is-claro {
+.fb-card.is-scheme-light:not(.is-kids-visual) {
   background:
     radial-gradient(circle at 88% 18%, rgba(251, 191, 36, 0.28), transparent 48%),
     linear-gradient(135deg, #fff1f2 0%, #fef3c7 55%, #eef2ff 100%);
@@ -29,10 +29,10 @@
   box-shadow: 0 12px 28px rgba(217, 119, 6, 0.2);
 }
 
-.fb-card.is-infantil {
+.fb-card.is-kids-visual {
   background:
     radial-gradient(circle at 90% 14%, rgba(253, 224, 71, 0.35), transparent 46%),
-    linear-gradient(135deg, #9f1239 0%, #7e22ce 52%, #312e81 100%);
+    linear-gradient(135deg, var(--dt-brand-primary, #9f1239) 0%, var(--dt-brand-secondary, #7e22ce) 52%, #312e81 100%);
   color: #ffffff;
   border-color: #fde047;
   box-shadow: 0 10px 0 rgba(88, 28, 135, 0.45), 0 16px 34px rgba(159, 18, 57, 0.35);
@@ -124,7 +124,7 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-.fb-card.is-claro .fb-meta span {
+.fb-card.is-scheme-light:not(.is-kids-visual) .fb-meta span {
   background: rgba(15, 23, 42, 0.08);
 }
 
@@ -153,7 +153,7 @@
 }
 
 /* Secret EXTRA STAGE cosmic violet/cyan-gold showcase */
-.fb-card.is-extra-stage.is-escuro {
+.fb-card.is-extra-stage.is-scheme-dark {
   background:
     radial-gradient(circle at 86% 18%, rgba(34, 211, 238, 0.28), transparent 46%),
     radial-gradient(circle at 12% 88%, rgba(168, 85, 247, 0.28), transparent 48%),
@@ -162,7 +162,7 @@
   box-shadow: 0 14px 38px rgba(34, 211, 238, 0.26);
 }
 
-.fb-card.is-extra-stage.is-claro {
+.fb-card.is-extra-stage.is-scheme-light:not(.is-kids-visual) {
   background:
     radial-gradient(circle at 86% 18%, rgba(14, 165, 233, 0.22), transparent 48%),
     linear-gradient(135deg, #f5f3ff 0%, #e0f2fe 56%, #fae8ff 100%);
@@ -170,7 +170,7 @@
   box-shadow: 0 12px 30px rgba(124, 58, 237, 0.22);
 }
 
-.fb-card.is-extra-stage.is-infantil {
+.fb-card.is-extra-stage.is-kids-visual {
   background:
     radial-gradient(circle at 88% 16%, rgba(103, 232, 249, 0.42), transparent 48%),
     linear-gradient(135deg, #4c1d95 0%, #1d4ed8 52%, #0e7490 100%);

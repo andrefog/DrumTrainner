@@ -9,7 +9,7 @@ import {
   type WaitStatus,
 } from "../../engine/waitMode";
 import type { NoteStyle } from "../../prefs/uiPrefs";
-import type { ThemeId } from "../../theme/themes";
+import type { ExperienceMode, ThemeId } from "../../theme/themes";
 import { NoteStyleSwitch } from "../NoteStyleSwitch";
 import { PauseIcon, PlayIcon } from "../toolIcons";
 import { HandsIcon, MetronomeIcon } from "../transportIcons";
@@ -34,6 +34,7 @@ type Props = {
   difficulty: WaitDifficulty;
   chordMode: WaitChordMode;
   noteStyle: NoteStyle;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   pageIndex: number;
   pageCount: number;
@@ -63,6 +64,7 @@ export function WaitModeHeader({
   difficulty,
   chordMode,
   noteStyle,
+  experienceMode = "adult",
   theme,
   pageIndex,
   pageCount,
@@ -162,7 +164,7 @@ export function WaitModeHeader({
             aria-pressed={handsActive}
             onClick={onToggleHands}
           >
-            <HandsIcon theme={theme} size={theme === "infantil" ? 26 : 20} />
+            <HandsIcon experienceMode={experienceMode} theme={theme} size={experienceMode === "kids" ? 26 : 20} />
           </button>
         ) : null}
       </div>

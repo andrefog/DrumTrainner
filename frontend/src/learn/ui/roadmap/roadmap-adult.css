@@ -1,25 +1,25 @@
 /* Adult Roadmap ("Trilha de Estudo") — Studio Dark & Light Theme System */
 
 .adult-rm {
-  --rm-bg: #0b0d14;
-  --rm-ink: #f1f5f9;
-  --rm-muted: #94a3b8;
-  --rm-chrome: rgba(16, 19, 30, 0.96);
-  --rm-surface: #131622;
-  --rm-surface-hover: #171b2b;
-  --rm-surface-dim: rgba(16, 19, 29, 0.85);
-  --rm-subbar: #0e111b;
-  --rm-border: #23283d;
-  --rm-btn-bg: #181c2c;
-  --rm-btn-hover: #1e2438;
-  --rm-pill-bg: #0b0d14;
-  --rm-tab-active: #1c2236;
-  --rm-staff-bg: #0b0d14;
-  --rm-drawer-bg: #111420;
-  --rm-dot: rgba(148, 163, 184, 0.14);
-  --rm-ruler-bg: rgba(13, 16, 26, 0.78);
-  --rm-ruler-line: #cbd5e1;
-  --rm-track: #23283d;
+  --rm-bg: var(--dt-bg-app, #0b0d14);
+  --rm-ink: var(--dt-text-primary, #f1f5f9);
+  --rm-muted: var(--dt-text-muted, #94a3b8);
+  --rm-chrome: var(--dt-panel-bg, rgba(16, 19, 30, 0.96));
+  --rm-surface: var(--dt-card-bg, #131622);
+  --rm-surface-hover: var(--dt-elevated-bg, #171b2b);
+  --rm-surface-dim: color-mix(in srgb, var(--dt-card-bg, #131622) 86%, transparent);
+  --rm-subbar: var(--dt-panel-bg, #0e111b);
+  --rm-border: var(--dt-border, #23283d);
+  --rm-btn-bg: var(--dt-elevated-bg, #181c2c);
+  --rm-btn-hover: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 14%, var(--dt-elevated-bg, #1e2438));
+  --rm-pill-bg: color-mix(in srgb, var(--dt-elevated-bg, #0b0d14) 85%, transparent);
+  --rm-tab-active: var(--dt-card-bg, #1c2236);
+  --rm-staff-bg: var(--dt-staff-paper, #0b0d14);
+  --rm-drawer-bg: var(--dt-panel-bg, #111420);
+  --rm-dot: color-mix(in srgb, var(--dt-text-primary, #94a3b8) 12%, transparent);
+  --rm-ruler-bg: color-mix(in srgb, var(--dt-panel-bg, #0d101a) 84%, transparent);
+  --rm-ruler-line: var(--dt-text-secondary, #cbd5e1);
+  --rm-track: var(--dt-border, #23283d);
   --rm-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   position: relative;
@@ -31,34 +31,12 @@
   overflow: hidden;
   background: var(--rm-bg);
   color: var(--rm-ink);
-  font-family: var(--font-ui), system-ui, -apple-system, sans-serif;
+  font-family: var(--dt-font-body, var(--font-ui), system-ui, -apple-system, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 
-.adult-rm.is-light {
-  --rm-bg: #f6f8fc;
-  --rm-ink: #0f172a;
-  --rm-muted: #64748b;
-  --rm-chrome: rgba(255, 255, 255, 0.96);
-  --rm-surface: #ffffff;
-  --rm-surface-hover: #f8fafc;
-  --rm-surface-dim: rgba(248, 250, 252, 0.85);
-  --rm-subbar: #ffffff;
-  --rm-border: #dce2ee;
-  --rm-btn-bg: #f1f5f9;
-  --rm-btn-hover: #e2e8f0;
-  --rm-pill-bg: #f1f5f9;
-  --rm-tab-active: #ffffff;
-  --rm-staff-bg: #f6f8fc;
-  --rm-drawer-bg: #ffffff;
-  --rm-dot: rgba(15, 23, 42, 0.1);
-  --rm-ruler-bg: rgba(255, 255, 255, 0.82);
-  --rm-ruler-line: #334155;
-  --rm-track: #e2e8f0;
-}
-
 .adult-rm button:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--dt-brand-primary, #38bdf8);
   outline-offset: 2px;
 }
 
@@ -124,9 +102,9 @@
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  border: 1px solid var(--rm-border);
-  background: var(--rm-btn-bg);
-  color: #38bdf8;
+  border: 1px solid var(--dt-border-accent, var(--rm-border));
+  background: var(--dt-brand-primary, var(--rm-btn-bg));
+  color: var(--dt-text-on-primary, #38bdf8);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -134,11 +112,6 @@
   font-weight: 800;
   letter-spacing: -0.02em;
   flex-shrink: 0;
-}
-.adult-rm.is-light .adult-rm-monogram {
-  background: #0f172a;
-  color: #ffffff;
-  border-color: #0f172a;
 }
 .adult-rm-identity {
   min-width: 0;
@@ -506,7 +479,7 @@
   opacity: 0.64;
 }
 .adult-rm-lesson-btn.is-current {
-  box-shadow: 0 0 0 1px #38bdf8, 0 12px 28px -10px rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 0 1px var(--dt-brand-primary, #38bdf8), 0 12px 28px -10px color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 45%, transparent);
 }
 
 .adult-rm-card-top {
@@ -537,8 +510,8 @@
   color: #10b981;
 }
 .adult-rm-card-pill.is-current {
-  background: rgba(56, 189, 248, 0.16);
-  color: #38bdf8;
+  background: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 16%, transparent);
+  color: var(--dt-brand-primary, #38bdf8);
 }
 .adult-rm-card-pill.is-locked {
   background: rgba(148, 163, 184, 0.14);
@@ -1326,16 +1299,16 @@
   justify-content: center;
   gap: 8px;
   padding: 12px 18px;
-  border-radius: 10px;
+  border-radius: var(--dt-radius-button, 10px);
   border: 0;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--dt-brand-primary, #10b981);
+  color: var(--dt-text-on-primary, #ffffff);
   font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
 }
 .adult-rm-start-cta:hover {
-  background: #34d399;
+  background: var(--dt-brand-primary-hover, #34d399);
 }
 
 /* Studio Toast */

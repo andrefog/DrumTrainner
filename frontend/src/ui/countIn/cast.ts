@@ -1,4 +1,4 @@
-import type { ThemeId } from "../../theme/themes";
+import { getThemeById, type ThemeCategory, type ThemeId } from "../../theme/themes";
 import type { CastMember, CountCharacterChoice, CountCharacterId } from "./castMember";
 import { ghostSpider } from "./ghostSpider";
 
@@ -37,11 +37,10 @@ export function pickCountCharacter(random: () => number = Math.random): CountCha
   return CAST[index]?.id ?? "hedgehog";
 }
 
-/** Automático: hedgehog on Infantil, metalhead on Claro and Escuro. */
-export const COUNT_CHARACTER_BY_THEME: Record<ThemeId, CountCharacterId> = {
-  infantil: "hedgehog",
-  claro: "metalhead",
-  escuro: "metalhead",
+/** Automático: hedgehog on kids themes, metalhead on studio themes. */
+export const COUNT_CHARACTER_BY_CATEGORY: Record<ThemeCategory, CountCharacterId> = {
+  kids: "hedgehog",
+  studio: "metalhead",
 };
 
 export function castById(id: CountCharacterId): CastMember | undefined {
@@ -62,9 +61,9 @@ export function defaultCountCharacter(kind: "kid" | "adult"): CountCharacterChoi
   return "auto";
 }
 
-/** A missing or removed id falls back to Automático for the current theme. */
+/** A missing or removed id falls back to Automático for the current theme category. */
 export function resolveCountCharacter(choice: CountCharacterChoice, theme: ThemeId): CountCharacterId {
   if (choice !== "auto" && isCastId(choice)) return choice;
-  const themed = COUNT_CHARACTER_BY_THEME[theme];
+  const themed = COUNT_CHARACTER_BY_CATEGORY[getThemeById(theme).category];
   return isCastId(themed) ? themed : CAST[0]?.id ?? "hedgehog";
 }

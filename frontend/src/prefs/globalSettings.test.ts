@@ -69,8 +69,12 @@ describe("legacy profile migration to mascotId", () => {
     expect(players[0].mascotId).toBe("bunny");
     expect(players[0].lessons["c1-pulso"]?.stars).toBe(3);
     expect(players[0].prefs.useUniversalStickingNotation).toBe(false);
+    expect(players[0].themeId).toBe("kids-sky");
+    expect(players[0].experienceMode).toBe("kids");
     expect(players[1].mascotId).toBe("random");
-    expect(players[1].prefs.theme).toBe("escuro");
+    expect(players[1].prefs.theme).toBe("studio-dark");
+    expect(players[1].themeId).toBe("studio-dark");
+    expect(players[1].experienceMode).toBe("adult");
   });
 });
 
@@ -90,8 +94,8 @@ describe("independent persistence between globalSettings and profileSettings", (
       muteInternalPads: true,
     });
 
-    const kid = profilesStore.create("Liz", { mascotId: "bunny", theme: "infantil", leftHanded: false });
-    const adult = profilesStore.create("André", { mascotId: "daddy", theme: "escuro", leftHanded: true });
+    const kid = profilesStore.create("Liz", { mascotId: "bunny", experienceMode: "kids", theme: "kids-sky", leftHanded: false });
+    const adult = profilesStore.create("André", { mascotId: "daddy", experienceMode: "adult", theme: "studio-dark", leftHanded: true });
     if (!kid.ok || !adult.ok) throw new Error("Expected both profiles to be created");
 
     profilesStore.patchPrefs(kid.player.id, { useUniversalStickingNotation: false, judgeDifficulty: "mamae", zoom: 1.0 });
@@ -128,7 +132,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     const activeKid = reloadedProfiles.active();
     expect(activeKid?.id).toBe(kid.player.id);
     expect(activeKid?.mascotId).toBe("bunny");
-    expect(activeKid?.prefs.theme).toBe("infantil");
+    expect(activeKid?.prefs.theme).toBe("kids-sky");
     expect(activeKid?.prefs.useUniversalStickingNotation).toBe(false);
     expect(activeKid?.prefs.leftHanded).toBe(false);
     expect(activeKid?.prefs.judgeDifficulty).toBe("mamae");
@@ -138,7 +142,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     reloadedProfiles.select(adult.player.id);
     const activeAdult = reloadedProfiles.active();
     expect(activeAdult?.mascotId).toBe("daddy");
-    expect(activeAdult?.prefs.theme).toBe("escuro");
+    expect(activeAdult?.prefs.theme).toBe("studio-dark");
     expect(activeAdult?.prefs.useUniversalStickingNotation).toBe(true);
     expect(activeAdult?.prefs.leftHanded).toBe(true);
     expect(activeAdult?.prefs.judgeDifficulty).toBe("estepario");
@@ -183,7 +187,7 @@ describe("independent persistence between globalSettings and profileSettings", (
 
   it("builds real profile card summary metrics from persisted progress", () => {
     const store = new ProgressStore({ storage: new MemoryStorage(), now: () => new Date("2026-04-10T12:00:00Z") });
-    const created = store.create("Tomás", { mascotId: "tomas", theme: "claro" });
+    const created = store.create("Tomás", { mascotId: "tomas", experienceMode: "adult", theme: "studio-light" });
     if (!created.ok) throw new Error("create");
     store.record(
       "c1-pulso",
@@ -193,7 +197,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     const active = store.active();
     if (!active) throw new Error("active");
     const summary = buildProfileCardSummary(active, new Date("2026-04-10T18:00:00Z"));
-    expect(summary.theme).toBe("claro");
+    expect(summary.theme).toBe("studio-light");
     expect(summary.themeBadge).toBe("Estúdio Claro");
     expect(summary.completedLessons).toBe(1);
     expect(summary.totalStars).toBeGreaterThan(0);
@@ -211,7 +215,7 @@ describe("backup export and import validation", () => {
 
     globalStore.patchMidi({ debounceMs: 40, minVelocity: 15 });
     globalStore.patchAudio({ latencyMs: 15, muteInternalPads: true });
-    profilesStore.create("Filipe", { mascotId: "filipe", theme: "escuro", leftHanded: true });
+    profilesStore.create("Filipe", { mascotId: "filipe", experienceMode: "adult", theme: "studio-dark", leftHanded: true });
 
     const json = exportAppBackup({
       profilesState: profilesStore.exportState(),

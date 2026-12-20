@@ -3,7 +3,7 @@ import type { GameEngine } from "../../engine/GameEngine";
 import { waitPassToSessionSummary, type WaitPassReport } from "../../engine/waitMode";
 import type { PieceColors } from "../../pieces/colors";
 import type { NoteStyle } from "../../prefs/uiPrefs";
-import type { ThemeId } from "../../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
 import type { PieceId } from "../../types/score";
 import type { MascotChoice } from "../../ui/mascot/mood";
 import { ToastMessage } from "../../ui/ToastMessage";
@@ -38,6 +38,7 @@ export function LearnScreen({
   useUniversalStickingNotation = true,
   leftHanded = false,
   mascotChoice,
+  experienceMode,
   theme,
   onTheme,
   onFinalBoss,
@@ -58,6 +59,7 @@ export function LearnScreen({
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
   mascotChoice?: MascotChoice;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   onTheme?: (next: ThemeId) => void;
   onFinalBoss?: () => void;
@@ -166,6 +168,7 @@ export function LearnScreen({
           onNoteStyle={onNoteStyle}
           useUniversalStickingNotation={useUniversalStickingNotation}
           leftHanded={leftHanded}
+          experienceMode={experienceMode ?? "adult"}
           theme={theme}
           onBack={() => setPane({ kind: "roadmap" })}
           onSaved={(events, message, lessonId, stars) => {
@@ -190,9 +193,10 @@ export function LearnScreen({
         />
       ) : null}
       {pane.kind === "roadmap" ? (
-        theme === "infantil" ? (
+        (experienceMode ?? (getThemeById(theme).category === "kids" ? "kids" : "adult")) === "kids" ? (
           <KidsRoadmapView
             model={roadmap}
+            theme={theme}
             tab={kidsTab}
             session={session}
             onTab={setKidsTab}
@@ -242,6 +246,7 @@ function PlayLessonWaitMode({
   onNoteStyle,
   useUniversalStickingNotation,
   leftHanded,
+  experienceMode,
   theme,
   onBack,
   onSaved,
@@ -257,6 +262,7 @@ function PlayLessonWaitMode({
   onNoteStyle: (next: NoteStyle) => void;
   useUniversalStickingNotation: boolean;
   leftHanded: boolean;
+  experienceMode: ExperienceMode;
   theme: ThemeId;
   onBack: () => void;
   onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
@@ -301,6 +307,7 @@ function PlayLessonWaitMode({
       initialEnabledPieces={initialEnabledPieces}
       initialMetronome={initialMetronome}
       noteStyle={noteStyle}
+      experienceMode={experienceMode}
       theme={theme}
       backLabel="← Trilha"
       useUniversalStickingNotation={useUniversalStickingNotation}

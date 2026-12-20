@@ -6,7 +6,7 @@ import { beatToTrackRatio, type WaitGridLine } from "../../notation/waitLayout";
 import { SHEET_STEP, isCymbalPiece } from "../../pieces/art";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
-import type { ThemeId } from "../../theme/themes";
+import type { ExperienceMode, ThemeId } from "../../theme/themes";
 import type { Hand, Judgment, PieceId } from "../../types/score";
 import { hudFeedback } from "../hudFeedback";
 
@@ -19,6 +19,7 @@ type Props = {
   gridLines: readonly WaitGridLine[];
   colors: PieceColors;
   colored: boolean;
+  experienceMode?: ExperienceMode;
   theme?: ThemeId;
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
@@ -48,7 +49,8 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
   gridLines,
   colors,
   colored,
-  theme = "claro",
+  experienceMode = "adult",
+  theme = "studio-light",
   useUniversalStickingNotation = true,
   leftHanded = false,
   resolveNoteHand,
@@ -79,14 +81,16 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
     return () => ro.disconnect();
   }, []);
 
-  const ink = "var(--sheet-ink)";
+  const isKids = experienceMode === "kids";
+  const ink = "var(--dt-staff-line, var(--sheet-ink))";
   const staffBot = STAFF_TOP + 4 * STAFF_GAP;
   const statusLabel = status === "waiting" ? "Aguardando" : status === "playing" ? "Tocando" : "Pronto";
   const [jWord, jClass] = judgmentText(lastJudgment);
   const feedback = hudFeedback({
     judgment: jWord,
     judgmentClass: jClass,
-    pro: theme !== "infantil",
+    pro: !isKids,
+    experienceMode,
     theme,
     msText: formatDeltaMs(lastDeltaMs),
   });
@@ -194,7 +198,6 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
             const stepMissed = missedStepIds.has(step.id);
             const isWaitingStep = waitingStepId === step.id;
             const partial = satisfiedForStep(step.id);
-            const isKids = theme === "infantil";
 
             // Collect up to 2 unique hand labels at this column (top piece on row 0, lower piece on row 1)
             const handMarks: { hand: Hand; isAuto: boolean; row: 0 | 1 }[] = [];

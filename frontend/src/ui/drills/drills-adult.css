@@ -1,20 +1,20 @@
 /* Adult Drills ("Practice Lab • Treinos") — Edge-to-Edge Touch-First Dark & Light Themes */
 
 .adult-drills {
-  --ad-bg: #0b0d14;
-  --ad-ink: #f1f5f9;
-  --ad-muted: #94a3b8;
-  --ad-chrome: rgba(15, 19, 31, 0.97);
-  --ad-surface: #131724;
-  --ad-surface-active: #1a2135;
-  --ad-staff-bg: #0c0f19;
-  --ad-border: #232a40;
-  --ad-border-strong: #36415c;
-  --ad-pill-bg: #0e121e;
-  --ad-pill-active-bg: #1e293b;
-  --ad-accent: #38bdf8;
-  --ad-accent-ink: #082f49;
-  --ad-accent-soft: rgba(56, 189, 248, 0.15);
+  --ad-bg: var(--dt-bg-app, #0b0d14);
+  --ad-ink: var(--dt-text-primary, #f1f5f9);
+  --ad-muted: var(--dt-text-muted, #94a3b8);
+  --ad-chrome: var(--dt-panel-bg, rgba(15, 19, 31, 0.97));
+  --ad-surface: var(--dt-card-bg, #131724);
+  --ad-surface-active: var(--dt-elevated-bg, #1a2135);
+  --ad-staff-bg: var(--dt-staff-paper, #0c0f19);
+  --ad-border: var(--dt-border, #232a40);
+  --ad-border-strong: var(--dt-border-accent, #36415c);
+  --ad-pill-bg: var(--dt-elevated-bg, #0e121e);
+  --ad-pill-active-bg: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 18%, var(--dt-card-bg, #1e293b));
+  --ad-accent: var(--dt-brand-primary, #38bdf8);
+  --ad-accent-ink: var(--dt-text-on-primary, #082f49);
+  --ad-accent-soft: color-mix(in srgb, var(--dt-brand-primary, #38bdf8) 15%, transparent);
   --ad-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   position: fixed;
@@ -25,26 +25,9 @@
   width: 100%;
   background: var(--ad-bg);
   color: var(--ad-ink);
-  font-family: var(--font-ui), system-ui, -apple-system, sans-serif;
+  font-family: var(--dt-font-body, var(--font-ui), system-ui, -apple-system, sans-serif);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-}
-
-.adult-drills.is-light {
-  --ad-bg: #f4f7fb;
-  --ad-ink: #0f172a;
-  --ad-muted: #5b697d;
-  --ad-chrome: rgba(255, 255, 255, 0.97);
-  --ad-surface: #ffffff;
-  --ad-surface-active: #eef6ff;
-  --ad-staff-bg: #f6f8fc;
-  --ad-border: #d8e0ed;
-  --ad-border-strong: #c2cedf;
-  --ad-pill-bg: #eef2f7;
-  --ad-pill-active-bg: #e0f2fe;
-  --ad-accent: #0284c7;
-  --ad-accent-ink: #ffffff;
-  --ad-accent-soft: rgba(2, 132, 199, 0.11);
 }
 
 .adult-drills button,

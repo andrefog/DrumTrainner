@@ -1,4 +1,4 @@
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 
 export type HudFeedback = {
   word: string;
@@ -28,6 +28,7 @@ export function hudFeedback(input: {
   judgment: string;
   judgmentClass: string;
   pro: boolean;
+  experienceMode?: ExperienceMode;
   theme: ThemeId;
   msText: string;
 }): HudFeedback {
@@ -38,7 +39,11 @@ export function hudFeedback(input: {
   const gentleMiss = miss && !input.pro;
   const word = gentleMiss ? "Ops!" : `${input.judgment}!`;
   const tone = gentleMiss ? "oops" : input.judgmentClass;
-  const showOffset = !gentleMiss && (input.pro || input.theme !== "infantil");
+  const isKidsMode =
+    input.experienceMode !== undefined
+      ? input.experienceMode === "kids"
+      : getThemeById(input.theme).category === "kids";
+  const showOffset = !gentleMiss && (input.pro || !isKidsMode);
   return {
     word,
     tone,

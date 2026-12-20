@@ -8,11 +8,12 @@ import {
   FINAL_BOSS_KIDS_SONG,
   FINAL_BOSS_TITLE,
 } from "../score/finalBoss";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 import "./finalBoss.css";
 
 export function FinalBossCard({
   theme,
+  experienceMode,
   stage = "final-boss",
   variant = "banner",
   bestStars = 0,
@@ -20,13 +21,16 @@ export function FinalBossCard({
   onLaunch,
 }: {
   theme: ThemeId;
+  experienceMode?: ExperienceMode;
   stage?: "final-boss" | "extra-stage";
   variant?: "banner" | "roadmap-node";
   bestStars?: number;
   bestAccuracy?: number;
   onLaunch: () => void;
 }) {
-  const isKids = theme === "infantil";
+  const themeDef = getThemeById(theme);
+  const isKids = (experienceMode ?? (themeDef.category === "kids" ? "kids" : "adult")) === "kids";
+  const isKidsVisual = themeDef.category === "kids";
   const isExtra = stage === "extra-stage";
   const song = isExtra
     ? isKids
@@ -41,7 +45,7 @@ export function FinalBossCard({
 
   return (
     <article
-      className={`fb-card is-${theme} is-${variant}${isExtra ? " is-extra-stage" : ""}`}
+      className={`fb-card is-scheme-${themeDef.colorScheme}${isKidsVisual ? " is-kids-visual" : ""} is-${variant}${isExtra ? " is-extra-stage" : ""}`}
       data-final-boss={isExtra ? undefined : "1"}
       data-extra-stage={isExtra ? "1" : undefined}
     >

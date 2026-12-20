@@ -20,7 +20,7 @@ export function drawMelodics(paint: Paint) {
   const lanes = paint.lanes;
   const laneCount = lanes.length;
   const palette = stagePalette(paint.theme);
-  const isInfantil = paint.theme === "infantil";
+  const isInfantil = paint.experienceMode === "kids";
   // Leave a clean runoff gutter to the left of the hit line so missed notes stay visible past the track end.
   const hitX = melodicsHitX(w);
 

@@ -1,12 +1,12 @@
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ThemeId } from "../theme/themes";
 
-/** Colors for the highway sky and lane tints. Drawing only. */
+/** Colors for the highway sky and lane tints. Derived directly from `ThemeDefinition` at 60 FPS. */
 export type StagePalette = {
   skyTop: string;
   /** Optional middle stop so a three-color sky can match the stage frame. */
   skyMid: string | null;
   skyBottom: string;
-  /** Soft wash behind the lanes on Claro. Dark and Infantil leave the sky open. */
+  /** Soft wash behind the lanes when defined by the theme. */
   roadVeil: string | null;
   /** 3D lane wash. Kept faint so the glow stays on the notes and the hit pads. */
   laneAlpha: number;
@@ -21,53 +21,23 @@ export type StagePalette = {
   dimToward: string;
 };
 
-const PALETTES: Record<ThemeId, StagePalette> = {
-  escuro: {
-    skyTop: "#121826",
-    skyMid: "#161c2c",
-    skyBottom: "#1b2436",
-    roadVeil: null,
-    laneAlpha: 0.22,
-    dimLaneAlpha: 0.08,
-    rowAlpha: 0.28,
+export function stagePalette(theme: ThemeId | string): StagePalette {
+  const def = getThemeById(theme);
+  const hw = def.highway;
+  return {
+    skyTop: hw.skyTop,
+    skyMid: hw.skyMid,
+    skyBottom: hw.skyBottom,
+    roadVeil: hw.roadVeil,
+    laneAlpha: hw.laneAlpha,
+    dimLaneAlpha: hw.dimLaneAlpha,
+    rowAlpha: hw.rowAlpha,
     grid: "rgba(255,255,255,0.16)",
-    barLine: "rgba(125, 211, 252, 0.28)",
-    edge: "rgba(255,255,255,0.16)",
-    decor: false,
-    dimToward: "#9aa3b5",
-  },
-  claro: {
-    skyTop: "#66758a",
-    skyMid: null,
-    skyBottom: "#46556a",
-    roadVeil: "rgba(28, 39, 54, 0.22)",
-    laneAlpha: 0.26,
-    dimLaneAlpha: 0.1,
-    rowAlpha: 0.32,
-    grid: "rgba(255,255,255,0.16)",
-    barLine: "rgba(224, 242, 254, 0.42)",
-    edge: "rgba(255,255,255,0.22)",
-    decor: false,
-    dimToward: "#d5dbe3",
-  },
-  infantil: {
-    skyTop: "#8ecbff",
-    skyMid: "#5b8ef2",
-    skyBottom: "#3a62d6",
-    roadVeil: null,
-    laneAlpha: 0.48,
-    dimLaneAlpha: 0.16,
-    rowAlpha: 0.4,
-    grid: "rgba(255,255,255,0.16)",
-    barLine: "rgba(255, 241, 168, 0.35)",
-    edge: "rgba(255,255,255,0.16)",
-    decor: true,
-    dimToward: "#ddd6f0",
-  },
-};
-
-export function stagePalette(theme: ThemeId): StagePalette {
-  return PALETTES[theme];
+    barLine: def.category === "kids" ? "rgba(255, 241, 168, 0.35)" : hw.hitLine,
+    edge: hw.laneDivider,
+    decor: def.category === "kids",
+    dimToward: hw.dimToward,
+  };
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {

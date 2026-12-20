@@ -24,9 +24,10 @@ export function staffY(pieceId: string, staffTop: number, gap: number): number {
 }
 
 export function drawStaffScroll(paint: Paint) {
-  const { ctx, w, h, beat, judge, loop } = paint;
+  const { ctx, w, h, beat, judge, loop, themeDef } = paint;
+  const staff = themeDef.staff;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#f4f1ea";
+  ctx.fillStyle = staff.paperBg;
   ctx.fillRect(0, 0, w, h);
 
   const staffTop = h * 0.28;
@@ -35,10 +36,10 @@ export function drawStaffScroll(paint: Paint) {
   const vis = paint.visibleBeats;
   const pxPerBeat = (w - hitX - 30) / vis;
 
-  drawStaffLines(ctx, staffTop, gap, 40, w - 20);
-  drawClef(ctx, staffTop, gap);
+  drawStaffLines(ctx, staffTop, gap, 40, w - 20, staff.lineColor, 1.5);
+  drawClef(ctx, staffTop, gap, staff.noteheadColor);
 
-  ctx.strokeStyle = "rgba(200,40,40,0.7)";
+  ctx.strokeStyle = staff.playheadColor;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(hitX, staffTop - gap);
@@ -79,11 +80,12 @@ export function drawUpperStaff(
   w: number,
   h: number,
   beat: number,
-  paint: Pick<Paint, "clock" | "loop" | "enabled" | "colors">,
+  paint: Pick<Paint, "clock" | "loop" | "enabled" | "colors" | "themeDef">,
   soft: RenderSoftHud,
 ) {
-  const { clock, loop } = paint;
+  const { clock, loop, themeDef } = paint;
   if (!loop.score) return;
+  const staff = themeDef.staff;
   ctx.clearRect(0, 0, w, h);
 
   const absBar = Math.floor(beat / clock.beatsPerBar);
@@ -97,14 +99,14 @@ export function drawUpperStaff(
   const right = w - 24;
   const width = right - left;
 
-  drawStaffLines(ctx, staffTop, gap, left, right, "#9aa8bc", 1);
+  drawStaffLines(ctx, staffTop, gap, left, right, staff.lineColor, 1);
 
   ctx.font = "700 11px Segoe UI, sans-serif";
   ctx.textAlign = "center";
   for (let b = 0; b < 4; b++) {
     const x = left + ((b + 0.05) / 4) * width;
     const active = Math.floor(beatInBar) === b;
-    ctx.fillStyle = active ? "#38bdf8" : "#6b7c91";
+    ctx.fillStyle = active ? staff.barLineColor : staff.restColor;
     ctx.fillText(String(b + 1), x, 14);
     if (active) ctx.fillRect(x - 8, staffTop + gap * 4 + 6, 16, 3);
   }
@@ -139,8 +141,8 @@ function drawStaffLines(
   }
 }
 
-function drawClef(ctx: CanvasRenderingContext2D, staffTop: number, gap: number) {
-  ctx.fillStyle = "#222";
+function drawClef(ctx: CanvasRenderingContext2D, staffTop: number, gap: number, color = "#222") {
+  ctx.fillStyle = color;
   const clefX = 48;
   const clefTop = staffTop;
   const clefBot = staffTop + gap * 4;

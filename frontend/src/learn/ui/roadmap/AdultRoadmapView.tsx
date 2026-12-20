@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameEngine } from "../../../engine/GameEngine";
 import { PIECES } from "../../../pieces/mapping";
-import type { ThemeId } from "../../../theme/themes";
+import { getAllThemes, getThemeById, type ThemeId } from "../../../theme/themes";
 import { FinalBossCard } from "../../../ui/FinalBossCard";
 import { PlatinumStar } from "../../../ui/PlatinumStar";
 import { COPY } from "../../copy";
@@ -21,11 +21,9 @@ import {
   FlameIcon,
   LayersIcon,
   LockIcon,
-  MoonIcon,
   PlayIcon,
   ShieldCheckIcon,
   StopSquareIcon,
-  SunIcon,
   TargetIcon,
   TrendingUpIcon,
   VolumeIcon,
@@ -84,7 +82,7 @@ export function AdultRoadmapView({
   onExtraStage?: () => void;
   onClose: () => void;
 }) {
-  const isDark = theme === "escuro";
+  const isDark = getThemeById(theme).colorScheme === "dark";
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [toast, setToast] = useState<string>("");
   const toastTimerRef = useRef<number | null>(null);
@@ -259,25 +257,30 @@ export function AdultRoadmapView({
           </div>
 
           {onTheme ? (
-            <div className="adult-rm-theme-switch" role="group" aria-label="Tema do estúdio">
-              <button
-                type="button"
-                aria-pressed={isDark}
-                className={`adult-rm-theme-btn${isDark ? " is-active" : ""}`}
-                onClick={() => onTheme("escuro")}
-              >
-                <MoonIcon size={12} />
-                <span className="adult-rm-hide-md">Escuro</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={!isDark}
-                className={`adult-rm-theme-btn${!isDark ? " is-active" : ""}`}
-                onClick={() => onTheme("claro")}
-              >
-                <SunIcon size={12} />
-                <span className="adult-rm-hide-md">Claro</span>
-              </button>
+            <div className="adult-rm-theme-switch" role="group" aria-label="Tema visual">
+              {getAllThemes().map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={theme === item.id}
+                  title={item.label}
+                  className={`adult-rm-theme-btn${theme === item.id ? " is-active" : ""}`}
+                  onClick={() => onTheme(item.id)}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: "999px",
+                      background: item.previewSwatches[0],
+                      border: "1px solid rgba(148,163,184,0.5)",
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span className="adult-rm-hide-md">{item.label}</span>
+                </button>
+              ))}
             </div>
           ) : null}
         </div>

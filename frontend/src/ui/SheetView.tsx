@@ -21,7 +21,7 @@ import {
   playheadBox,
 } from "../notation/geometry";
 import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
-import type { ThemeId } from "../theme/themes";
+import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
 import { CollapseIcon } from "./toolIcons";
 
@@ -43,6 +43,7 @@ type Props = {
   clock: Clock;
   selection: { start: number; end: number } | null;
   collapseLabel: string;
+  experienceMode?: ExperienceMode;
   theme?: ThemeId;
   showSticking?: boolean;
   useUniversalStickingNotation?: boolean;
@@ -65,7 +66,8 @@ export const SheetView = memo(function SheetView({
   clock,
   selection,
   collapseLabel,
-  theme = "claro",
+  experienceMode = "adult",
+  theme = "studio-light",
   showSticking = true,
   useUniversalStickingNotation = true,
   leftHanded = false,
@@ -261,6 +263,7 @@ export const SheetView = memo(function SheetView({
                     colors={colors}
                     enabled={enabled}
                     clef={column === 0}
+                    experienceMode={experienceMode}
                     theme={theme}
                     showSticking={showSticking}
                     useUniversalStickingNotation={useUniversalStickingNotation}
@@ -287,7 +290,7 @@ function Measure({
   colors,
   enabled,
   clef,
-  theme,
+  experienceMode,
   showSticking,
   useUniversalStickingNotation,
   leftHanded,
@@ -300,6 +303,7 @@ function Measure({
   colored: boolean;
   enabled: ReadonlySet<string>;
   clef: boolean;
+  experienceMode: ExperienceMode;
   theme: ThemeId;
   showSticking: boolean;
   useUniversalStickingNotation: boolean;
@@ -309,7 +313,7 @@ function Measure({
   const staffTop = SHEET_STAFF_TOP;
   const staffBot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   const stickingMarks = showSticking ? buildSheetStickingMarks(bar?.notes ?? [], beats) : [];
-  const isKids = theme === "infantil";
+  const isKids = experienceMode === "kids";
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (

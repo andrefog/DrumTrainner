@@ -7,7 +7,7 @@ import { sngFileName, type DrumChartHit } from "../enchor/map";
 import type { NamedBytes } from "../import/bytes";
 import { rankTitles } from "../search/titleMatch";
 import type { Song } from "../song/types";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
 
 type SearchState = {
   query: string;
@@ -19,7 +19,8 @@ const EMPTY_SEARCH: SearchState = { query: "", hits: [], error: "" };
 
 export function SongSearch({
   disabled,
-  theme = "escuro",
+  experienceMode = "adult",
+  theme = "studio-dark",
   resultsHost = null,
   local,
   onPick,
@@ -30,6 +31,7 @@ export function SongSearch({
   trailing,
 }: {
   disabled?: boolean;
+  experienceMode?: ExperienceMode;
   theme?: ThemeId;
   resultsHost?: HTMLElement | null;
   local: readonly LocalChart[];
@@ -115,7 +117,8 @@ export function SongSearch({
   const edited = trimmed ? matchingLocalCharts(trimmed, local) : [];
   const totalCount = edited.length + visible.length;
   const message = downloadError || (trimmed && !searching && totalCount === 0 ? result.error : "");
-  const themeClass = theme === "infantil" ? "is-infantil" : theme === "claro" ? "is-claro" : "is-escuro";
+  const themeDef = getThemeById(theme);
+  const themeClass = `is-mode-${experienceMode} is-scheme-${themeDef.colorScheme}`;
 
   const resultsPanel = trimmed ? (
     <aside

@@ -1,5 +1,5 @@
 import type { PieceColors } from "../pieces/colors";
-import type { ThemeId } from "../theme/themes";
+import { getThemeById, type ThemeId } from "../theme/themes";
 import type { PieceId } from "../types/score";
 import type { HighwayMetrics } from "./arcadePads";
 import { isDimmed } from "./paint";
@@ -73,12 +73,13 @@ export class HighwaySurfaceCache {
     theme: ThemeId,
   ) {
     const count = lanes.length;
-    const isInfantil = theme === "infantil";
-    const isClaro = theme === "claro";
+    const themeDef = getThemeById(theme);
+    const hw = themeDef.highway;
+    const isKidsStyle = themeDef.category === "kids";
     const { topY, bottomY, hitT, hitY, lerpX } = metrics;
 
     bgCtx.save();
-    // 1. Soft base highway trapezoid
+    // 1. Soft base highway trapezoid driven by ThemeDefinition tokens
     bgCtx.beginPath();
     bgCtx.moveTo(lerpX(0, 0), topY);
     bgCtx.lineTo(lerpX(1, 0), topY);
@@ -87,19 +88,9 @@ export class HighwaySurfaceCache {
     bgCtx.closePath();
 
     const bgGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-    if (isInfantil) {
-      bgGrad.addColorStop(0, "rgba(63, 76, 178, 0)");
-      bgGrad.addColorStop(0.24, "rgba(56, 62, 148, 0.56)");
-      bgGrad.addColorStop(1, "rgba(38, 43, 114, 0.84)");
-    } else if (isClaro) {
-      bgGrad.addColorStop(0, "rgba(38, 50, 68, 0)");
-      bgGrad.addColorStop(0.22, "rgba(30, 41, 59, 0.62)");
-      bgGrad.addColorStop(1, "rgba(22, 32, 48, 0.84)");
-    } else {
-      bgGrad.addColorStop(0, "rgba(15, 21, 36, 0)");
-      bgGrad.addColorStop(0.22, "rgba(13, 18, 32, 0.88)");
-      bgGrad.addColorStop(1, "rgba(9, 13, 24, 0.97)");
-    }
+    bgGrad.addColorStop(0, hw.trackGradTop);
+    bgGrad.addColorStop(0.24, hw.trackGradMid);
+    bgGrad.addColorStop(1, hw.trackGradBottom);
     bgCtx.fillStyle = bgGrad;
     bgCtx.fill();
 
@@ -119,7 +110,7 @@ export class HighwaySurfaceCache {
       bgCtx.closePath();
 
       const laneGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-      const baseAlpha = muted ? 0.03 : isInfantil ? 0.34 : isClaro ? 0.24 : 0.16;
+      const baseAlpha = muted ? 0.03 : hw.laneAlpha * 0.72;
       laneGrad.addColorStop(0, rgba(color, 0));
       laneGrad.addColorStop(0.28, rgba(color, baseAlpha * 0.35));
       laneGrad.addColorStop(1, rgba(color, baseAlpha));
@@ -127,19 +118,19 @@ export class HighwaySurfaceCache {
       bgCtx.fill();
     }
 
-    // 3. Crisp lane dividers + beveled lilac outer rails in Infantil
+    // 3. Crisp lane dividers + beveled outer rails for glossy kids themes
     for (let i = 0; i <= count; i++) {
       const frac = i / count;
       const isOuter = i === 0 || i === count;
 
-      if (isOuter && isInfantil) {
+      if (isOuter && isKidsStyle) {
         bgCtx.beginPath();
         bgCtx.moveTo(lerpX(frac, 0), topY);
         bgCtx.lineTo(lerpX(frac, 1), bottomY);
         const railGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
-        railGrad.addColorStop(0, "rgba(139, 116, 232, 0)");
-        railGrad.addColorStop(0.3, "rgba(139, 116, 232, 0.72)");
-        railGrad.addColorStop(1, "rgba(167, 139, 250, 0.98)");
+        railGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+        railGrad.addColorStop(0.3, hw.outerRailGlow);
+        railGrad.addColorStop(1, hw.outerRail);
         bgCtx.strokeStyle = railGrad;
         bgCtx.lineWidth = 7;
         bgCtx.stroke();
@@ -156,7 +147,7 @@ export class HighwaySurfaceCache {
       const divGrad = bgCtx.createLinearGradient(0, topY, 0, bottomY);
       divGrad.addColorStop(0, "rgba(255,255,255,0)");
       divGrad.addColorStop(0.28, isOuter ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.22)");
-      divGrad.addColorStop(1, isOuter ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.34)");
+      divGrad.addColorStop(1, isOuter ? hw.outerRail : hw.laneDivider);
       bgCtx.strokeStyle = divGrad;
       bgCtx.lineWidth = isOuter ? 2.4 : 1.25;
       bgCtx.stroke();
@@ -166,15 +157,15 @@ export class HighwaySurfaceCache {
     bgCtx.beginPath();
     bgCtx.moveTo(lerpX(0, hitT), hitY);
     bgCtx.lineTo(lerpX(1, hitT), hitY);
-    bgCtx.strokeStyle = isInfantil ? "rgba(255,255,255,0.4)" : "rgba(56,189,248,0.42)";
+    bgCtx.strokeStyle = hw.hitLine;
     bgCtx.lineWidth = 2;
     bgCtx.stroke();
 
     bgCtx.beginPath();
     bgCtx.moveTo(lerpX(0, 1), bottomY);
     bgCtx.lineTo(lerpX(1, 1), bottomY);
-    bgCtx.strokeStyle = isInfantil ? "rgba(196, 181, 253, 0.72)" : "rgba(255, 255, 255, 0.26)";
-    bgCtx.lineWidth = isInfantil ? 3 : 2;
+    bgCtx.strokeStyle = isKidsStyle ? hw.outerRail : "rgba(255, 255, 255, 0.26)";
+    bgCtx.lineWidth = isKidsStyle ? 3 : 2;
     bgCtx.stroke();
     bgCtx.restore();
   }

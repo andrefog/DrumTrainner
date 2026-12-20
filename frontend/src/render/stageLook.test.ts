@@ -2,19 +2,21 @@ import { describe, expect, it } from "vitest";
 import { darkenHex, decorationClearsHud, decorationClearsRoad, markClearsRoad, mixHex, rgba, stagePalette } from "./stageLook";
 
 describe("stage look", () => {
-  it("gives each theme its own sky and keeps Infantil as the decorated one", () => {
-    expect(stagePalette("escuro").decor).toBe(false);
-    expect(stagePalette("claro").decor).toBe(false);
-    expect(stagePalette("infantil").decor).toBe(true);
-    expect(stagePalette("claro").skyTop).not.toBe(stagePalette("escuro").skyTop);
-    expect(stagePalette("infantil").roadVeil).toBeNull();
-    expect(stagePalette("escuro").laneAlpha).toBeGreaterThanOrEqual(0.18);
-    expect(stagePalette("escuro").laneAlpha).toBeLessThanOrEqual(0.28);
-    expect(stagePalette("claro").laneAlpha).toBeGreaterThan(stagePalette("escuro").laneAlpha);
-    expect(stagePalette("infantil").laneAlpha).toBeGreaterThan(stagePalette("claro").laneAlpha);
-    expect(stagePalette("infantil").laneAlpha).toBeLessThanOrEqual(0.55);
-    expect(stagePalette("infantil").rowAlpha).toBeLessThan(0.5);
-    expect(stagePalette("infantil").skyTop).toBe("#8ecbff");
+  it("gives each theme its own sky and keeps kids themes decorated", () => {
+    expect(stagePalette("studio-dark").decor).toBe(false);
+    expect(stagePalette("studio-light").decor).toBe(false);
+    expect(stagePalette("kids-sky").decor).toBe(true);
+    expect(stagePalette("kids-pink-pop").decor).toBe(true);
+    expect(stagePalette("studio-light").skyTop).not.toBe(stagePalette("studio-dark").skyTop);
+    expect(stagePalette("kids-pink-pop").skyTop).not.toBe(stagePalette("kids-sky").skyTop);
+    expect(stagePalette("kids-sky").roadVeil).toBeNull();
+    expect(stagePalette("studio-dark").laneAlpha).toBeGreaterThanOrEqual(0.18);
+    expect(stagePalette("studio-dark").laneAlpha).toBeLessThanOrEqual(0.28);
+    expect(stagePalette("studio-light").laneAlpha).toBeGreaterThan(stagePalette("studio-dark").laneAlpha);
+    expect(stagePalette("kids-sky").laneAlpha).toBeGreaterThan(stagePalette("studio-light").laneAlpha);
+    expect(stagePalette("kids-sky").laneAlpha).toBeLessThanOrEqual(0.55);
+    expect(stagePalette("kids-sky").rowAlpha).toBeLessThan(0.5);
+    expect(stagePalette("kids-sky").skyTop).toBe("#8ecbff");
     expect(darkenHex("#ff0000", 0.35)).toBe(mixHex("#ff0000", "#000000", 0.35));
   });
 

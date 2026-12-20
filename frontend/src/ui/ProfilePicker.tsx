@@ -3,8 +3,13 @@ import { computeVisualizerBarLevels, VISUALIZER_BAR_COUNT } from "../audio/start
 import type { MidiDevice } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
 import type { PlayerProfile, ProgressStore } from "../learn/progress";
-import { buildProfileCardSummary, resolveProfileTheme } from "../profiles/profileSummary";
-import type { ThemeId } from "../theme/themes";
+import { buildProfileCardSummary, resolveProfileExperienceMode, resolveProfileTheme } from "../profiles/profileSummary";
+import {
+  defaultThemeForExperienceMode,
+  getAllThemes,
+  type ExperienceMode,
+  type ThemeId,
+} from "../theme/themes";
 import { MASCOT_CATALOG, playMascotArt, playMascotName } from "./mascot/art";
 import type { MascotChoice } from "./mascot/mood";
 import { midiStatusSummary } from "./settings/midiStatus";
@@ -16,7 +21,8 @@ type Draft = {
   id: string | null;
   name: string;
   mascotId: MascotChoice;
-  theme: ThemeId;
+  experienceMode: ExperienceMode;
+  themeId: ThemeId;
   leftHanded: boolean;
 };
 
@@ -24,14 +30,14 @@ const EMPTY_DRAFT: Draft = {
   id: null,
   name: "",
   mascotId: "liz",
-  theme: "infantil",
+  experienceMode: "kids",
+  themeId: "kids-sky",
   leftHanded: false,
 };
 
-const THEME_CHOICES: readonly { id: ThemeId; label: string; hint: string }[] = [
-  { id: "infantil", label: "Infantil", hint: "Colorido e lúdico" },
-  { id: "escuro", label: "Estúdio Escuro", hint: "Contraste de palco" },
-  { id: "claro", label: "Estúdio Claro", hint: "Partitura limpa" },
+const EXPERIENCE_MODE_CHOICES: readonly { id: ExperienceMode; label: string; hint: string }[] = [
+  { id: "kids", label: "Infantil", hint: "Partituras adaptadas, adesivos e tolerância maior" },
+  { id: "adult", label: "Adulto", hint: "Partituras completas e precisão de estúdio" },
 ];
 
 const VISUALIZER_INDICES = Array.from({ length: VISUALIZER_BAR_COUNT }, (_, idx) => idx);
@@ -152,26 +158,31 @@ export function ProfilePicker({
       id: player.id,
       name: player.name,
       mascotId: player.mascotId,
-      theme: resolveProfileTheme(player),
+      experienceMode: resolveProfileExperienceMode(player),
+      themeId: resolveProfileTheme(player),
       leftHanded: player.prefs.leftHanded,
     });
   }
 
   function saveDraft() {
     if (!draft) return;
-    const kind = draft.theme === "infantil" ? "kid" : "adult";
+    const kind = draft.experienceMode === "kids" ? "kid" : "adult";
     const result = draft.id
       ? store.patchAppearance(draft.id, {
           name: draft.name,
           mascotId: draft.mascotId,
+          experienceMode: draft.experienceMode,
           kind,
-          theme: draft.theme,
+          themeId: draft.themeId,
+          theme: draft.themeId,
           leftHanded: draft.leftHanded,
         })
       : store.create(draft.name, {
           mascotId: draft.mascotId,
+          experienceMode: draft.experienceMode,
           kind,
-          theme: draft.theme,
+          themeId: draft.themeId,
+          theme: draft.themeId,
           leftHanded: draft.leftHanded,
         });
     if (!result.ok) {
@@ -275,12 +286,23 @@ export function ProfilePicker({
           {players.map((player) => {
             const summary = buildProfileCardSummary(player, nowDate);
             const selected = player.id === activeId;
+            const themeDef = summary.themeDef;
+            const cardStyle = {
+              "--card-badge-bg": themeDef.badgeBg,
+              "--card-badge-text": themeDef.badgeText,
+              "--card-badge-border": themeDef.badgeBorder,
+              "--card-accent": themeDef.brand.primary,
+              "--card-swatch-0": themeDef.previewSwatches[0],
+              "--card-swatch-1": themeDef.previewSwatches[1],
+              "--card-swatch-2": themeDef.previewSwatches[2],
+            } as React.CSSProperties;
             return (
               <article
                 key={player.id}
                 role="button"
                 tabIndex={0}
-                className={`start-card is-${summary.theme}${selected ? " is-selected" : ""}`}
+                className={`start-card is-scheme-${themeDef.colorScheme} is-cat-${themeDef.category}${selected ? " is-selected" : ""}`}
+                style={cardStyle}
                 aria-label={editMode ? `Editar perfil ${player.name}` : `Entrar no perfil ${player.name}`}
                 onClick={() => {
                   if (editMode) {
@@ -351,7 +373,7 @@ export function ProfilePicker({
                       : "Pronto para começar"}
                   </p>
                   <p className="start-card-stat">
-                    {summary.theme === "infantil"
+                    {summary.experienceMode === "kids"
                       ? `★ ${summary.totalStars} ${summary.totalStars === 1 ? "estrela" : "estrelas"}`
                       : summary.averageAccuracy != null
                         ? `${summary.averageAccuracy}% média${summary.bestBpm ? ` • ${summary.bestBpm} BPM` : ""}`
@@ -504,18 +526,47 @@ export function ProfilePicker({
                 </div>
 
                 <div className="gset-field">
-                  <span className="gset-field-label">Tema visual</span>
-                  <div className="start-theme-grid" role="group" aria-label="Escolher tema">
-                    {THEME_CHOICES.map((opt) => (
+                  <span className="gset-field-label">Modo de jogo</span>
+                  <div className="start-mode-grid" role="group" aria-label="Escolher modo de jogo">
+                    {EXPERIENCE_MODE_CHOICES.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
-                        className={`start-theme-opt${draft.theme === opt.id ? " is-selected" : ""}`}
-                        aria-pressed={draft.theme === opt.id}
-                        onClick={() => setDraft({ ...draft, theme: opt.id })}
+                        className={`start-theme-opt${draft.experienceMode === opt.id ? " is-selected" : ""}`}
+                        aria-pressed={draft.experienceMode === opt.id}
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            experienceMode: opt.id,
+                            themeId: draft.id ? draft.themeId : defaultThemeForExperienceMode(opt.id),
+                          })
+                        }
                       >
                         <strong>{opt.label}</strong>
                         <small>{opt.hint}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="gset-field">
+                  <span className="gset-field-label">Tema visual</span>
+                  <div className="start-theme-grid" role="group" aria-label="Escolher tema">
+                    {getAllThemes().map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`start-theme-opt${draft.themeId === opt.id ? " is-selected" : ""}`}
+                        aria-pressed={draft.themeId === opt.id}
+                        onClick={() => setDraft({ ...draft, themeId: opt.id })}
+                      >
+                        <span className="start-theme-swatches" aria-hidden="true">
+                          {opt.previewSwatches.map((color, idx) => (
+                            <span key={idx} className="start-theme-dot" style={{ background: color }} />
+                          ))}
+                        </span>
+                        <strong>{opt.label}</strong>
+                        <small>{opt.shortHint}</small>
                       </button>
                     ))}
                   </div>
