@@ -13,7 +13,7 @@ Every screen in DrumTrainner MUST follow the **Display Priority Budget** archite
    - Interactive controls (buttons, tabs, filter pills, audio preview triggers, transport controls) must maintain comfortable touch targets (`>= 44px` whenever the viewport budget permits) with clear spacing to prevent accidental taps while holding drumsticks.
    - Apply `touch-action: manipulation`, `user-select: none` on buttons/cards, and immediate tactile feedback on `:active`.
    - **Zero `:hover`-only dependencies:** every primary or secondary affordance must be visible at rest or obvious on touch.
-3. **Kids Icon-First (`Infantil` Theme):**
+3. **Kids Icon-First (`kids` Experience Mode):**
    - Prioritize illustrations, drum piece icons, stars, and color coding (`--piece-color`) over prose or technical jargon (`BPM`, time signatures, text difficulty labels).
 
 ### Strict Priority Hierarchy (`P0 → P3`)
@@ -45,3 +45,19 @@ Whenever the user asks to run git for pending changes, ALWAYS execute this exact
 2. Stage and commit the changes on the new branch.
 3. Push the new branch to `origin` (`git push -u origin <branch>`).
 4. Switch back to `main`, merge the branch (`git merge --no-ff <branch>`), and push `main` to `origin`.
+
+## Decoupled Theming & Experience Modes
+
+### 1. Two Independent Axes (Never Mix Structure with Color)
+- `profile.experienceMode` (`'kids' | 'adult'`): controls layout structure, menu items (5-button simplified kids menu vs. 6-card full adult menu with `Dispositivo` and dynamic theme switcher), icon set, button proportions, Hit Windows, Adult vs. Kids charts, and gamification density.
+- `profile.themeId`: controls **only** colors, surfaces, gradients, borders, typography, semantic control contrast tokens, 5-line staff colors, 3D/2D highway & pad palettes, judgement feedback colors, and celebration backdrop patterns.
+- **Hard Rule:** Components must never branch layout, navigation, or icon variants on `themeId` or `theme.category`. Always check `profile.experienceMode`.
+
+### 2. Single Source of Truth (DOM + 60 FPS Canvas)
+- Central typed `ThemeRegistry` (`src/theme/themeRegistry.ts`) injects `--dt-*` CSS Custom Properties for React/CSS and exposes the active `ThemeDefinition` directly in memory for Canvas renderers.
+- Never call `getComputedStyle()` inside `requestAnimationFrame`.
+
+### 3. Contrast, Backdrops & Plug-and-Play Rules
+- Every theme must define explicit `controls.*` contrast tokens (`primaryBg/Text`, `secondaryBg/Text/Border`, `songPillBg/Text/Border`, `tabActive/Inactive`) with WCAG AA contrast (`>= 4.5:1`).
+- `ThemeBackdrop` uses `variant="gameplay"` (clean gradient/subtle grid, zero buntings/flags behind the toolbar, clean sheet music paper) vs. `variant="celebration"` (festive decorations reserved exclusively for celebration/rest modals).
+- All theme pickers are rendered dynamically from `getAllThemes()`; adding a new theme requires zero `if (themeId === ...)` branches in components.
