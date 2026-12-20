@@ -2,12 +2,14 @@ export type DockEdge = "top" | "bottom" | "left" | "right";
 export type NoteStyle = "instruments" | "shapes" | "notation";
 export type SheetFormPref = "compact" | "expanded";
 export type LaneLayoutMode = "song" | "kit";
+export type PracticeStartMode = "count-in" | "first-hit";
 
 export const DOCK_KEY = "drumtrainner.dockEdge";
 export const NOTE_STYLE_KEY = "drumtrainner.noteStyle";
 export const PRO_KEY = "drumtrainner.proMode";
 export const SHEET_KEY = "drumtrainner.sheetForm";
 export const LANE_LAYOUT_KEY = "drumtrainner.laneLayout";
+export const PRACTICE_START_MODE_KEY = "drumtrainner.practiceStartMode";
 
 export type PrefsStorage = {
   getItem(key: string): string | null;
@@ -35,6 +37,10 @@ export function parseSheetForm(raw: string | null): SheetFormPref {
 
 export function parseLaneLayout(raw: string | null): LaneLayoutMode {
   return raw === "kit" ? "kit" : "song";
+}
+
+export function parsePracticeStartMode(raw: string | null): PracticeStartMode {
+  return raw === "count-in" ? "count-in" : "first-hit";
 }
 
 export function readDockEdge(storage: PrefsStorage): DockEdge {
@@ -75,6 +81,14 @@ export function readLaneLayout(storage: PrefsStorage): LaneLayoutMode {
 
 export function writeLaneLayout(storage: PrefsStorage, mode: LaneLayoutMode) {
   storage.setItem(LANE_LAYOUT_KEY, mode);
+}
+
+export function readPracticeStartMode(storage: PrefsStorage): PracticeStartMode {
+  return parsePracticeStartMode(read(storage, PRACTICE_START_MODE_KEY));
+}
+
+export function writePracticeStartMode(storage: PrefsStorage, mode: PracticeStartMode) {
+  storage.setItem(PRACTICE_START_MODE_KEY, mode);
 }
 
 /** Rock Band keeps corner readouts. Notation modes stack them on one side, off the dock. */

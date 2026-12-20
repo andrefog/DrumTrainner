@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
 import {
   WaitModeEngine,
+  type PracticeStartMode,
+  type WaitChallengeProgress,
   type WaitChordMode,
   type WaitDifficulty,
   type WaitPassReport,
@@ -11,21 +13,26 @@ import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage"
 import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
 import { hitWindowPresetForTheme } from "../../judge/hitWindows";
 import { inferAutoSticking, isFootPiece, type StickingOrigin } from "../../notation/sticking";
+import { WAIT_GUTTER_PX } from "../../notation/waitLayout";
+import type { PieceColors } from "../../pieces/colors";
 import {
-  WAIT_GUTTER_PX,
-  beatToTrackPercent,
-  buildPageGridLines,
-} from "../../notation/waitLayout";
-import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
-import { PIECES } from "../../pieces/mapping";
-import type { NoteStyle } from "../../prefs/uiPrefs";
+  browserPrefs,
+  readPracticeStartMode,
+  writePracticeStartMode,
+  type NoteStyle,
+} from "../../prefs/uiPrefs";
+import { ThemeBackdrop } from "../../theme/ThemeBackdrop";
 import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
-import { DrumPieceIcon } from "../DrumPieceIcon";
-import { PlatinumStar } from "../PlatinumStar";
+import { resolveMascotForSession, type MascotChoice } from "../mascot/mood";
+import { useMascotMood } from "../mascot/useMascotMood";
+import { WaitDualRollingStage, type WaitDualRollingHandle } from "./WaitDualRollingStage";
 import { WaitModeHeader, type WaitWarmupControls } from "./WaitModeHeader";
-import { WaitNoteGlyph, type WaitNoteVisualState } from "./WaitNoteGlyph";
-import { WaitStaffFooter } from "./WaitStaffFooter";
+import {
+  WaitBriefingCard,
+  WaitMiniGameHud,
+  WaitResultCard,
+} from "./WaitMiniGameOverlays";
 
 const METRONOME_LOOKAHEAD_SEC = 0.1;
 
@@ -41,22 +48,30 @@ type Props = {
   theme: ThemeId;
   backLabel?: string;
   warmup?: WaitWarmupControls;
+  /** Fixed loop goal for Learn lessons (e.g. 4 laps); null/omitted = infinite free loop. */
+  targetCycles?: number | null;
+  mascotChoice?: MascotChoice;
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
-  /** Controlled hands visibility (for GameScreen). When omitted, WaitModeScreen manages local toggle (default on for explicit sticking). */
+  /** Controlled hands visibility (for GameScreen). When omitted, WaitModeScreen manages local toggle. */
   handsActive?: boolean;
   handsAuto?: boolean;
   onToggleHands?: () => void;
-  /** Fired once per completed full pass through the passage (used by Learn & Drills to record progress). */
+  /** Fired once per completed loop pass (used by Drills to record progress). */
   onPassComplete?: (report: WaitPassReport) => void;
+  /** Fired when a fixed-goal Learn mini-game finishes all target cycles. */
+  onChallengeComplete?: (result: WaitChallengeProgress, bpm: number) => void;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
 };
 
 /**
- * Fixed 2D Wait Mode ("Treinar") screen.
- * Reuses existing InputHub (MIDI + keyboard + Alesis Nitro Pro + crosstalk), Synth (with open hi-hat choke),
- * NoteStyle drawings, PieceColors, and active theme without playing the backing MP3/stems.
+ * Unified Practice / Learn ("Treinar / Aprender") mini-game screen built on top of the main game's
+ * 2D highway + 5-line rolling staff renderers:
+ * - Top: 2D rolling drum lanes (Hit Line fixed on left)
+ * - Bottom: 5-line rolling percussion staff (pixel-locked 1:1 with the 2D lanes above)
+ * - Pre-start briefing card with challenge rules, Junto/Livre, Contagem/1º toque, and BPM
+ * - Compact Mini-Game HUD with lap progress, star-threshold accuracy meter, combo, and kids mascot.
  */
 export function WaitModeScreen({
   passage,
@@ -68,23 +83,34 @@ export function WaitModeScreen({
   noteStyle,
   experienceMode = "adult",
   theme,
-  backLabel,
+  backLabel = "← Partitura",
   warmup,
+  targetCycles = null,
+  mascotChoice = "random",
   useUniversalStickingNotation = true,
   leftHanded = false,
   handsActive,
   handsAuto = false,
   onToggleHands,
   onPassComplete,
+  onChallengeComplete,
   onNoteStyle,
   onBack,
 }: Props) {
+  const [startMode, setStartModeState] = useState<PracticeStartMode>(() =>
+    readPracticeStartMode(browserPrefs),
+  );
+
   const [wait] = useState(
     () =>
       new WaitModeEngine(passage, {
         enabledPieces: new Set(initialEnabledPieces),
         metronome: initialMetronome,
+        startMode: readPracticeStartMode(browserPrefs),
+        countInStyle: "classic",
         hitWindowPreset: hitWindowPresetForTheme(theme),
+        initialBriefing: true,
+        targetCycles,
       }),
   );
 
@@ -93,40 +119,46 @@ export function WaitModeScreen({
   }, [theme, wait]);
 
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
-  const [dismissedPass, setDismissedPass] = useState(0);
   const [localHandsActive, setLocalHandsActive] = useState(true);
   const [flashPiece, setFlashPiece] = useState<PieceId | null>(null);
+  const [mascotId] = useState(() => resolveMascotForSession(mascotChoice));
+
   const lastReportedPassRef = useRef(0);
+  const reportedChallengeRef = useRef<WaitChallengeProgress | null>(null);
   const onPassCompleteRef = useRef(onPassComplete);
+  const onChallengeCompleteRef = useRef(onChallengeComplete);
   useEffect(() => {
     onPassCompleteRef.current = onPassComplete;
-  }, [onPassComplete]);
+    onChallengeCompleteRef.current = onChallengeComplete;
+  }, [onPassComplete, onChallengeComplete]);
+
   useEffect(() => {
     const report = snap.lastPassReport;
     if (!report || report.passNumber <= lastReportedPassRef.current) return;
     lastReportedPassRef.current = report.passNumber;
     onPassCompleteRef.current?.(report);
   }, [snap.completedPasses, snap.lastPassReport]);
+
+  useEffect(() => {
+    const result = snap.challengeResult;
+    if (!result || result === reportedChallengeRef.current) return;
+    reportedChallengeRef.current = result;
+    onChallengeCompleteRef.current?.(result, snap.bpm);
+  }, [snap.challengeResult, snap.bpm]);
+
   const effectiveHandsActive = handsActive ?? localHandsActive;
   const handleToggleHands = onToggleHands ?? (() => setLocalHandsActive((prev) => !prev));
   const flashTimerRef = useRef<number>(0);
-  const gridHeadRef = useRef<HTMLDivElement>(null);
-  const staffHeadRef = useRef<HTMLDivElement>(null);
-
-  const syncPlayheads = useCallback(() => {
-    const pct = beatToTrackPercent(wait.playheadBeat, wait.currentPage.totalBeats);
-    if (gridHeadRef.current) gridHeadRef.current.style.left = pct;
-    if (staffHeadRef.current) staffHeadRef.current.style.left = pct;
-  }, [wait]);
+  const dualStageRef = useRef<WaitDualRollingHandle>(null);
 
   const publishSnap = useCallback(() => {
-    syncPlayheads();
     setSnap(wait.snapshot());
-  }, [syncPlayheads, wait]);
+  }, [wait]);
 
   const nowSec = useCallback(() => engine.clock.ensure().currentTime, [engine]);
 
   const triggerFlash = useCallback((pieceId: PieceId) => {
+    dualStageRef.current?.flashHit(pieceId);
     setFlashPiece(pieceId);
     window.clearTimeout(flashTimerRef.current);
     flashTimerRef.current = window.setTimeout(() => setFlashPiece(null), 130);
@@ -134,7 +166,11 @@ export function WaitModeScreen({
 
   const handlePieceInput = useCallback(
     (pieceId: PieceId, velocity: number, source: InputSource = "pointer") => {
-      const t = nowSec();
+      const ctx = engine.clock.ensure();
+      if (ctx.state === "suspended") {
+        void ctx.resume();
+      }
+      const t = ctx.currentTime;
       const muteInternalPads =
         typeof engine.synth.getMix === "function" ? engine.synth.getMix().muteInternalPads : false;
       if (shouldPlayHitSound(source, engine.clock.hitSound, muteInternalPads)) {
@@ -146,11 +182,11 @@ export function WaitModeScreen({
       }
       triggerFlash(pieceId);
       const res = wait.registerHit(pieceId, velocity, t);
-      if (res.matchedStepId != null || res.judgment != null) {
+      if (res.matchedStepId != null || res.judgment != null || wait.status === "armed") {
         publishSnap();
       }
     },
-    [engine.clock, engine.synth, nowSec, publishSnap, triggerFlash, wait],
+    [engine.clock, engine.synth, publishSnap, triggerFlash, wait],
   );
 
   // Intercept existing InputHub (Web MIDI + keyboard + gamepad + Alesis mapping + debounce + crosstalk)
@@ -162,7 +198,7 @@ export function WaitModeScreen({
     };
   }, [engine.input, handlePieceInput]);
 
-  // Escape key returns cleanly to the sheet; Space toggles play/pause unless focused on a button
+  // Escape returns cleanly to the sheet / roadmap / drills list
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === "Escape") {
@@ -174,52 +210,96 @@ export function WaitModeScreen({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onBack]);
 
-  // AudioContext.currentTime + requestAnimationFrame clock loop (zero Date.now / setInterval)
+  // Unified AudioContext.currentTime + single requestAnimationFrame loop driving BOTH 2D & Staff canvases
   useEffect(() => {
-    syncPlayheads();
     let frame = 0;
-    const tick = () => {
+    let lastMs = performance.now();
+    const tick = (nowMs: number) => {
       frame = requestAnimationFrame(tick);
-      if (wait.status === "ready") return;
-      const ctx = engine.clock.ctx;
-      if (!ctx || ctx.state !== "running") return;
-      const t = ctx.currentTime;
-      const changed = wait.advance(t);
-      syncPlayheads();
-      const clicks = wait.collectMetronomeClicks(t, METRONOME_LOOKAHEAD_SEC);
-      for (const click of clicks) {
-        engine.synth.click(click.whenSec, click.accent);
+      const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) * 0.001));
+      lastMs = nowMs;
+
+      const status = wait.status;
+      if (status === "playing" || status === "waiting" || status === "counting_in") {
+        const ctx = engine.clock.ctx;
+        if (ctx && ctx.state === "running") {
+          const t = ctx.currentTime;
+          const changed = wait.advance(t);
+          const clicks = wait.collectMetronomeClicks(t, METRONOME_LOOKAHEAD_SEC);
+          for (const click of clicks) {
+            engine.synth.click(click.whenSec, click.accent);
+          }
+          if (changed) setSnap(wait.snapshot());
+        }
       }
-      if (changed) setSnap(wait.snapshot());
+
+      dualStageRef.current?.drawFrame(nowMs, dtSec);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [engine.clock, engine.synth, syncPlayheads, wait]);
+  }, [engine.clock, engine.synth, wait]);
 
-  const handleTogglePlay = useCallback(async () => {
-    if (wait.status === "playing" || wait.status === "waiting") {
-      wait.pause();
-      publishSnap();
-      return;
-    }
+  const ensureAudioRunning = useCallback(async (): Promise<number | null> => {
     const ctx = engine.clock.ensure();
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
       } catch {
-        return;
+        return null;
       }
     }
-    wait.play(ctx.currentTime);
+    return ctx.currentTime;
+  }, [engine.clock]);
+
+  const handleStartChallenge = useCallback(async () => {
+    const t = await ensureAudioRunning();
+    if (t == null) return;
+    lastReportedPassRef.current = 0;
+    reportedChallengeRef.current = null;
+    wait.beginFromBriefing(t);
     publishSnap();
-  }, [engine.clock, publishSnap, wait]);
+  }, [ensureAudioRunning, publishSnap, wait]);
+
+  const handleTogglePlay = useCallback(async () => {
+    if (
+      wait.status === "playing" ||
+      wait.status === "waiting" ||
+      wait.status === "counting_in" ||
+      wait.status === "armed"
+    ) {
+      wait.pause();
+      publishSnap();
+      return;
+    }
+    const t = await ensureAudioRunning();
+    if (t == null) return;
+    if (wait.status === "briefing" || wait.status === "finished") {
+      lastReportedPassRef.current = 0;
+      reportedChallengeRef.current = null;
+      wait.beginFromBriefing(t);
+    } else {
+      wait.play(t);
+    }
+    publishSnap();
+  }, [ensureAudioRunning, publishSnap, wait]);
 
   const handleRestart = useCallback(() => {
-    const wasRunning = wait.status === "playing" || wait.status === "waiting";
-    const t = engine.clock.ctx?.currentTime;
+    const wasRunning =
+      wait.status === "playing" ||
+      wait.status === "waiting" ||
+      wait.status === "counting_in" ||
+      wait.status === "armed";
+    const t = engine.clock.ctx?.currentTime ?? nowSec();
+    lastReportedPassRef.current = 0;
+    reportedChallengeRef.current = null;
     wait.restart(t, wasRunning);
     publishSnap();
-  }, [engine.clock, publishSnap, wait]);
+  }, [engine.clock, nowSec, publishSnap, wait]);
+
+  const handleFinishFreeSession = useCallback(() => {
+    wait.finishSession();
+    publishSnap();
+  }, [publishSnap, wait]);
 
   const handleBpmDelta = useCallback(
     (delta: number) => {
@@ -255,9 +335,11 @@ export function WaitModeScreen({
     [engine.clock, publishSnap, wait],
   );
 
-  const handlePage = useCallback(
-    (index: number) => {
-      wait.goToPage(index, engine.clock.ctx?.currentTime);
+  const handleStartMode = useCallback(
+    (next: PracticeStartMode) => {
+      setStartModeState(next);
+      writePracticeStartMode(browserPrefs, next);
+      wait.setStartMode(next, engine.clock.ctx?.currentTime);
       publishSnap();
     },
     [engine.clock, publishSnap, wait],
@@ -274,16 +356,8 @@ export function WaitModeScreen({
     [engine.clock, engine.synth, publishSnap, wait],
   );
 
-  const page = wait.currentPage;
-  const firstBarNumber = passage.sourceStartBar + page.startBar + 1;
-  const gridLines = useMemo(
-    () => buildPageGridLines(page.barCount, passage.beatsPerBar, firstBarNumber),
-    [page.barCount, passage.beatsPerBar, firstBarNumber],
-  );
   const barRangeLabel = useMemo(() => formatBarRangeLabel(passage), [passage]);
-  const satisfiedForStep = useCallback((stepId: number) => wait.satisfiedForStep(stepId), [wait]);
-
-  // Display highest-pitched pieces at the top and kick at the bottom (natural drum reading order)
+  // Highest-pitched pieces at top, kick at bottom (natural drum reading order, synced with 2D lanes)
   const rows = useMemo(() => [...wait.piecesInPassage].reverse(), [wait.piecesInPassage]);
 
   // Live auto-sticking lookup when user toggles the Hands icon on an imported song without resetting playback
@@ -334,25 +408,16 @@ export function WaitModeScreen({
     [autoHandsByKey, effectiveHandsActive, handsAuto],
   );
 
-  const stepBeatById = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const s of page.steps) map.set(s.id, s.absBeat);
-    return map;
-  }, [page.steps]);
-
-  const resolveFooterHand = useCallback(
-    (stepId: number, piece: PieceId, fallbackHand?: Hand, fallbackOrigin?: StickingOrigin) => {
-      const absBeat = stepBeatById.get(stepId) ?? 0;
-      return resolveStepNoteHand(absBeat, piece, fallbackHand, fallbackOrigin);
-    },
-    [resolveStepNoteHand, stepBeatById],
+  const mood = useMascotMood(
+    `${passage.title}|${passage.sourceStartBar}-${passage.sourceEndBar}`,
+    snap.challenge.perfect + snap.challenge.good + snap.challenge.poor,
+    snap.challenge.miss,
   );
-
   const themeDef = getThemeById(theme);
 
   return (
     <div
-      className="wm-screen"
+      className="wm-screen is-rolling is-dual"
       data-theme={themeDef.id}
       data-theme-category={themeDef.category}
       data-color-scheme={themeDef.colorScheme}
@@ -361,6 +426,14 @@ export function WaitModeScreen({
       data-screen="wait-mode"
       style={{ "--wait-gutter": `${WAIT_GUTTER_PX}px` } as React.CSSProperties}
     >
+      {/* Clean gameplay backdrop only (zero buntings/flags behind the toolbar) */}
+      <ThemeBackdrop
+        theme={themeDef}
+        variant="gameplay"
+        quiet={snap.status === "playing"}
+        fixed
+      />
+
       <WaitModeHeader
         title={passage.title}
         barRangeLabel={barRangeLabel}
@@ -374,11 +447,10 @@ export function WaitModeScreen({
         metronome={snap.metronome}
         difficulty={snap.difficulty}
         chordMode={snap.chordMode}
+        startMode={startMode}
         noteStyle={noteStyle}
         experienceMode={experienceMode}
         theme={theme}
-        pageIndex={snap.pageIndex}
-        pageCount={snap.pageCount}
         onBack={onBack}
         onTogglePlay={() => void handleTogglePlay()}
         onRestart={handleRestart}
@@ -387,223 +459,74 @@ export function WaitModeScreen({
         onToggleMetronome={handleToggleMetronome}
         onDifficulty={handleDifficulty}
         onChordMode={handleChordMode}
+        onStartMode={handleStartMode}
         onNoteStyle={onNoteStyle}
-        onPage={handlePage}
       />
 
-      <main className="wm-main" aria-label="Grade fixa de treino">
-        <div className="wm-board">
-          {/* Bar numbers header aligned 1:1 with grid columns */}
-          <div className="wm-ruler-row">
-            <div className="wm-ruler-gutter">
-              <span>Peças</span>
-            </div>
-            <div className="wm-ruler-track">
-              {gridLines
-                .filter((line) => line.kind === "bar" && line.barNumber != null)
-                .map((line) => (
-                  <span
-                    key={`bar-num-${line.beat}`}
-                    className="wm-bar-badge"
-                    style={{ left: `${(line.ratio * 100).toFixed(4)}%` }}
-                  >
-                    Comp. {line.barNumber}
-                  </span>
-                ))}
-            </div>
-          </div>
-
-          <div className="wm-grid-shell">
-            {/* Shared vertical background guides + waiting column highlight + playhead */}
-            <div className="wm-track-overlay" aria-hidden="true">
-              {gridLines.map((line) => (
-                <div
-                  key={`${line.kind}-${line.beat}`}
-                  className={`wm-grid-line is-${line.kind}`}
-                  style={{ left: `${(line.ratio * 100).toFixed(4)}%` }}
-                />
-              ))}
-              {snap.waitingStepId != null
-                ? page.steps
-                    .filter((s) => s.id === snap.waitingStepId)
-                    .map((step) => (
-                      <div
-                        key={`wait-hl-${step.id}`}
-                        className="wm-wait-column"
-                        style={{ left: beatToTrackPercent(step.pageBeat, page.totalBeats) }}
-                      />
-                    ))
-                : null}
-              <div className="wm-playhead" ref={gridHeadRef} />
-            </div>
-
-            {/* Piece rows: left clickable piece + eye toggle, right fixed horizontal note lane */}
-            <div className="wm-rows">
-              {rows.map((piece) => {
-                const color = colors[piece] ?? DEFAULT_COLORS[piece];
-                const enabled = wait.isPieceEnabled(piece);
-                const flashing = flashPiece === piece;
-                const awaiting = snap.status === "waiting" && snap.pendingPieces.includes(piece);
-
-                return (
-                  <div
-                    key={piece}
-                    className={`wm-row${enabled ? "" : " is-muted"}${flashing ? " is-hit" : ""}${awaiting ? " is-awaiting" : ""}`}
-                    style={{ "--piece-color": color } as React.CSSProperties}
-                  >
-                    <div className="wm-piece-cell">
-                      <button
-                        type="button"
-                        className="wm-piece-trigger"
-                        onClick={() => handlePieceInput(piece, 110)}
-                        title={`Tocar ${PIECES[piece].label}`}
-                      >
-                        <span className="wm-piece-icon">
-                          <DrumPieceIcon piece={piece} color={color} size={28} decorative />
-                        </span>
-                        <span className="wm-piece-name">{PIECES[piece].label}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`wm-eye-btn${enabled ? " is-on" : ""}`}
-                        aria-label={enabled ? `Desabilitar ${PIECES[piece].label}` : `Habilitar ${PIECES[piece].label}`}
-                        title={enabled ? "Desabilitar peça" : "Habilitar peça"}
-                        aria-pressed={enabled}
-                        onClick={() => handleTogglePiece(piece)}
-                      >
-                        <EyeToggleIcon open={enabled} />
-                      </button>
-                    </div>
-
-                    <div className="wm-lane-cell">
-                      {page.steps.map((step) => {
-                        const note = step.notes.find((n) => n.piece === piece);
-                        if (!note) return null;
-                        const completed = snap.completedStepIds.has(step.id);
-                        const missed = snap.missedStepIds.has(step.id);
-                        const partial = wait.satisfiedForStep(step.id);
-                        let state: WaitNoteVisualState = "pending";
-                        if (!note.required) state = "dimmed";
-                        else if (missed) state = "miss";
-                        else if (completed || partial.has(piece)) state = "hit";
-                        else if (snap.waitingStepId === step.id) state = "waiting";
-
-                        const resolvedHand = resolveStepNoteHand(
-                          step.absBeat,
-                          piece,
-                          note.hand,
-                          note.stickingOrigin,
-                        );
-                        return (
-                          <div
-                            key={`${step.id}-${piece}`}
-                            className="wm-note-slot"
-                            style={{ left: beatToTrackPercent(step.pageBeat, page.totalBeats) }}
-                          >
-                            <WaitNoteGlyph
-                              piece={piece}
-                              color={color}
-                              style={noteStyle}
-                              state={state}
-                              hand={resolvedHand.hand}
-                              stickingOrigin={resolvedHand.origin}
-                              useUniversalStickingNotation={useUniversalStickingNotation}
-                              leftHanded={leftHanded}
-                              experienceMode={experienceMode}
-                              theme={theme}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {snap.lastPassReport && snap.lastPassReport.passNumber > dismissedPass ? (
-        <div
-          className={`wm-pass-banner${snap.lastPassReport.platinum ? " is-platinum" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="wm-pass-stars">
-            {snap.lastPassReport.platinum ? (
-              <PlatinumStar size={32} showText />
-            ) : (
-              <span
-                className="wm-pass-star-row"
-                aria-label={`${snap.lastPassReport.stars} de 3 estrelas`}
-              >
-                {[1, 2, 3].map((n) => (
-                  <span key={n} className={n <= snap.lastPassReport!.stars ? "is-lit" : ""}>
-                    ★
-                  </span>
-                ))}
-              </span>
-            )}
-          </div>
-          <div className="wm-pass-metrics">
-            <strong>{snap.lastPassReport.accuracy}%</strong>
-            <span>
-              {snap.lastPassReport.perfect} Perfeito · {snap.lastPassReport.good} Bom ·{" "}
-              {snap.lastPassReport.poor} Ruim · {snap.lastPassReport.miss} Errou
-            </span>
-          </div>
-          <button
-            type="button"
-            className="wm-pass-dismiss"
-            aria-label="Fechar resultado"
-            onClick={() => setDismissedPass(snap.lastPassReport?.passNumber ?? 0)}
-          >
-            ✕
-          </button>
-        </div>
-      ) : null}
-
-      <WaitStaffFooter
-        page={page}
-        gridLines={gridLines}
-        colors={colors}
-        colored={colored}
-        experienceMode={experienceMode}
-        theme={theme}
-        useUniversalStickingNotation={useUniversalStickingNotation}
-        leftHanded={leftHanded}
-        resolveNoteHand={resolveFooterHand}
+      {/* Compact Mini-Game HUD strip (P1) */}
+      <WaitMiniGameHud
         status={snap.status}
-        waitingStepId={snap.waitingStepId}
-        pendingPieces={snap.pendingPieces}
-        completedStepIds={snap.completedStepIds}
-        missedStepIds={snap.missedStepIds}
-        lastJudgment={snap.lastJudgment}
-        lastDeltaMs={snap.lastDeltaMs}
-        judgmentSeq={snap.judgmentSeq}
-        satisfiedForStep={satisfiedForStep}
-        playheadRef={staffHeadRef}
+        cycleIndex={snap.cycleIndex}
+        challenge={snap.challenge}
+        experienceMode={experienceMode}
+        mascotId={mascotId}
+        mascotExpression={mood.expression}
+        onFinishFreeSession={handleFinishFreeSession}
       />
-    </div>
-  );
-}
 
-function EyeToggleIcon({ open }: { open: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <path
-        d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      {open ? (
-        <circle cx="12" cy="12" r="3" fill="currentColor" />
-      ) : (
-        <path d="M4 4l16 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      )}
-    </svg>
+      {/* P0: Untouchable Core — Dual Synchronized 2D Rolling Lanes (Top) + 5-Line Staff (Bottom) */}
+      <main className="wm-main wm-dual-main" aria-label="Pista 2D e partitura rolante sincronizadas">
+        <WaitDualRollingStage
+          ref={dualStageRef}
+          wait={wait}
+          snap={snap}
+          rows={rows}
+          flashPiece={flashPiece}
+          colors={colors}
+          colored={colored}
+          noteStyle={noteStyle}
+          experienceMode={experienceMode}
+          theme={theme}
+          showSticking={effectiveHandsActive}
+          useUniversalStickingNotation={useUniversalStickingNotation}
+          leftHanded={leftHanded}
+          resolveNoteHand={resolveStepNoteHand}
+          onPieceHit={(piece) => handlePieceInput(piece, 110, "pointer")}
+          onTogglePiece={handleTogglePiece}
+        />
+
+        {/* Pre-start Briefing / Rules Card over the parked dual stage */}
+        {snap.status === "briefing" ? (
+          <WaitBriefingCard
+            title={passage.title}
+            barRangeLabel={barRangeLabel}
+            barCount={passage.barCount}
+            targetCycles={targetCycles}
+            bpm={snap.bpm}
+            chordMode={snap.chordMode}
+            startMode={startMode}
+            experienceMode={experienceMode}
+            mascotId={mascotId}
+            onChordMode={handleChordMode}
+            onStartMode={handleStartMode}
+            onBpmDelta={handleBpmDelta}
+            onStart={() => void handleStartChallenge()}
+          />
+        ) : null}
+
+        {/* Mini-Game Completion / Free-Loop Summary Card */}
+        {snap.status === "finished" && snap.challengeResult ? (
+          <WaitResultCard
+            title={passage.title}
+            result={snap.challengeResult}
+            experienceMode={experienceMode}
+            mascotId={mascotId}
+            onReplay={() => void handleStartChallenge()}
+            onBack={onBack}
+            backLabel={backLabel}
+          />
+        ) : null}
+      </main>
+    </div>
   );
 }

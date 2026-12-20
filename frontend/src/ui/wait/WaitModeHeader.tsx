@@ -1,9 +1,13 @@
 import {
+  PRACTICE_START_MODE_HINT,
+  PRACTICE_START_MODE_IDS,
+  PRACTICE_START_MODE_LABEL,
   WAIT_CHORD_MODE_HINT,
   WAIT_CHORD_MODE_IDS,
   WAIT_CHORD_MODE_LABEL,
   WAIT_DIFFICULTY_IDS,
   WAIT_DIFFICULTY_LABEL,
+  type PracticeStartMode,
   type WaitChordMode,
   type WaitDifficulty,
   type WaitStatus,
@@ -33,11 +37,10 @@ type Props = {
   metronome: boolean;
   difficulty: WaitDifficulty;
   chordMode: WaitChordMode;
+  startMode: PracticeStartMode;
   noteStyle: NoteStyle;
   experienceMode?: ExperienceMode;
   theme: ThemeId;
-  pageIndex: number;
-  pageCount: number;
   onBack: () => void;
   onTogglePlay: () => void;
   onRestart: () => void;
@@ -46,8 +49,8 @@ type Props = {
   onToggleMetronome: () => void;
   onDifficulty: (next: WaitDifficulty) => void;
   onChordMode: (next: WaitChordMode) => void;
+  onStartMode: (next: PracticeStartMode) => void;
   onNoteStyle: (next: NoteStyle) => void;
-  onPage: (nextIndex: number) => void;
 };
 
 export function WaitModeHeader({
@@ -63,11 +66,10 @@ export function WaitModeHeader({
   metronome,
   difficulty,
   chordMode,
+  startMode,
   noteStyle,
   experienceMode = "adult",
   theme,
-  pageIndex,
-  pageCount,
   onBack,
   onTogglePlay,
   onRestart,
@@ -76,10 +78,14 @@ export function WaitModeHeader({
   onToggleMetronome,
   onDifficulty,
   onChordMode,
+  onStartMode,
   onNoteStyle,
-  onPage,
 }: Props) {
-  const running = status === "playing" || status === "waiting";
+  const running =
+    status === "playing" ||
+    status === "waiting" ||
+    status === "counting_in" ||
+    status === "armed";
   return (
     <header className="wm-header">
       <div className="wm-header-left">
@@ -170,16 +176,17 @@ export function WaitModeHeader({
       </div>
 
       <div className="wm-header-controls">
-        <div className="wm-seg" role="group" aria-label="Dificuldade do treino">
-          {WAIT_DIFFICULTY_IDS.map((id) => (
+        <div className="wm-seg is-start-mode" role="group" aria-label="Modo de início do treino">
+          {PRACTICE_START_MODE_IDS.map((id) => (
             <button
               key={id}
               type="button"
-              className={difficulty === id ? "is-on" : ""}
-              aria-pressed={difficulty === id}
-              onClick={() => onDifficulty(id)}
+              className={startMode === id ? "is-on" : ""}
+              aria-pressed={startMode === id}
+              title={PRACTICE_START_MODE_HINT[id]}
+              onClick={() => onStartMode(id)}
             >
-              {WAIT_DIFFICULTY_LABEL[id]}
+              {PRACTICE_START_MODE_LABEL[id]}
             </button>
           ))}
         </div>
@@ -199,33 +206,23 @@ export function WaitModeHeader({
           ))}
         </div>
 
+        <div className="wm-seg" role="group" aria-label="Dificuldade do treino">
+          {WAIT_DIFFICULTY_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={difficulty === id ? "is-on" : ""}
+              aria-pressed={difficulty === id}
+              onClick={() => onDifficulty(id)}
+            >
+              {WAIT_DIFFICULTY_LABEL[id]}
+            </button>
+          ))}
+        </div>
+
         <div className="wm-style-wrap">
           <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} />
         </div>
-
-        {pageCount > 1 ? (
-          <div className="wm-pager" role="group" aria-label="Páginas do trecho">
-            <button
-              type="button"
-              aria-label="Página anterior"
-              disabled={pageIndex <= 0}
-              onClick={() => onPage(pageIndex - 1)}
-            >
-              ◀
-            </button>
-            <span>
-              {pageIndex + 1}/{pageCount}
-            </span>
-            <button
-              type="button"
-              aria-label="Próxima página"
-              disabled={pageIndex >= pageCount - 1}
-              onClick={() => onPage(pageIndex + 1)}
-            >
-              ▶
-            </button>
-          </div>
-        ) : null}
       </div>
     </header>
   );

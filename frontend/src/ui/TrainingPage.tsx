@@ -183,6 +183,7 @@ export function TrainingPage({
           noteStyle={noteStyle}
           experienceMode={experienceMode ?? "adult"}
           theme={theme}
+          mascotChoice={mascotChoice}
           backLabel="← Treinos"
           warmup={warmup}
           useUniversalStickingNotation={useUniversalStickingNotation}

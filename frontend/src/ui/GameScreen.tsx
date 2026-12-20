@@ -386,7 +386,7 @@ export function GameScreen({
     setExplicitSticking((prev) => !prev);
   }, [handsAuto, toast]);
 
-  const canTrainSelection = activeSelection != null && !trainer.loop.enabled;
+  const canTrainSelection = activeSelection != null;
 
   const handleOpenWaitMode = useCallback(() => {
     const score = engine.loop.score;
@@ -651,6 +651,7 @@ export function GameScreen({
         noteStyle={noteStyle}
         experienceMode={experienceMode}
         theme={theme}
+        mascotChoice={mascotChoice}
         useUniversalStickingNotation={useUniversalStickingNotation}
         leftHanded={leftHanded}
         handsActive={handsActive}
