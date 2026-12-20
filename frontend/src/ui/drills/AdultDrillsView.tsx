@@ -3,6 +3,7 @@ import { formatStickingSequence } from "../../notation/sticking";
 import type { PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
 import { FinalBossCard } from "../FinalBossCard";
+import { PlatinumStar } from "../PlatinumStar";
 import { DrillStaffPreview } from "./DrillStaffPreview";
 import {
   DRILL_CATEGORIES_META,
@@ -408,6 +409,14 @@ export function AdultDrillsView({
 }
 
 function MasteryBadge({ drill }: { drill: DrillItem }) {
+  if (drill.platinum) {
+    return (
+      <span className="adult-mastery is-mastered is-platinum" title="Platina — 100% de acerto">
+        <PlatinumStar size={20} showText />
+        {drill.bestBpm != null ? ` • ${Math.round(drill.bestBpm)} BPM` : ""}
+      </span>
+    );
+  }
   if (drill.status === "mastered") {
     const details =
       drill.bestAccuracy != null && drill.bestBpm != null

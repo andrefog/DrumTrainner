@@ -257,8 +257,9 @@ export class StemMixer {
       this.stretcher.isPlaying()
     ) {
       const mixKey = this.currentMixKey();
-      const filePos = this.clock.audioTimeForBeat(this.clock.currentBeat());
-      if (filePos >= 0 && this.stretcher.updateLiveRate(ctx, mixKey, filePos, rate)) {
+      const filePos = this.clock.projectedAudioTimeForBeat(this.clock.currentBeat());
+      const loopSpan = this.clock.loopFileSpan();
+      if (filePos >= 0 && this.stretcher.updateLiveRate(ctx, mixKey, filePos, rate, loopSpan)) {
         this.playing = true;
         return;
       }
@@ -374,8 +375,9 @@ export class StemMixer {
       this.clock.silentBeforeBeat != null && beat < this.clock.silentBeforeBeat
         ? this.clock.silentBeforeBeat
         : beat;
+    const loopSpan = this.clock.loopFileSpan();
     const plan = planStemStart({
-      filePos: this.clock.audioTimeForBeat(anchorBeat),
+      filePos: this.clock.projectedAudioTimeForBeat(anchorBeat),
       rate,
       audioNow: ctx.currentTime,
       beatTime: this.clock.timeForBeat(anchorBeat),
@@ -404,13 +406,22 @@ export class StemMixer {
           this.clock.silentBeforeBeat != null && rawBeat < this.clock.silentBeforeBeat
             ? this.clock.silentBeforeBeat
             : rawBeat;
-        const rawPos = this.clock.audioTimeForBeat(liveBeat);
+        const rawPos = this.clock.projectedAudioTimeForBeat(liveBeat);
         const clampedPos = rawPos > -1e-4 && rawPos < 0 ? 0 : rawPos;
         const beatTime = this.clock.timeForBeat(liveBeat);
         const now = ctx.currentTime;
         const when = Math.max(now, beatTime) + prerollDelay(clampedPos, liveRate);
         const offsetSec = clampedPos < 0 ? 0 : clampedPos;
-        return { when, offsetSec, rate: liveRate, duration };
+        const liveLoop = this.clock.loopFileSpan();
+        return {
+          when,
+          offsetSec,
+          rate: liveRate,
+          duration,
+          ...(liveLoop && liveLoop.b > liveLoop.a
+            ? { loopStart: liveLoop.a, loopEnd: Math.min(duration, liveLoop.b) }
+            : {}),
+        };
       };
       void this.stretcher
         .sync(ctx, this.master, mixKey, () => this.buildStereoMix(ctx.sampleRate), liveSchedule)
@@ -434,10 +445,16 @@ export class StemMixer {
 
     // Original tempo (1x) or fallback without AudioWorklet: zero-overhead native AudioBufferSourceNodes.
     this.stretcher.stop();
-    this.startNativeAt(ctx, plan.when, plan.offsetSec, isOriginalSpeed(rate) ? 1 : rate);
+    this.startNativeAt(ctx, plan.when, plan.offsetSec, isOriginalSpeed(rate) ? 1 : rate, loopSpan);
   }
 
-  private startNativeAt(ctx: AudioContext, when: number, offsetSec: number, playbackRate: number) {
+  private startNativeAt(
+    ctx: AudioContext,
+    when: number,
+    offsetSec: number,
+    playbackRate: number,
+    loopSpan: { a: number; b: number } | null = null,
+  ) {
     this.stopNativeSources();
     let started = 0;
     const startOne = (sourceId: StemId, buf: AudioBuffer, gain: GainNode) => {
@@ -446,6 +463,11 @@ export class StemMixer {
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.playbackRate.value = playbackRate;
+        if (loopSpan && loopSpan.b > loopSpan.a + 0.05 && loopSpan.a < buf.duration) {
+          src.loop = true;
+          src.loopStart = Math.max(0, loopSpan.a);
+          src.loopEnd = Math.min(buf.duration, loopSpan.b);
+        }
         src.connect(gain);
         src.start(when, offsetSec);
         this.sources.set(sourceId, src);

@@ -20,7 +20,15 @@ export {
 } from "./curriculum";
 export type { Curriculum, GoalCriteria, Lesson, LessonCard, LessonChart, PatternCell, PatternLayer, StarRating, Unit, UnitCard } from "./types";
 export { clampLessonBpm, lessonScore, lessonSong, piecesInSong, songFromPatterns } from "./chart";
-export { accuracyOf, judgmentLabel, rateAttempt, STAR_RULES, starsFor } from "./stars";
+export {
+  accuracyOf,
+  isPlatinumAccuracy,
+  judgmentLabel,
+  PLATINUM_ACCURACY,
+  rateAttempt,
+  STAR_RULES,
+  starsFor,
+} from "./stars";
 export type { AttemptReview } from "./stars";
 export { applyTempo, DEFAULT_MISSES_TO_LOWER, DEFAULT_SUCCESSES_TO_RAISE, startTempo } from "./tempo";
 export type { TempoDecision, TempoMove, TempoOptions, TempoState } from "./tempo";

@@ -6,8 +6,10 @@ import { sngFileName, type DrumChartHit } from "../enchor/map";
 import { waitPassToSessionSummary } from "../engine/waitMode";
 import type { KitProfileId } from "../input/kitProfile";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
+import { hitWindowPresetForTheme } from "../judge/hitWindows";
 import { COPY } from "../learn/copy";
 import { progressProfile } from "../learn/profile";
+import { STAR_RULES } from "../learn/stars";
 import { LearnScreen } from "../learn/ui/LearnScreen";
 import {
   enchorSongId,
@@ -118,6 +120,9 @@ export function Shell() {
   useEffect(() => {
     trainer.engine.setJudgeDifficulty(judgeDifficulty);
   }, [trainer.engine, judgeDifficulty]);
+  useEffect(() => {
+    trainer.engine.setHitWindowPreset(hitWindowPresetForTheme(theme));
+  }, [trainer.engine, theme]);
   useEffect(() => {
     trainer.engine.applyGlobalSettings(global.settings);
   }, [trainer.engine, global.settings, trainer.hud.midiDevices]);
@@ -555,14 +560,18 @@ export function Shell() {
                 {
                   bpmMin: Math.max(40, drill.bpm - 20),
                   bpmTarget: drill.bpm,
-                  goal: { minStars: 2, minAccuracy: 75, passesAtTarget: 1 },
+                  goal: { minStars: 2, minAccuracy: STAR_RULES[2], passesAtTarget: 1 },
                 },
                 waitPassToSessionSummary(report),
                 report.bpm,
               );
               if (!saved.ok) return null;
               profiles.refresh();
-              return { stars: saved.review.stars, accuracy: saved.review.accuracy };
+              return {
+                stars: saved.review.stars,
+                accuracy: saved.review.accuracy,
+                platinum: saved.review.platinum,
+              };
             }}
             onFinalBoss={() => void openFinalBoss()}
             extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
@@ -693,6 +702,7 @@ export function Shell() {
             onNoteStyle={ui.setNoteStyle}
             useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
             leftHanded={player.prefs.leftHanded}
+            mascotChoice={player.mascotId}
             theme={theme}
             onTheme={(next) => save({ theme: next })}
             onFinalBoss={() => void openFinalBoss()}

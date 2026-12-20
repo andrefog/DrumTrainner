@@ -9,6 +9,7 @@ import {
 } from "../../engine/waitMode";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
 import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
+import { hitWindowPresetForTheme } from "../../judge/hitWindows";
 import { inferAutoSticking, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import {
   WAIT_GUTTER_PX,
@@ -21,6 +22,7 @@ import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
+import { PlatinumStar } from "../PlatinumStar";
 import { WaitModeHeader, type WaitWarmupControls } from "./WaitModeHeader";
 import { WaitNoteGlyph, type WaitNoteVisualState } from "./WaitNoteGlyph";
 import { WaitStaffFooter } from "./WaitStaffFooter";
@@ -80,10 +82,16 @@ export function WaitModeScreen({
       new WaitModeEngine(passage, {
         enabledPieces: new Set(initialEnabledPieces),
         metronome: initialMetronome,
+        hitWindowPreset: hitWindowPresetForTheme(theme),
       }),
   );
 
+  useEffect(() => {
+    wait.setHitWindowPreset(hitWindowPresetForTheme(theme));
+  }, [theme, wait]);
+
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
+  const [dismissedPass, setDismissedPass] = useState(0);
   const [localHandsActive, setLocalHandsActive] = useState(true);
   const [flashPiece, setFlashPiece] = useState<PieceId | null>(null);
   const lastReportedPassRef = useRef(0);
@@ -125,12 +133,18 @@ export function WaitModeScreen({
   const handlePieceInput = useCallback(
     (pieceId: PieceId, velocity: number, source: InputSource = "pointer") => {
       const t = nowSec();
-      if (shouldPlayHitSound(source, engine.clock.hitSound)) {
-        engine.synth.hit(pieceId, t, velocity);
+      const muteInternalPads =
+        typeof engine.synth.getMix === "function" ? engine.synth.getMix().muteInternalPads : false;
+      if (shouldPlayHitSound(source, engine.clock.hitSound, muteInternalPads)) {
+        if (typeof engine.synth.padHit === "function") {
+          engine.synth.padHit(pieceId, t, velocity);
+        } else {
+          engine.synth.hit(pieceId, t, velocity);
+        }
       }
       triggerFlash(pieceId);
       const res = wait.registerHit(pieceId, velocity, t);
-      if (res.matchedStepId != null) {
+      if (res.matchedStepId != null || res.judgment != null) {
         publishSnap();
       }
     },
@@ -458,9 +472,11 @@ export function WaitModeScreen({
                         const note = step.notes.find((n) => n.piece === piece);
                         if (!note) return null;
                         const completed = snap.completedStepIds.has(step.id);
+                        const missed = snap.missedStepIds.has(step.id);
                         const partial = wait.satisfiedForStep(step.id);
                         let state: WaitNoteVisualState = "pending";
                         if (!note.required) state = "dimmed";
+                        else if (missed) state = "miss";
                         else if (completed || partial.has(piece)) state = "hit";
                         else if (snap.waitingStepId === step.id) state = "waiting";
 
@@ -499,6 +515,46 @@ export function WaitModeScreen({
         </div>
       </main>
 
+      {snap.lastPassReport && snap.lastPassReport.passNumber > dismissedPass ? (
+        <div
+          className={`wm-pass-banner${snap.lastPassReport.platinum ? " is-platinum" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="wm-pass-stars">
+            {snap.lastPassReport.platinum ? (
+              <PlatinumStar size={32} showText />
+            ) : (
+              <span
+                className="wm-pass-star-row"
+                aria-label={`${snap.lastPassReport.stars} de 3 estrelas`}
+              >
+                {[1, 2, 3].map((n) => (
+                  <span key={n} className={n <= snap.lastPassReport!.stars ? "is-lit" : ""}>
+                    ★
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+          <div className="wm-pass-metrics">
+            <strong>{snap.lastPassReport.accuracy}%</strong>
+            <span>
+              {snap.lastPassReport.perfect} Perfeito · {snap.lastPassReport.good} Bom ·{" "}
+              {snap.lastPassReport.poor} Ruim · {snap.lastPassReport.miss} Errou
+            </span>
+          </div>
+          <button
+            type="button"
+            className="wm-pass-dismiss"
+            aria-label="Fechar resultado"
+            onClick={() => setDismissedPass(snap.lastPassReport?.passNumber ?? 0)}
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+
       <WaitStaffFooter
         page={page}
         gridLines={gridLines}
@@ -512,6 +568,10 @@ export function WaitModeScreen({
         waitingStepId={snap.waitingStepId}
         pendingPieces={snap.pendingPieces}
         completedStepIds={snap.completedStepIds}
+        missedStepIds={snap.missedStepIds}
+        lastJudgment={snap.lastJudgment}
+        lastDeltaMs={snap.lastDeltaMs}
+        judgmentSeq={snap.judgmentSeq}
         satisfiedForStep={satisfiedForStep}
         playheadRef={staffHeadRef}
       />

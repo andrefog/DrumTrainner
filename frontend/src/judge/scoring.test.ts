@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOOD_MS, PERFECT_MS } from "../pieces/mapping";
+import { GOOD_MS, PERFECT_MS, POOR_MS } from "../pieces/mapping";
 import {
   Scoreboard,
   averageTiming,
@@ -13,9 +13,10 @@ import {
 } from "./scoring";
 
 describe("hit windows", () => {
-  it("uses Perfeito at ±45 ms and Bom at ±100 ms", () => {
+  it("uses Perfeito at ±45 ms, Bom at ±100 ms, Ruim at ±160 ms, and Errou beyond", () => {
     expect(PERFECT_MS).toBe(45);
     expect(GOOD_MS).toBe(100);
+    expect(POOR_MS).toBe(160);
     expect(classifyDelta(0)).toBe("perfect");
     expect(classifyDelta(45)).toBe("perfect");
     expect(classifyDelta(-45)).toBe("perfect");
@@ -23,11 +24,14 @@ describe("hit windows", () => {
     expect(classifyDelta(-80)).toBe("good");
     expect(classifyDelta(100)).toBe("good");
     expect(classifyDelta(-100)).toBe("good");
-    expect(classifyDelta(100.1)).toBe("miss");
-    expect(classifyDelta(-140)).toBe("miss");
+    expect(classifyDelta(100.1)).toBe("poor");
+    expect(classifyDelta(-140)).toBe("poor");
+    expect(classifyDelta(160)).toBe("poor");
+    expect(classifyDelta(160.1)).toBe("miss");
+    expect(classifyDelta(-180)).toBe("miss");
   });
 
-  it("measures the miss in real time after offset and playback speed", () => {
+  it("measures the hit delta in real time after offset and playback speed", () => {
     const originAc = 5;
     const rate = 0.5;
     const noteFileSec = 2 + 1.35;
@@ -37,18 +41,19 @@ describe("hit windows", () => {
     expect(classifyDelta(hitDeltaMs(expected, 9))).toBe("perfect");
     expect(classifyDelta(hitDeltaMs(expected, 9.08))).toBe("good");
     expect(hitDeltaMs(expected, 9.08)).toBeCloseTo(80, 5);
-    expect(classifyDelta(hitDeltaMs(expected, 9 - 0.12))).toBe("miss");
+    expect(classifyDelta(hitDeltaMs(expected, 9 - 0.12))).toBe("poor");
+    expect(classifyDelta(hitDeltaMs(expected, 9 - 0.18))).toBe("miss");
   });
 
   it("shrinks the beat search window when the song is slowed", () => {
-    const full = windowBeats(100, 0.5, 1);
-    const half = windowBeats(100, 0.5, 0.5);
+    const full = windowBeats(160, 0.5, 1);
+    const half = windowBeats(160, 0.5, 0.5);
     expect(half).toBeCloseTo(full / 2, 5);
   });
 });
 
 describe("scoreboard", () => {
-  it("scores, counts judgements, and keeps the max combo", () => {
+  it("scores perfect, good, poor, and miss judgements while keeping the max combo", () => {
     const board = new Scoreboard();
     board.register("perfect", -10);
     board.register("perfect", -8);
@@ -56,17 +61,22 @@ describe("scoreboard", () => {
     expect(board.combo).toBe(3);
     expect(board.maxCombo).toBe(3);
     expect(board.score).toBe(250);
+    board.register("poor", 130);
+    expect(board.combo).toBe(4);
+    expect(board.poor).toBe(1);
+    expect(board.score).toBe(275);
     board.markMiss();
     expect(board.combo).toBe(0);
-    expect(board.maxCombo).toBe(3);
+    expect(board.maxCombo).toBe(4);
     expect(board.miss).toBe(1);
-    expect(board.accuracy()).toBe(63);
+    expect(board.accuracy()).toBe(55);
     expect(board.summary()).toMatchObject({
       perfect: 2,
       good: 1,
+      poor: 1,
       miss: 1,
-      maxCombo: 3,
-      score: 250,
+      maxCombo: 4,
+      score: 275,
     });
   });
 

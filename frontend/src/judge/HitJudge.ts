@@ -1,10 +1,16 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { shouldPlayHitSound, type InputSource } from "../input/hitAudio";
-import { GOOD_MS, PIECES } from "../pieces/mapping";
+import { PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { Floater, Judgment, PieceId, RuntimeNote } from "../types/score";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "./difficulty";
+import {
+  DEFAULT_HIT_WINDOW_PRESET,
+  getHitWindows,
+  JUDGMENT_DISPLAY,
+  type HitWindowPresetId,
+} from "./hitWindows";
 import { Scoreboard, classifyDelta, hitDeltaMs, windowBeats } from "./scoring";
 
 export type JudgeListeners = {
@@ -26,6 +32,8 @@ export class HitJudge {
   enabled: ReadonlySet<PieceId> | null = null;
   /** 4-level judgment strictness: mamae (1) -> ninguem (2) -> baqueta (3) -> estepario (4). */
   difficulty: JudgeDifficultyId = DEFAULT_JUDGE_DIFFICULTY;
+  /** Timing tolerance preset shared with Wait Mode (adult vs kid). */
+  windowPreset: HitWindowPresetId = DEFAULT_HIT_WINDOW_PRESET;
   /** Ignore accidental hi-hat pedal chicks on Level 4 when the chart has no hihat_pedal notes. */
   ignoreAccidentalPedal = true;
   /** Tracks which distinct pads were already used on a chord beat (Level 2). */
@@ -51,6 +59,9 @@ export class HitJudge {
   }
   get good() {
     return this.board.good;
+  }
+  get poor() {
+    return this.board.poor;
   }
   get miss() {
     return this.board.miss;
@@ -105,7 +116,8 @@ export class HitJudge {
     }
 
     const beatNow = this.clock.effectiveBeat();
-    const window = windowBeats(GOOD_MS, this.clock.beatDuration(beatNow), this.clock.playbackRate);
+    const windows = getHitWindows(this.windowPreset);
+    const window = windowBeats(windows.poorMs, this.clock.beatDuration(beatNow), this.clock.playbackRate);
 
     if (this.difficulty === "mamae") {
       const anchor = this.loop.upcomingUnhitAny(beatNow, window, (n) => this.allows(n.piece), pieceId);
@@ -114,7 +126,7 @@ export class HitJudge {
         return;
       }
       const deltaMs = hitDeltaMs(this.clock.timeForBeat(anchor.beat), this.clock.effectiveNow());
-      const judgment = classifyDelta(deltaMs);
+      const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment === "miss") {
         this.listeners.onFlashPiece?.(pieceId);
         return;
@@ -136,7 +148,7 @@ export class HitJudge {
         return;
       }
       const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
-      const judgment = classifyDelta(deltaMs);
+      const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment === "miss") {
         this.listeners.onFlashPiece?.(pieceId);
         return;
@@ -149,7 +161,7 @@ export class HitJudge {
     const note = this.loop.upcomingUnhit(pieceId, beatNow, window);
     if (note && this.allows(note.piece)) {
       const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
-      const judgment = classifyDelta(deltaMs);
+      const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment !== "miss") {
         this.recordHit([note], judgment, deltaMs, pieceId);
         return;
@@ -194,7 +206,12 @@ export class HitJudge {
     set.add(pieceId);
   }
 
-  private recordHit(notes: readonly RuntimeNote[], judgment: "perfect" | "good", deltaMs: number, pieceId: PieceId) {
+  private recordHit(
+    notes: readonly RuntimeNote[],
+    judgment: "perfect" | "good" | "poor",
+    deltaMs: number,
+    pieceId: PieceId,
+  ) {
     for (const note of notes) {
       note.hit = true;
       note.judgment = judgment;
@@ -202,9 +219,10 @@ export class HitJudge {
     }
     this.lastJudgment = judgment;
     this.lastMs = Math.round(deltaMs);
+    const meta = JUDGMENT_DISPLAY[judgment];
     this.floaters.push({
-      text: judgment === "perfect" ? "PERFEITO" : "BOM",
-      color: judgment === "perfect" ? "#4ade80" : "#fbbf24",
+      text: meta.floater,
+      color: meta.color,
       x: 0.5,
       y: 0.55,
       life: 1,
@@ -218,9 +236,10 @@ export class HitJudge {
     this.board.markMiss();
     this.lastJudgment = "miss";
     this.lastMs = Math.round(deltaMs);
+    const meta = JUDGMENT_DISPLAY.miss;
     this.floaters.push({
-      text: "ERRO",
-      color: "#f87171",
+      text: meta.floater,
+      color: meta.color,
       x: 0.5,
       y: 0.5,
       life: 1,
@@ -233,7 +252,7 @@ export class HitJudge {
   scanMisses() {
     if (!this.clock.playing || this.clock.paused) return;
     const now = this.clock.effectiveNow();
-    const limit = GOOD_MS / 1000;
+    const limit = getHitWindows(this.windowPreset).poorMs / 1000;
     let any = false;
     for (const note of this.loop.overdue(now - limit, (beat) => this.clock.timeForBeat(beat))) {
       if (!this.allows(note.piece)) {
@@ -247,9 +266,10 @@ export class HitJudge {
         this.board.markMiss();
         this.lastJudgment = "miss";
         this.lastMs = Math.round(late * 1000);
+        const meta = JUDGMENT_DISPLAY.miss;
         this.floaters.push({
-          text: "ERRO",
-          color: "#f87171",
+          text: meta.floater,
+          color: meta.color,
           x: 0.5,
           y: 0.5,
           life: 1,

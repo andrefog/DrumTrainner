@@ -62,6 +62,7 @@ export const DRILL_CATEGORIES_META: Record<ExerciseCategory, DrillCategoryMeta> 
 
 export type DrillProgressSnapshot = {
   stars: 0 | 1 | 2 | 3;
+  platinum: boolean;
   bestAccuracy: number | null;
   bestBpm: number | null;
   attempts: number;
@@ -84,6 +85,7 @@ export type DrillItem = {
   barSticking: readonly Hand[];
   pieces: readonly PieceId[];
   stars: 0 | 1 | 2 | 3;
+  platinum: boolean;
   bestAccuracy: number | null;
   bestBpm: number | null;
   attempts: number;
@@ -158,6 +160,7 @@ export function resolveDrillProgress(
   if (!best || (best.attempts === 0 && best.stars === 0)) {
     return {
       stars: 0,
+      platinum: false,
       bestAccuracy: null,
       bestBpm: null,
       attempts: 0,
@@ -165,9 +168,11 @@ export function resolveDrillProgress(
     };
   }
 
+  const platinum = Boolean(best.platinum || (best.stars === 3 && best.bestAccuracy >= 100));
   const mastered = best.stars >= 3 || (best.passes > 0 && best.bestAccuracy >= 90);
   return {
     stars: best.stars,
+    platinum,
     bestAccuracy: best.bestAccuracy > 0 ? best.bestAccuracy : null,
     bestBpm: best.bestBpm > 0 ? best.bestBpm : best.lastBpm > 0 ? best.lastBpm : null,
     attempts: best.attempts,

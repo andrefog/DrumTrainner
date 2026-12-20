@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COPY } from "../../copy";
 import type { SessionSnapshot } from "../../session";
 import { FinalBossCard } from "../../../ui/FinalBossCard";
+import { PlatinumStar } from "../../../ui/PlatinumStar";
 import { Badge } from "../Badge";
 import { MascotAvatar, type MascotAvatarAssets, type MascotAvatarMood } from "./MascotAvatar";
 import {
@@ -524,17 +525,24 @@ export function KidsRoadmapView({
                       ) : null}
                     </button>
 
-                    <div className="kids-rm-stars-arc" aria-label={COPY.debug.stars(item.stars)}>
-                      {[1, 2, 3].map((s) => (
-                        <StarIcon
-                          key={s}
-                          size={16}
-                          filled
-                          className={`kids-rm-arc-star${s === 2 ? " is-mid" : ""}${
-                            s <= item.stars ? " is-earned" : " is-empty"
-                          }`}
-                        />
-                      ))}
+                    <div
+                      className={`kids-rm-stars-arc${item.platinum ? " is-platinum" : ""}`}
+                      aria-label={item.platinum ? "Platina — 100% de acerto" : COPY.debug.stars(item.stars)}
+                    >
+                      {item.platinum ? (
+                        <PlatinumStar size={28} />
+                      ) : (
+                        [1, 2, 3].map((s) => (
+                          <StarIcon
+                            key={s}
+                            size={16}
+                            filled
+                            className={`kids-rm-arc-star${s === 2 ? " is-mid" : ""}${
+                              s <= item.stars ? " is-earned" : " is-empty"
+                            }`}
+                          />
+                        ))
+                      )}
                     </div>
 
                     <div className="kids-rm-label-pill">
@@ -642,15 +650,22 @@ export function KidsRoadmapView({
                   </div>
                   <h3>{medal.title}</h3>
                   <p>{medal.description}</p>
-                  <div className="kids-rm-medal-stars" aria-label={COPY.debug.stars(medal.stars)}>
-                    {[1, 2, 3].map((s) => (
-                      <StarIcon
-                        key={s}
-                        size={16}
-                        filled
-                        className={s <= medal.stars ? "kids-rm-star-gold" : "kids-rm-star-muted"}
-                      />
-                    ))}
+                  <div
+                    className={`kids-rm-medal-stars${medal.platinum ? " is-platinum" : ""}`}
+                    aria-label={medal.platinum ? "Platina — 100% de acerto" : COPY.debug.stars(medal.stars)}
+                  >
+                    {medal.platinum ? (
+                      <PlatinumStar size={26} showText />
+                    ) : (
+                      [1, 2, 3].map((s) => (
+                        <StarIcon
+                          key={s}
+                          size={16}
+                          filled
+                          className={s <= medal.stars ? "kids-rm-star-gold" : "kids-rm-star-muted"}
+                        />
+                      ))
+                    )}
                   </div>
                 </article>
               ))}

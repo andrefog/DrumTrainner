@@ -31,8 +31,12 @@ export function SummaryModal({ summary, onClose, onReplay }: Props) {
           <span>Bom</span>
         </div>
         <div>
+          <strong>{summary.poor ?? 0}</strong>
+          <span>Ruim</span>
+        </div>
+        <div>
           <strong>{summary.miss}</strong>
-          <span>Erro</span>
+          <span>Errou</span>
         </div>
       </div>
       <p>

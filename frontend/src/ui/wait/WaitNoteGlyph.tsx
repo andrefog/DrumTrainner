@@ -7,7 +7,7 @@ import type { ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
 import { DrumPieceIcon } from "../DrumPieceIcon";
 
-export type WaitNoteVisualState = "pending" | "waiting" | "hit" | "dimmed";
+export type WaitNoteVisualState = "pending" | "waiting" | "hit" | "miss" | "dimmed";
 
 type Props = {
   piece: PieceId;
@@ -154,6 +154,11 @@ export const WaitNoteGlyph = memo(function WaitNoteGlyph({
       {state === "hit" ? (
         <span className="wm-hit-check" aria-hidden="true">
           ✓
+        </span>
+      ) : null}
+      {state === "miss" ? (
+        <span className="wm-miss-mark" aria-hidden="true">
+          ✕
         </span>
       ) : null}
     </span>

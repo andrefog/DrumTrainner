@@ -42,6 +42,7 @@ export type RoadmapLessonNode = {
   passed: boolean;
   mastered: boolean;
   stars: StarRating;
+  platinum: boolean;
   bestAccuracy: number;
   attempts: number;
   passes: number;
@@ -117,6 +118,7 @@ export type RoadmapMedal = {
   description: string;
   badge: string;
   stars: StarRating;
+  platinum: boolean;
   earned: boolean;
   unlocked: boolean;
 };
@@ -170,6 +172,7 @@ export type RoadmapLessonStatRow = {
   attempts: number;
   passes: number;
   stars: StarRating;
+  platinum: boolean;
   passed: boolean;
   mastered: boolean;
 };
@@ -180,6 +183,7 @@ export type RoadmapStats = {
   masteredLessons: number;
   totalStars: number;
   maxStars: number;
+  platinumCount: number;
   avgAccuracy: number;
   bestAccuracy: number;
   totalAttempts: number;
@@ -486,6 +490,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
         passed,
         mastered,
         stars: lc.stars,
+        platinum: Boolean(progress?.platinum || (lc.stars === 3 && (progress?.bestAccuracy ?? 0) >= 100)),
         bestAccuracy: progress?.bestAccuracy ?? 0,
         attempts: progress?.attempts ?? 0,
         passes: progress?.passes ?? 0,
@@ -601,6 +606,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
   const masteredLessons = allLessons.filter((l) => l.mastered).length;
   const totalStars = allLessons.reduce((sum, l) => sum + l.stars, 0);
   const maxStars = totalLessons * 3;
+  const platinumCount = allLessons.filter((l) => l.platinum).length;
 
   const attemptedLessons = allLessons.filter((l) => l.attempts > 0);
   const avgAccuracy =
@@ -636,6 +642,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
     attempts: l.attempts,
     passes: l.passes,
     stars: l.stars,
+    platinum: l.platinum,
     passed: l.passed,
     mastered: l.mastered,
   }));
@@ -646,6 +653,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
     masteredLessons,
     totalStars,
     maxStars,
+    platinumCount,
     avgAccuracy,
     bestAccuracy,
     totalAttempts,
@@ -669,6 +677,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
     description: l.description,
     badge: l.badge,
     stars: l.stars,
+    platinum: l.platinum,
     earned: l.passed,
     unlocked: l.unlocked,
   }));

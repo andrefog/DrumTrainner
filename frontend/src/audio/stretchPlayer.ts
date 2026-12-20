@@ -21,6 +21,8 @@ export type StretchPlayRequest = {
   offsetSec: number;
   rate: number;
   duration: number;
+  loopStart?: number;
+  loopEnd?: number;
 };
 
 /**
@@ -210,7 +212,13 @@ export class StretchPlayer {
   }
 
   /** Schedule a live rate change without reloading buffers (returns false if node/mix isn't ready). */
-  updateLiveRate(ctx: AudioContext, mixKey: string, filePosSec: number, rate: number): boolean {
+  updateLiveRate(
+    ctx: AudioContext,
+    mixKey: string,
+    filePosSec: number,
+    rate: number,
+    loop?: { a: number; b: number } | null,
+  ): boolean {
     if (!this.active || !this.node || this.ctx !== ctx || this.loadedKey !== mixKey) return false;
     if (filePosSec >= this.loadedDuration - 0.02) {
       this.stop();
@@ -219,7 +227,13 @@ export class StretchPlayer {
     const now = ctx.currentTime;
     this.schedulePlayback(
       this.node,
-      { when: now, offsetSec: Math.max(0, filePosSec), rate, duration: this.loadedDuration },
+      {
+        when: now,
+        offsetSec: Math.max(0, filePosSec),
+        rate,
+        duration: this.loadedDuration,
+        ...(loop && loop.b > loop.a ? { loopStart: loop.a, loopEnd: Math.min(this.loadedDuration, loop.b) } : {}),
+      },
       this.loadedDuration,
     );
     return true;
@@ -237,12 +251,24 @@ export class StretchPlayer {
         active: false,
       });
     }
+    const hasLoop =
+      req.loopStart != null &&
+      req.loopEnd != null &&
+      Number.isFinite(req.loopStart) &&
+      Number.isFinite(req.loopEnd) &&
+      req.loopEnd > req.loopStart + 0.05;
     void node.schedule({
       output: req.when,
       active: true,
       input: offset,
       rate,
       semitones: 0,
+      ...(hasLoop
+        ? {
+            loopStart: Math.max(0, req.loopStart!),
+            loopEnd: Math.min(duration, req.loopEnd!),
+          }
+        : {}),
     });
   }
 

@@ -31,7 +31,8 @@ describe("transport rate", () => {
     const expected = clock.timeForBeat(4);
     expect(classifyDelta(hitDeltaMs(expected, expected + 0.02))).toBe("perfect");
     expect(classifyDelta(hitDeltaMs(expected, expected + 0.07))).toBe("good");
-    expect(classifyDelta(hitDeltaMs(expected, expected + 0.13))).toBe("miss");
+    expect(classifyDelta(hitDeltaMs(expected, expected + 0.13))).toBe("poor");
+    expect(classifyDelta(hitDeltaMs(expected, expected + 0.18))).toBe("miss");
   });
 
   it("holds the chart still until a future downbeat", () => {

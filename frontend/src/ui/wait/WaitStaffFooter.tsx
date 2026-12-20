@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { formatDeltaMs, judgmentText } from "../../engine/hud";
 import type { WaitPage, WaitStatus } from "../../engine/waitMode";
 import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand, type StickingOrigin } from "../../notation/sticking";
 import { beatToTrackRatio, type WaitGridLine } from "../../notation/waitLayout";
@@ -6,7 +7,8 @@ import { SHEET_STEP, isCymbalPiece } from "../../pieces/art";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import { PIECES } from "../../pieces/mapping";
 import type { ThemeId } from "../../theme/themes";
-import type { Hand, PieceId } from "../../types/score";
+import type { Hand, Judgment, PieceId } from "../../types/score";
+import { hudFeedback } from "../hudFeedback";
 
 const STAFF_HEIGHT = 140;
 const STAFF_TOP = 32;
@@ -28,6 +30,10 @@ type Props = {
   waitingStepId: number | null;
   pendingPieces: readonly PieceId[];
   completedStepIds: ReadonlySet<number>;
+  missedStepIds: ReadonlySet<number>;
+  lastJudgment: Judgment | null;
+  lastDeltaMs: number;
+  judgmentSeq: number;
   satisfiedForStep: (stepId: number) => ReadonlySet<PieceId>;
   playheadRef: React.RefObject<HTMLDivElement | null>;
 };
@@ -50,6 +56,10 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
   waitingStepId,
   pendingPieces,
   completedStepIds,
+  missedStepIds,
+  lastJudgment,
+  lastDeltaMs,
+  judgmentSeq,
   satisfiedForStep,
   playheadRef,
 }: Props) {
@@ -72,11 +82,25 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
   const ink = "var(--sheet-ink)";
   const staffBot = STAFF_TOP + 4 * STAFF_GAP;
   const statusLabel = status === "waiting" ? "Aguardando" : status === "playing" ? "Tocando" : "Pronto";
+  const [jWord, jClass] = judgmentText(lastJudgment);
+  const feedback = hudFeedback({
+    judgment: jWord,
+    judgmentClass: jClass,
+    pro: theme !== "infantil",
+    theme,
+    msText: formatDeltaMs(lastDeltaMs),
+  });
 
   return (
     <footer className="wm-staff-footer" aria-label="Partitura alinhada">
       <div className="wm-staff-gutter">
         <span className={`wm-status-pill is-${status}`}>{statusLabel}</span>
+        {feedback.word ? (
+          <div key={judgmentSeq} className={`wm-judge-chip is-${feedback.tone}`} aria-live="polite">
+            <span className="wm-judge-word">{feedback.word}</span>
+            {feedback.offset ? <span className="wm-judge-ms">{feedback.offset}</span> : null}
+          </div>
+        ) : null}
         {status === "waiting" && pendingPieces.length > 0 ? (
           <div className="wm-pending-chips">
             {pendingPieces.map((id) => (
@@ -90,9 +114,9 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
               </span>
             ))}
           </div>
-        ) : (
+        ) : !feedback.word ? (
           <span className="wm-waiting-sub">Partitura 5 linhas</span>
-        )}
+        ) : null}
       </div>
 
       <div className="wm-staff-track" ref={trackRef}>
@@ -167,6 +191,7 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
           {page.steps.map((step) => {
             const x = beatToTrackRatio(step.pageBeat, page.totalBeats) * width;
             const stepCompleted = completedStepIds.has(step.id);
+            const stepMissed = missedStepIds.has(step.id);
             const isWaitingStep = waitingStepId === step.id;
             const partial = satisfiedForStep(step.id);
             const isKids = theme === "infantil";
@@ -202,18 +227,19 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
                   const stemX = x + (stemDown ? -5.8 : 5.8);
                   const stemY = y + (stemDown ? STAFF_GAP * 2.1 : -STAFF_GAP * 2.1);
 
-                  const isHit = note.required && (stepCompleted || partial.has(note.piece));
-                  const isWaiting = note.required && isWaitingStep && !isHit;
+                  const isMiss = note.required && stepMissed;
+                  const isHit = note.required && !isMiss && (stepCompleted || partial.has(note.piece));
+                  const isWaiting = note.required && isWaitingStep && !isHit && !isMiss;
                   const dimmed = !note.required;
                   const baseColor = colored
                     ? (colors[note.piece] ?? DEFAULT_COLORS[note.piece] ?? ink)
                     : ink;
-                  const strokeColor = isHit ? "var(--green)" : baseColor;
+                  const strokeColor = isMiss ? "#f87171" : isHit ? "var(--green)" : baseColor;
 
                   return (
                     <g
                       key={`${step.id}-${note.piece}`}
-                      className={`wm-staff-note${dimmed ? " is-dimmed" : ""}${isWaiting ? " is-waiting" : ""}${isHit ? " is-hit" : ""}`}
+                      className={`wm-staff-note${dimmed ? " is-dimmed" : ""}${isWaiting ? " is-waiting" : ""}${isHit ? " is-hit" : ""}${isMiss ? " is-miss" : ""}`}
                     >
                       {isWaiting ? (
                         <circle

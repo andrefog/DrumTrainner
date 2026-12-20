@@ -1,6 +1,7 @@
 import { barWidthTicks, inferBarCount } from "../editor/meter";
 import { emptySong } from "../editor/document";
 import { piecesInSong } from "./chart";
+import { STAR_RULES } from "./stars";
 import type { Lesson } from "./types";
 import type { Song, SongNote } from "../song/types";
 
@@ -63,7 +64,7 @@ export function lessonForStep(song: Song, step: SongStep, plan: readonly SongSte
     bpmTarget: target,
     bars: Math.max(1, step.barCount),
     chart: { kind: "slice", song: chart },
-    goal: { minStars: 2, minAccuracy: 70, passesAtTarget: 1 },
+    goal: { minStars: 2, minAccuracy: STAR_RULES[2], passesAtTarget: 1 },
     callAndResponse: true,
     requires: [],
   };

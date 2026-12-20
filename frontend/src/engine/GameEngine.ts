@@ -9,6 +9,7 @@ import { StemMixer, type StemMuteState } from "../audio/StemMixer";
 import { Synth } from "../audio/Synth";
 import { HitJudge } from "../judge/HitJudge";
 import type { JudgeDifficultyId } from "../judge/difficulty";
+import type { HitWindowPresetId } from "../judge/hitWindows";
 import type { PieceColors } from "../pieces/colors";
 import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
@@ -230,6 +231,7 @@ export class GameEngine {
     this.countIn.counting = false;
     this.countIn.armed = true;
     this.loopMarks = emptyLoop();
+    this.clock.setLoopBeatSpan(null);
     this.synth.cancelSticks();
     this.loop.load(score, once);
     this.clock.bpm = score.bpm;
@@ -557,6 +559,7 @@ export class GameEngine {
     this.countIn.style = style;
     this.countIn.enabled = style !== "off";
     if (style === "off" && this.countIn.counting) this.abortCountIn();
+    this.syncContinuousSectionLoop();
     this.emitHud();
   }
 
@@ -564,7 +567,10 @@ export class GameEngine {
     this.countIn.onLoop = onLoop;
     if (!enabled) this.setCountInStyle("off");
     else if (this.countIn.style === "off") this.setCountInStyle("classic");
-    else this.emitHud();
+    else {
+      this.syncContinuousSectionLoop();
+      this.emitHud();
+    }
   }
 
   /** Stop playback without opening the score summary. Used when the player changes. */
@@ -627,7 +633,30 @@ export class GameEngine {
 
   setLoop(marks: LoopMarks) {
     this.loopMarks = marks;
+    this.syncContinuousSectionLoop();
     this.emitHud();
+  }
+
+  /**
+   * Synchronize `AudioClock` and `ScoreLoop` with the active A–B section loop so continuous
+   * looping uses an unrolled monotonic timeline (zero resets, zero dropped downbeats on wrap).
+   * When explicit count-in-on-loop is armed, leaves the explicit pause-for-count-in path in charge.
+   */
+  private syncContinuousSectionLoop() {
+    const span = activeLoopSpan(this.loopMarks);
+    const useContinuous = span != null && !(this.countIn.enabled && this.countIn.onLoop);
+    const beatSpan = useContinuous
+      ? {
+          startBeat: Math.max(0, this.clock.rawBeatForFileTime(span.a)),
+          endBeat: Math.max(0, this.clock.rawBeatForFileTime(span.b)),
+        }
+      : null;
+    const valid = beatSpan && beatSpan.endBeat - beatSpan.startBeat > 1e-4 ? beatSpan : null;
+    this.clock.setLoopBeatSpan(valid);
+    this.loop.setSectionLoop(valid, this.clock.currentBeat());
+    if (this.clock.playing && !this.clock.paused) {
+      this.stems.syncToTransport();
+    }
   }
 
   setActivePieces(pieces: readonly PieceId[]) {
@@ -676,7 +705,7 @@ export class GameEngine {
   }
 
   positionSec(): number {
-    const file = this.clock.audioTimeForBeat(this.clock.currentBeat());
+    const file = this.clock.projectedAudioTimeForBeat(this.clock.currentBeat());
     return positionInPattern(file, this.patternSpanSec(), this.loop.once);
   }
 
@@ -718,6 +747,9 @@ export class GameEngine {
   }
 
   private consumeLoop(): boolean {
+    // When the continuous unrolled section loop is active on AudioClock + ScoreLoop,
+    // notes, metronome, hit matching, and hardware audio loop seamlessly without ever seeking or resetting.
+    if (this.clock.loopBeatSpan != null) return false;
     const span = activeLoopSpan(this.loopMarks);
     if (!span) return false;
     const playing = this.clock.playing && !this.clock.paused;
@@ -732,14 +764,7 @@ export class GameEngine {
       this.enterLoopCountIn(span.a);
       return true;
     }
-    this.instruments.silence();
-    this.judge.clearChordMemory();
-    this.clock.seekFile(span.a, true);
-    const loopBeat = this.clock.currentBeat();
-    const fromBar = Math.max(0, Math.floor(loopBeat / Math.max(1, this.clock.beatsPerBar)));
-    this.loop.resetQueue(fromBar);
-    this.loop.ensureFuture(loopBeat);
-    return true;
+    return false;
   }
 
   private consumeSelectionStop(): boolean {
@@ -846,7 +871,7 @@ export class GameEngine {
 
   private publishSummary() {
     const summary = this.judge.summary();
-    if (summary.perfect + summary.good + summary.miss === 0) return;
+    if (summary.perfect + summary.good + (summary.poor ?? 0) + summary.miss === 0) return;
     this.summary = summary;
     this.summarySeq += 1;
     this.emitHud();
@@ -933,6 +958,11 @@ export class GameEngine {
   /** Set the 4-level hit-judgment difficulty. */
   setJudgeDifficulty(difficulty: JudgeDifficultyId) {
     this.judge.difficulty = difficulty;
+  }
+
+  /** Set the unified hit-window timing tolerance preset (adult vs kid). */
+  setHitWindowPreset(preset: HitWindowPresetId) {
+    this.judge.windowPreset = preset;
   }
 
   /** Toggle MIDI crosstalk & accidental hi-hat pedal chick suppression. */

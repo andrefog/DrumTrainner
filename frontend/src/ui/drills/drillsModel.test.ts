@@ -49,6 +49,7 @@ describe("drillsModel", () => {
     const sampleId = EXERCISES[0].id;
     expect(resolveDrillProgress(sampleId)).toEqual({
       stars: 0,
+      platinum: false,
       bestAccuracy: null,
       bestBpm: null,
       attempts: 0,

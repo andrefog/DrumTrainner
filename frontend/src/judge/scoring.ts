@@ -1,6 +1,11 @@
-import { GOOD_MS, PERFECT_MS } from "../pieces/mapping";
+import type { Judgment } from "../types/score";
+import {
+  classifyHitDelta,
+  DEFAULT_HIT_WINDOW_PRESET,
+  type HitWindowPresetId,
+} from "./hitWindows";
 
-export type HitClass = "perfect" | "good" | "miss";
+export type HitClass = Judgment;
 
 export const TIMING_WINDOW = 8;
 export const TIMING_DEADZONE_MS = 12;
@@ -13,6 +18,7 @@ export type SessionSummary = {
   accuracy: number;
   perfect: number;
   good: number;
+  poor?: number;
   miss: number;
   maxCombo: number;
   averageMs: number;
@@ -25,15 +31,15 @@ export function hitDeltaMs(expectedAc: number, hitAc: number): number {
 }
 
 /**
- * Perfeito ≤ ±45 ms, Bom ≤ ±100 ms, Erro outside that window.
- * The caller passes milliseconds of AudioContext time, after offset and speed.
+ * Unified hit classifier delegating to `hitWindows.ts`:
+ * Adulto: Perfeito ≤ ±45 ms, Bom ≤ ±100 ms, Ruim ≤ ±160 ms, Errou > ±160 ms.
+ * Infantil: Perfeito ≤ ±70 ms, Bom ≤ ±135 ms, Ruim ≤ ±210 ms, Errou > ±210 ms.
  */
-export function classifyDelta(deltaMs: number): HitClass {
-  if (!Number.isFinite(deltaMs)) return "miss";
-  const abs = Math.abs(deltaMs);
-  if (abs <= PERFECT_MS) return "perfect";
-  if (abs <= GOOD_MS) return "good";
-  return "miss";
+export function classifyDelta(
+  deltaMs: number,
+  preset: HitWindowPresetId = DEFAULT_HIT_WINDOW_PRESET,
+): HitClass {
+  return classifyHitDelta(deltaMs, preset);
 }
 
 export function rememberTiming(samples: readonly number[], deltaMs: number, window = TIMING_WINDOW): number[] {
@@ -76,6 +82,7 @@ export class Scoreboard {
   score = 0;
   perfect = 0;
   good = 0;
+  poor = 0;
   miss = 0;
   samples: number[] = [];
 
@@ -85,6 +92,7 @@ export class Scoreboard {
     this.score = 0;
     this.perfect = 0;
     this.good = 0;
+    this.poor = 0;
     this.miss = 0;
     this.samples = [];
   }
@@ -97,17 +105,19 @@ export class Scoreboard {
   }
 
   accuracy(): number {
-    const total = this.perfect + this.good + this.miss;
+    const total = this.perfect + this.good + this.poor + this.miss;
     if (!total) return 100;
-    return Math.round((100 * (this.perfect + this.good * 0.5)) / total);
+    return Math.round((100 * (this.perfect + this.good * 0.5 + this.poor * 0.25)) / total);
   }
 
-  register(kind: "perfect" | "good", deltaMs: number) {
+  register(kind: "perfect" | "good" | "poor", deltaMs: number) {
     if (kind === "perfect") this.perfect += 1;
-    else this.good += 1;
+    else if (kind === "good") this.good += 1;
+    else this.poor += 1;
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-    this.score += (kind === "perfect" ? 100 : 50) * this.multiplier();
+    const basePoints = kind === "perfect" ? 100 : kind === "good" ? 50 : 25;
+    this.score += basePoints * this.multiplier();
     this.samples = rememberTiming(this.samples, deltaMs);
   }
 
@@ -127,6 +137,7 @@ export class Scoreboard {
       accuracy: this.accuracy(),
       perfect: this.perfect,
       good: this.good,
+      poor: this.poor,
       miss: this.miss,
       maxCombo: this.maxCombo,
       averageMs,

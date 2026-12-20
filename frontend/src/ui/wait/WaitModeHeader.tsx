@@ -1,4 +1,5 @@
 import {
+  WAIT_CHORD_MODE_HINT,
   WAIT_CHORD_MODE_IDS,
   WAIT_CHORD_MODE_LABEL,
   WAIT_DIFFICULTY_IDS,
@@ -181,13 +182,14 @@ export function WaitModeHeader({
           ))}
         </div>
 
-        <div className="wm-seg" role="group" aria-label="Modo de acorde">
+        <div className="wm-seg" role="group" aria-label="Modo de prática">
           {WAIT_CHORD_MODE_IDS.map((id) => (
             <button
               key={id}
               type="button"
               className={chordMode === id ? "is-on" : ""}
               aria-pressed={chordMode === id}
+              title={WAIT_CHORD_MODE_HINT[id]}
               onClick={() => onChordMode(id)}
             >
               {WAIT_CHORD_MODE_LABEL[id]}

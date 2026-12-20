@@ -5,6 +5,7 @@ import type { PieceColors } from "../../pieces/colors";
 import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ThemeId } from "../../theme/themes";
 import type { PieceId } from "../../types/score";
+import type { MascotChoice } from "../../ui/mascot/mood";
 import { ToastMessage } from "../../ui/ToastMessage";
 import { useToastNotice } from "../../ui/useToastNotice";
 import { WaitModeScreen } from "../../ui/wait/WaitModeScreen";
@@ -36,6 +37,7 @@ export function LearnScreen({
   onNoteStyle,
   useUniversalStickingNotation = true,
   leftHanded = false,
+  mascotChoice,
   theme,
   onTheme,
   onFinalBoss,
@@ -55,6 +57,7 @@ export function LearnScreen({
   onNoteStyle: (next: NoteStyle) => void;
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
+  mascotChoice?: MascotChoice;
   theme: ThemeId;
   onTheme?: (next: ThemeId) => void;
   onFinalBoss?: () => void;
@@ -74,6 +77,8 @@ export function LearnScreen({
   const [kidsTab, setKidsTab] = useState<KidsRoadmapTab>("path");
   const [adultTab, setAdultTab] = useState<AdultRoadmapTab>("path");
   const [loot, setLoot] = useState<string[]>([]);
+  const [sessionEvents, setSessionEvents] = useState<RewardEvent[]>([]);
+  const [sessionLessons, setSessionLessons] = useState<Record<string, number>>({});
   const [progressRev, setProgressRev] = useState(0);
   const [session, setSession] = useState(() => kit.session.snapshot());
 
@@ -110,7 +115,28 @@ export function LearnScreen({
     setPane({ kind: "play", lessonId });
   }
 
-  const remember = useCallback((events: RewardEvent[]) => {
+  const remember = useCallback((events: RewardEvent[], lessonId: string, stars: number) => {
+    setSessionLessons((current) => ({
+      ...current,
+      [lessonId]: Math.max(current[lessonId] ?? 0, stars),
+    }));
+    if (events.length) {
+      setSessionEvents((current) => {
+        const next = [...current];
+        for (const ev of events) {
+          const dup = next.some(
+            (existing) =>
+              existing.kind === ev.kind &&
+              existing.stickerId === ev.stickerId &&
+              existing.lessonId === ev.lessonId &&
+              existing.unitId === ev.unitId &&
+              existing.message === ev.message,
+          );
+          if (!dup) next.push(ev);
+        }
+        return next;
+      });
+    }
     const lines = rewardLines(events);
     if (!lines.length) return;
     setLoot((current) => {
@@ -142,14 +168,27 @@ export function LearnScreen({
           leftHanded={leftHanded}
           theme={theme}
           onBack={() => setPane({ kind: "roadmap" })}
-          onSaved={(events, message) => {
-            remember(events);
+          onSaved={(events, message, lessonId, stars) => {
+            remember(events, lessonId, stars);
             setProgressRev((n) => n + 1);
             toast.show(message);
           }}
         />
       ) : null}
-      {pane.kind === "party" ? <Party lines={loot} streak={roadmap.stats.streakDays} onClose={onClose} /> : null}
+      {pane.kind === "party" ? (
+        <Party
+          lines={loot}
+          events={sessionEvents}
+          unitsCatalog={kit.catalog.units}
+          theme={theme}
+          profileName={name}
+          mascotChoice={mascotChoice ?? activePlayer?.mascotId ?? "random"}
+          streak={roadmap.stats.streakDays}
+          completedLessons={Object.keys(sessionLessons).length}
+          threeStarLessons={Object.values(sessionLessons).filter((s) => s >= 3).length}
+          onClose={onClose}
+        />
+      ) : null}
       {pane.kind === "roadmap" ? (
         theme === "infantil" ? (
           <KidsRoadmapView
@@ -220,7 +259,7 @@ function PlayLessonWaitMode({
   leftHanded: boolean;
   theme: ThemeId;
   onBack: () => void;
-  onSaved: (events: RewardEvent[], message: string) => void;
+  onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
 }) {
   const lesson = lessonById(kit.catalog, lessonId);
   const passage = useMemo(
@@ -235,10 +274,17 @@ function PlayLessonWaitMode({
       const summary = waitPassToSessionSummary(report);
       const saved = kit.progress.record(lesson.id, summary, report.bpm);
       if (!saved.ok) return;
-      const stars = "★".repeat(saved.review.stars) + "☆".repeat(3 - saved.review.stars);
+      const stars = saved.review.platinum
+        ? "★ PLATINA!"
+        : "★".repeat(saved.review.stars) + "☆".repeat(3 - saved.review.stars);
       const rewards = rewardLines(saved.events);
       const suffix = rewards.length > 0 ? ` • ${rewards[0]}` : "";
-      onSaved(saved.events, `${stars} ${saved.review.accuracy}% • ${report.bpm} BPM${suffix}`);
+      onSaved(
+        saved.events,
+        `${stars} ${saved.review.accuracy}% • ${report.bpm} BPM${suffix}`,
+        lesson.id,
+        saved.review.stars,
+      );
     },
     [kit, lesson, onSaved],
   );

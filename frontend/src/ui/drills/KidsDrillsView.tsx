@@ -4,6 +4,7 @@ import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
 import { DrumPieceIcon, type DrumPieceId } from "../DrumPieceIcon";
 import { FinalBossCard } from "../FinalBossCard";
+import { PlatinumStar } from "../PlatinumStar";
 import { playMascotArt, playMascotLabel } from "../mascot/art";
 import { resolveMascotForSession, type MascotChoice } from "../mascot/mood";
 import {
@@ -174,12 +175,19 @@ export function KidsDrillsView({
               <div className="kids-daily-center">
                 <div className="kids-daily-top-row">
                   <span className="kids-daily-badge">✨ Desafio do Dia</span>
-                  <div className="kids-stars is-lg" aria-label={`${dailyChallenge.stars} de 3 estrelas`}>
-                    {[1, 2, 3].map((n) => (
-                      <span key={n} className={n <= dailyChallenge.stars ? "is-lit" : ""}>
-                        ★
-                      </span>
-                    ))}
+                  <div
+                    className={`kids-stars is-lg${dailyChallenge.platinum ? " is-platinum" : ""}`}
+                    aria-label={dailyChallenge.platinum ? "Platina — 100% de acerto" : `${dailyChallenge.stars} de 3 estrelas`}
+                  >
+                    {dailyChallenge.platinum ? (
+                      <PlatinumStar size={32} />
+                    ) : (
+                      [1, 2, 3].map((n) => (
+                        <span key={n} className={n <= dailyChallenge.stars ? "is-lit" : ""}>
+                          ★
+                        </span>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -313,12 +321,19 @@ export function KidsDrillsView({
                         ))}
                       </div>
 
-                      <div className="kids-stars" aria-label={`${drill.stars} de 3 estrelas`}>
-                        {[1, 2, 3].map((n) => (
-                          <span key={n} className={n <= drill.stars ? "is-lit" : ""}>
-                            ★
-                          </span>
-                        ))}
+                      <div
+                        className={`kids-stars${drill.platinum ? " is-platinum" : ""}`}
+                        aria-label={drill.platinum ? "Platina — 100% de acerto" : `${drill.stars} de 3 estrelas`}
+                      >
+                        {drill.platinum ? (
+                          <PlatinumStar size={28} />
+                        ) : (
+                          [1, 2, 3].map((n) => (
+                            <span key={n} className={n <= drill.stars ? "is-lit" : ""}>
+                              ★
+                            </span>
+                          ))
+                        )}
                       </div>
                     </div>
 

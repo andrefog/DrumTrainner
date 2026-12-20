@@ -25,7 +25,12 @@ import type { ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
 import { CollapseIcon } from "./toolIcons";
 
-type Clock = { currentBeat(): number; beatsPerBar: number; silentBeforeBeat?: number | null };
+type Clock = {
+  currentBeat(): number;
+  projectedBeat?(): number;
+  beatsPerBar: number;
+  silentBeforeBeat?: number | null;
+};
 
 type Props = {
   score: Score | null;
@@ -103,7 +108,7 @@ export const SheetView = memo(function SheetView({
     let lastRow = -1;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const rawBeat = clock.currentBeat();
+      const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
       const beat =
         clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
           ? clock.silentBeforeBeat
