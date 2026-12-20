@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { formatStickingSequence } from "../../notation/sticking";
 import type { PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
+import { FinalBossCard } from "../FinalBossCard";
 import { DrillStaffPreview } from "./DrillStaffPreview";
 import {
   DRILL_CATEGORIES_META,
@@ -28,10 +29,14 @@ export function AdultDrillsView({
   colors,
   isDark,
   useUniversalStickingNotation,
+  leftHanded = false,
   previewDrillId,
   onTogglePreview,
   onOpenTrainer,
   onStartWarmup,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   onBack,
 }: {
   catalog: readonly DrillItem[];
@@ -39,10 +44,14 @@ export function AdultDrillsView({
   colors: PieceColors;
   isDark: boolean;
   useUniversalStickingNotation: boolean;
+  leftHanded?: boolean;
   previewDrillId: string | null;
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
   onStartWarmup: (drills: readonly DrillItem[]) => void;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   onBack: () => void;
 }) {
   const [category, setCategory] = useState<ExerciseCategory>("grooves");
@@ -278,12 +287,14 @@ export function AdultDrillsView({
                               colors={colors}
                               isDark={isDark}
                               useUniversalStickingNotation={useUniversalStickingNotation}
+                              leftHanded={leftHanded}
                               showSticking={drill.category === "rudiments"}
                             />
                             {drill.barSticking.length > 0 ? (
                               <div className="adult-card-sticking" aria-label="Manulação do exercício">
                                 {formatStickingSequence(drill.barSticking, {
                                   useUniversalNotation: useUniversalStickingNotation,
+                                  leftHanded,
                                 })}
                               </div>
                             ) : null}
@@ -312,6 +323,25 @@ export function AdultDrillsView({
               ))}
             </div>
           )}
+
+          {onFinalBoss ? (
+            <section style={{ marginTop: "22px", display: "grid", gap: "14px" }} aria-label="Desafios Especiais">
+              <FinalBossCard
+                theme={isDark ? "escuro" : "claro"}
+                stage="final-boss"
+                variant="banner"
+                onLaunch={onFinalBoss}
+              />
+              {extraStageUnlocked && onExtraStage ? (
+                <FinalBossCard
+                  theme={isDark ? "escuro" : "claro"}
+                  stage="extra-stage"
+                  variant="banner"
+                  onLaunch={onExtraStage}
+                />
+              ) : null}
+            </section>
+          ) : null}
         </div>
       </main>
 

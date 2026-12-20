@@ -28,11 +28,12 @@ import {
   type PadSvgRefs,
 } from "../render/arcadePads";
 import { scoreById } from "../score/catalog";
+import { shouldBoostFinalBossRockMood } from "../score/finalBoss";
 import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetFormPref } from "../prefs/uiPrefs";
 import type { ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
 import { useMascotMood } from "./mascot/useMascotMood";
-import { pickPlayMascot } from "./mascot/mood";
+import { resolveMascotForSession, type MascotChoice } from "./mascot/mood";
 import { bandIconTheme } from "./trackIcon";
 import { MixerPanel } from "./MixerPanel";
 import { MixerPopover } from "./MixerPopover";
@@ -58,7 +59,11 @@ export function GameScreen({
   covered,
   onMenu,
   theme,
+  mascotChoice = "random",
   useUniversalStickingNotation = true,
+  leftHanded = false,
+  autoStickingDefault = false,
+  locale = "pt-BR",
   judgeDifficulty,
   onJudgeDifficulty,
   countAnimation,
@@ -82,7 +87,11 @@ export function GameScreen({
   covered: boolean;
   onMenu: () => void;
   theme: ThemeId;
+  mascotChoice?: MascotChoice;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
+  autoStickingDefault?: boolean;
+  locale?: string;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   countAnimation: boolean;
@@ -106,15 +115,26 @@ export function GameScreen({
   });
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
   const [waitPassage, setWaitPassage] = useState<WaitPassage | null>(null);
-  const [autoSticking, setAutoSticking] = useState(false);
+  const [autoSticking, setAutoSticking] = useState(autoStickingDefault);
+  const [autoStickingDefaultRef, setAutoStickingDefaultRef] = useState(autoStickingDefault);
+  if (autoStickingDefaultRef !== autoStickingDefault) {
+    setAutoStickingDefaultRef(autoStickingDefault);
+    setAutoSticking(autoStickingDefault);
+  }
   const [explicitSticking, setExplicitSticking] = useState(true);
   const toast = useToastNotice();
   const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
   const activeSelection = bars?.key === songKey ? bars : null;
-  const [sessionMascot, setSessionMascot] = useState(() => ({ key: songKey, id: pickPlayMascot() }));
-  if (sessionMascot.key !== songKey) setSessionMascot({ key: songKey, id: pickPlayMascot() });
+  const mascotKey = `${songKey}|${mascotChoice}`;
+  const [sessionMascot, setSessionMascot] = useState(() => ({
+    key: mascotKey,
+    id: resolveMascotForSession(mascotChoice),
+  }));
+  if (sessionMascot.key !== mascotKey) {
+    setSessionMascot({ key: mascotKey, id: resolveMascotForSession(mascotChoice) });
+  }
   const mood = useMascotMood(songKey, hud.perfect + hud.good, hud.miss);
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
@@ -249,6 +269,15 @@ export function GameScreen({
 
   const anchor = overlayAnchor(trainer.mode, "right");
   const title = songTitle(trainer);
+  const boostRockMood = shouldBoostFinalBossRockMood({
+    songTitle: title,
+    sectionName: hud.nextSection.current,
+    combo: hud.combo,
+    playing: hud.playing,
+  });
+  const mascotExpression =
+    boostRockMood && mood.expression !== "frustrated" ? "rock" : mood.expression;
+  const mascotMeter = boostRockMood ? Math.max(mood.meter, 94) : mood.meter;
   const hasAudio = trainer.stemsReady;
   const songBpm = trainer.chart?.tempo[0]?.bpm ?? scoreById(trainer.presetId)?.bpm ?? trainer.bpm;
   const visible = budget.visiblePane;
@@ -328,14 +357,16 @@ export function GameScreen({
     [rawScore, handsAuto, autoSticking],
   );
 
-  // Sync sticking visibility, auto-sticking heuristic, and R/L vs D/E notation to 2D & 3D canvas tracks
+  // Sync sticking visibility, auto-sticking heuristic, R/L vs D/E notation, and left-handed mirroring to 2D & 3D canvas tracks
   useEffect(() => {
     engine.setStickingOptions({
       showSticking: handsActive,
       autoSticking: handsAuto && autoSticking,
       useUniversalNotation: useUniversalStickingNotation,
+      leftHanded,
+      locale,
     });
-  }, [engine, handsActive, handsAuto, autoSticking, useUniversalStickingNotation, rawScore, songKey]);
+  }, [engine, handsActive, handsAuto, autoSticking, useUniversalStickingNotation, leftHanded, locale, rawScore, songKey]);
 
   const handleToggleHands = useCallback(() => {
     if (handsAuto) {
@@ -514,8 +545,8 @@ export function GameScreen({
             {showPerspectiveMascot && perspectiveHudSlot ? (
               <PerspectiveMascotHud
                 id={sessionMascot.id}
-                expression={mood.expression}
-                meter={mood.meter}
+                expression={mascotExpression}
+                meter={mascotMeter}
                 combo={hud.combo}
                 score={hud.score}
                 slot={perspectiveHudSlot}
@@ -528,8 +559,8 @@ export function GameScreen({
                 anchor={anchor}
                 theme={theme}
                 mascot={null}
-                expression={mood.expression}
-                meter={mood.meter}
+                expression={mascotExpression}
+                meter={mascotMeter}
                 hideCombo={showPerspectiveMascot}
                 hudMode={perspectiveHudSlot?.placement ?? "edge-dock"}
               />
@@ -574,6 +605,7 @@ export function GameScreen({
             theme={theme}
             showSticking={handsActive}
             useUniversalStickingNotation={useUniversalStickingNotation}
+            leftHanded={leftHanded}
             canTrain={canTrainSelection}
             onTrain={handleOpenWaitMode}
             onForm={onSheetForm}
@@ -611,6 +643,7 @@ export function GameScreen({
         noteStyle={noteStyle}
         theme={theme}
         useUniversalStickingNotation={useUniversalStickingNotation}
+        leftHanded={leftHanded}
         handsActive={handsActive}
         handsAuto={handsAuto}
         onToggleHands={handleToggleHands}

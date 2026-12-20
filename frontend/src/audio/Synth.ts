@@ -23,6 +23,13 @@ const SPECS: Record<string, HitSpec> = {
   crash: { type: "sawtooth", f0: 600, f1: 300, dur: 0.55, gain: 0.16, noise: true },
 };
 
+export type SynthMix = {
+  masterVolume: number;
+  metronomeVolume: number;
+  padVolume: number;
+  muteInternalPads: boolean;
+};
+
 export class Synth {
   constructor(private clock: AudioClock) {}
 
@@ -30,6 +37,34 @@ export class Synth {
   private noiseCtx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private openHatGains: Array<{ gain: GainNode; endsAt: number }> = [];
+  private mix: SynthMix = {
+    masterVolume: 0.85,
+    metronomeVolume: 0.8,
+    padVolume: 0.85,
+    muteInternalPads: false,
+  };
+
+  setMix(patch: Partial<SynthMix>) {
+    this.mix = {
+      masterVolume: patch.masterVolume !== undefined ? clamp01(patch.masterVolume) : this.mix.masterVolume,
+      metronomeVolume: patch.metronomeVolume !== undefined ? clamp01(patch.metronomeVolume) : this.mix.metronomeVolume,
+      padVolume: patch.padVolume !== undefined ? clamp01(patch.padVolume) : this.mix.padVolume,
+      muteInternalPads: patch.muteInternalPads !== undefined ? patch.muteInternalPads : this.mix.muteInternalPads,
+    };
+  }
+
+  getMix(): SynthMix {
+    return { ...this.mix };
+  }
+
+  private metronomeGain(): number {
+    return this.mix.masterVolume * this.mix.metronomeVolume;
+  }
+
+  private padGain(bypassMute: boolean): number {
+    if (!bypassMute && this.mix.muteInternalPads) return 0;
+    return this.mix.masterVolume * this.mix.padVolume;
+  }
 
   /** Reusable 1-second white-noise buffer per AudioContext (zero per-hit buffer allocations or RNG loops). */
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -45,13 +80,15 @@ export class Synth {
 
   /** Short stick click for the 4-beat count-in. Tracked so a cancel can cut it. */
   stick(when: number, accent: boolean) {
+    const scale = this.metronomeGain();
+    if (scale <= 0.001) return;
     const ctx = this.clock.ensure();
     const osc = ctx.createOscillator();
     const tone = ctx.createGain();
     osc.type = "square";
     osc.frequency.setValueAtTime(accent ? 1760 : 1240, when);
     tone.gain.setValueAtTime(0.0001, when);
-    tone.gain.exponentialRampToValueAtTime(accent ? 0.22 : 0.13, when + 0.001);
+    tone.gain.exponentialRampToValueAtTime(Math.max(0.0002, (accent ? 0.22 : 0.13) * scale), when + 0.001);
     tone.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
     osc.connect(tone);
     tone.connect(ctx.destination);
@@ -61,7 +98,7 @@ export class Synth {
     const src = ctx.createBufferSource();
     src.buffer = this.getNoiseBuffer(ctx);
     const noise = ctx.createGain();
-    noise.gain.setValueAtTime(accent ? 0.28 : 0.16, when);
+    noise.gain.setValueAtTime(Math.max(0.0002, (accent ? 0.28 : 0.16) * scale), when);
     noise.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
     src.connect(noise);
     noise.connect(ctx.destination);
@@ -100,13 +137,15 @@ export class Synth {
   }
 
   click(when: number, accent: boolean) {
+    const scale = this.metronomeGain();
+    if (scale <= 0.001) return;
     const ctx = this.clock.ensure();
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = "square";
     o.frequency.setValueAtTime(accent ? 1320 : 880, when);
     g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(accent ? 0.22 : 0.12, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (accent ? 0.22 : 0.12) * scale), when + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, when + (accent ? 0.07 : 0.045));
     o.connect(g);
     g.connect(ctx.destination);
@@ -129,7 +168,16 @@ export class Synth {
     this.openHatGains = this.openHatGains.filter((entry) => entry.endsAt > when);
   }
 
-  hit(pieceId: PieceId, when: number | null, vel: number) {
+  /** Player pad feedback hit — honors the global "Silenciar som interno dos pads" toggle. */
+  padHit(pieceId: PieceId, when: number | null, vel: number): boolean {
+    if (this.mix.muteInternalPads) return false;
+    return this.hit(pieceId, when, vel, false);
+  }
+
+  /** Synthesize a drum piece at Web Audio time `when` (or immediately when null). */
+  hit(pieceId: PieceId, when: number | null, vel: number, bypassPadMute = true): boolean {
+    const scale = this.padGain(bypassPadMute);
+    if (scale <= 0.001) return false;
     const ctx = this.clock.ensure();
     const v = Math.max(0.05, Math.min(1, (vel || 100) / 127));
     const t = when == null ? ctx.currentTime : when;
@@ -139,7 +187,7 @@ export class Synth {
     const s = SPECS[pieceId] || SPECS.snare;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(s.gain * v, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, s.gain * v * scale), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
     g.connect(ctx.destination);
     if (pieceId === "hihat_open") {
@@ -173,5 +221,62 @@ export class Synth {
       o.start(t);
       o.stop(t + s.dur);
     }
+    return true;
   }
+
+  /** Short 1-bar rock groove preview scheduled strictly on AudioContext.currentTime. */
+  async playTestGroove(): Promise<boolean> {
+    if (this.mix.masterVolume <= 0.001) return false;
+    const ctx = this.clock.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    const savedPad = this.mix.padVolume;
+    const effectivePad = savedPad <= 0.01 ? 0.75 : savedPad;
+    if (effectivePad !== savedPad) this.mix = { ...this.mix, padVolume: effectivePad };
+    try {
+      const start = ctx.currentTime + 0.04;
+      const step = 0.135; // ~111 BPM eighth-note groove
+      for (let i = 0; i < 8; i++) {
+        const t = start + i * step;
+        this.hit("hihat_closed", t, i % 2 === 0 ? 105 : 74, true);
+        if (i === 0 || i === 4 || i === 5) this.hit("kick", t, 118, true);
+        if (i === 2 || i === 6) this.hit("snare", t, 112, true);
+      }
+      const end = start + 8 * step;
+      this.hit("kick", end, 122, true);
+      this.hit("crash", end, 112, true);
+    } finally {
+      if (effectivePad !== savedPad) this.mix = { ...this.mix, padVolume: savedPad };
+    }
+    return true;
+  }
+
+  /** 4-beat metronome calibration test scheduled on AudioContext.currentTime. */
+  async playMetronomeTest(bpm = 100): Promise<boolean> {
+    if (this.metronomeGain() <= 0.001) return false;
+    const ctx = this.clock.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    const start = ctx.currentTime + 0.04;
+    const beatSec = 60 / Math.max(40, Math.min(220, bpm));
+    for (let i = 0; i < 4; i++) {
+      this.click(start + i * beatSec, i === 0);
+    }
+    return true;
+  }
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
 }

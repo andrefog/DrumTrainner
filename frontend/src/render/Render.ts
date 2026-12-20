@@ -33,6 +33,10 @@ export class Render {
   autoSticking = false;
   /** Universal R/L vs localized D/E hand notation. */
   useUniversalStickingNotation = true;
+  /** Left-handed sticking mirror (presentation only). */
+  leftHanded = false;
+  /** Active app locale tag. */
+  locale = "pt-BR";
   /** Replaced by the shell when the chart or the lane setting changes. Not read every allocation. */
   lanes: readonly PieceId[] = [];
   colors: PieceColors = DEFAULT_COLORS;
@@ -259,6 +263,8 @@ export class Render {
       showSticking: this.showSticking,
       autoSticking: this.autoSticking,
       useUniversalStickingNotation: this.useUniversalStickingNotation,
+      leftHanded: this.leftHanded,
+      locale: this.locale,
     };
   }
 

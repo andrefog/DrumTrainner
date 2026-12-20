@@ -39,6 +39,7 @@ type Props = {
   backLabel?: string;
   warmup?: WaitWarmupControls;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   /** Controlled hands visibility (for GameScreen). When omitted, WaitModeScreen manages local toggle (default on for explicit sticking). */
   handsActive?: boolean;
   handsAuto?: boolean;
@@ -66,6 +67,7 @@ export function WaitModeScreen({
   backLabel,
   warmup,
   useUniversalStickingNotation = true,
+  leftHanded = false,
   handsActive,
   handsAuto = false,
   onToggleHands,
@@ -482,6 +484,7 @@ export function WaitModeScreen({
                               hand={resolvedHand.hand}
                               stickingOrigin={resolvedHand.origin}
                               useUniversalStickingNotation={useUniversalStickingNotation}
+                              leftHanded={leftHanded}
                               theme={theme}
                             />
                           </div>
@@ -503,6 +506,7 @@ export function WaitModeScreen({
         colored={colored}
         theme={theme}
         useUniversalStickingNotation={useUniversalStickingNotation}
+        leftHanded={leftHanded}
         resolveNoteHand={resolveFooterHand}
         status={snap.status}
         waitingStepId={snap.waitingStepId}

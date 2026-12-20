@@ -20,7 +20,7 @@ import {
   noteX,
   playheadBox,
 } from "../notation/geometry";
-import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece } from "../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
 import type { ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
 import { CollapseIcon } from "./toolIcons";
@@ -41,6 +41,7 @@ type Props = {
   theme?: ThemeId;
   showSticking?: boolean;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   canTrain?: boolean;
   onTrain?: () => void;
   onForm: (form: SheetForm) => void;
@@ -62,6 +63,7 @@ export const SheetView = memo(function SheetView({
   theme = "claro",
   showSticking = true,
   useUniversalStickingNotation = true,
+  leftHanded = false,
   canTrain,
   onTrain,
   onForm,
@@ -257,6 +259,7 @@ export const SheetView = memo(function SheetView({
                     theme={theme}
                     showSticking={showSticking}
                     useUniversalStickingNotation={useUniversalStickingNotation}
+                    leftHanded={leftHanded}
                   />
                   </div>
                 );
@@ -282,6 +285,7 @@ function Measure({
   theme,
   showSticking,
   useUniversalStickingNotation,
+  leftHanded,
 }: {
   measure: SheetMeasure;
   bar: SourceBar | undefined;
@@ -294,6 +298,7 @@ function Measure({
   theme: ThemeId;
   showSticking: boolean;
   useUniversalStickingNotation: boolean;
+  leftHanded: boolean;
 }) {
   const ink = "var(--sheet-ink)";
   const staffTop = SHEET_STAFF_TOP;
@@ -344,8 +349,9 @@ function Measure({
         />
       ))}
       {stickingMarks.map((mark, idx) => {
-        const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation });
-        const hc = HAND_VISUAL_COLORS[mark.hand];
+        const displayHand = resolveDisplayHand(mark.hand, leftHanded);
+        const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded });
+        const hc = HAND_VISUAL_COLORS[displayHand];
         const y = mark.row === 0 ? 136 : 149;
         return (
           <g

@@ -1,6 +1,7 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { HitJudge } from "../judge/HitJudge";
-import { DEBOUNCE_MS, PIECES } from "../pieces/mapping";
+import { PIECES } from "../pieces/mapping";
+import { DEFAULT_DEBOUNCE_MS, DEFAULT_MIN_VELOCITY } from "../prefs/globalSettings";
 import type { PieceId } from "../types/score";
 import { BindingStore, bookFromLegacy, type Binding, type InputKind } from "./bindings";
 import { CrosstalkFilter } from "./crosstalk";
@@ -10,8 +11,23 @@ import { PadMap, browserMidiStorage, type MidiStatus } from "./midiMap";
 
 export type MidiDevice = { id: string; name: string; manufacturer: string };
 
+export type MidiMonitorEvent = {
+  rawNote: number;
+  piece: PieceId | null;
+  pieceLabel: string;
+  velocity: number;
+  ignoredReason: string | null;
+  timestamp: number;
+};
+
+/** Pure velocity gate used to drop ghost/crosstalk MIDI hits below the configured floor. */
+export function shouldIgnoreMidiVelocity(velocity: number, minVelocity: number): boolean {
+  return velocity < Math.max(0, Math.min(127, minVelocity));
+}
+
 export type InputListeners = {
   onMidiMonitor?: (text: string) => void;
+  onMidiEvent?: (event: MidiMonitorEvent) => void;
   onDevices?: (devices: MidiDevice[], selectedId: string) => void;
   onStatus?: (status: MidiStatus) => void;
   onHit?: (text: string) => void;
@@ -33,6 +49,8 @@ export class InputHub {
   readonly pads = new PadMap(browserMidiStorage);
   readonly bindings: BindingStore;
   readonly crosstalk = new CrosstalkFilter();
+  debounceMs = DEFAULT_DEBOUNCE_MS;
+  minVelocity = DEFAULT_MIN_VELOCITY;
   listeners: InputListeners = {};
   /** Optional modal/mode interceptor that receives debounced hits instead of HitJudge. */
   private hitInterceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null = null;
@@ -79,6 +97,41 @@ export class InputHub {
 
   setCrosstalkFilter(on: boolean) {
     this.crosstalk.setEnabled(on);
+  }
+
+  setDebounceMs(ms: number) {
+    if (!Number.isFinite(ms)) return;
+    this.debounceMs = Math.max(0, Math.min(120, Math.round(ms)));
+  }
+
+  setMinVelocity(velocity: number) {
+    if (!Number.isFinite(velocity)) return;
+    this.minVelocity = Math.max(0, Math.min(127, Math.round(velocity)));
+  }
+
+  async refreshDevices() {
+    if (this.midiAccess) {
+      this._populateDevices();
+      return;
+    }
+    if (!navigator.requestMIDIAccess) {
+      this.unsupported = true;
+      this.status = "unsupported";
+      this.listeners.onDevices?.([], "");
+      this.listeners.onStatus?.(this.status);
+      return;
+    }
+    try {
+      this.denied = false;
+      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+      this._populateDevices();
+      this.midiAccess.onstatechange = () => this._populateDevices();
+    } catch {
+      this.denied = true;
+      this.status = "denied";
+      this.listeners.onDevices?.([], "");
+      this.listeners.onStatus?.(this.status);
+    }
   }
 
   /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
@@ -194,18 +247,50 @@ export class InputHub {
 
     const piece = this.bindings.pieceFor({ kind: "midi", note });
     const label = piece ? PIECES[piece].label : "sem peça";
+    const now = this.nowMs();
+    if (shouldIgnoreMidiVelocity(velocity, this.minVelocity)) {
+      const reasonText = `vel < ${this.minVelocity}`;
+      this.listeners.onMidiEvent?.({
+        rawNote: note,
+        piece,
+        pieceLabel: label,
+        velocity,
+        ignoredReason: reasonText,
+        timestamp: now,
+      });
+      if (!this.clock.playing || this.clock.paused) {
+        this.listeners.onMidiMonitor?.(`Nota ${note} · vel ${velocity} · ${label} (ignorado: ${reasonText})`);
+      }
+      return;
+    }
     if (piece) {
-      const reason = this.crosstalk.evaluate(piece, velocity, this.nowMs());
+      const reason = this.crosstalk.evaluate(piece, velocity, now);
       if (reason) {
+        const tag = reason === "hihat_pedal" ? "pedal" : "crosstalk";
+        this.listeners.onMidiEvent?.({
+          rawNote: note,
+          piece,
+          pieceLabel: label,
+          velocity,
+          ignoredReason: tag,
+          timestamp: now,
+        });
         if (!this.clock.playing || this.clock.paused) {
-          const tag = reason === "hihat_pedal" ? "ignorado: pedal" : "ignorado: crosstalk";
-          this.listeners.onMidiMonitor?.(`Nota ${note} · vel ${velocity} · ${label} (${tag})`);
+          this.listeners.onMidiMonitor?.(`Nota ${note} · vel ${velocity} · ${label} (ignorado: ${tag})`);
         }
         return;
       }
     }
     const text = `Nota ${note} · vel ${velocity} · ${label}`;
     this.noteKind("midi");
+    this.listeners.onMidiEvent?.({
+      rawNote: note,
+      piece,
+      pieceLabel: label,
+      velocity,
+      ignoredReason: null,
+      timestamp: now,
+    });
     this.listeners.onMidiMonitor?.(text);
     this.listeners.onHit?.(text);
     if (!piece) return;
@@ -280,7 +365,7 @@ export class InputHub {
   emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
     const now = this.nowMs();
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
-    if (now - last < DEBOUNCE_MS) return;
+    if (now - last < this.debounceMs) return;
     this._lastPieceAt[pieceId] = now;
     if (this.hitInterceptor) {
       this.hitInterceptor(pieceId, velocity, source);

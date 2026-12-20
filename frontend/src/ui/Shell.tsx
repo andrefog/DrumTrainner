@@ -22,10 +22,23 @@ import { useSongShelf, type SongPayloadInput } from "../songs/useSongShelf";
 import type { Song } from "../song/types";
 import { KidBackdrop } from "./kid/KidBackdrop";
 import { scoreById } from "../score/catalog";
+import {
+  EXTRA_STAGE_AUDIO,
+  EXTRA_STAGE_ID,
+  EXTRA_STAGE_TITLE,
+  FINAL_BOSS_AUDIO,
+  FINAL_BOSS_ID,
+  FINAL_BOSS_TITLE,
+  extraStageSongForTheme,
+  finalBossSongForTheme,
+  isPerfectFinalBossClear,
+} from "../score/finalBoss";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import type { ThemeId } from "../theme/themes";
 import type { VisualMode } from "../types/score";
 import { filesToNamed } from "../import/ChartImport";
+import { clearAppCache, downloadBackupFile, exportAppBackup, parseAppBackup } from "../prefs/backup";
+import { useGlobalSettings } from "../prefs/globalSettings";
 import { useProfiles } from "../profiles/useProfiles";
 import { REGION_LABEL } from "../region/region";
 import { activeFestivity } from "../seasonal/registry";
@@ -38,9 +51,13 @@ import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
 import { ProfilePicker } from "./ProfilePicker";
 import { SettingsDialog } from "./SettingsDialog";
+import { GlobalSettingsModal, type GlobalSettingsTabId } from "./settings/GlobalSettingsModal";
 import { SummaryModal } from "./SummaryModal";
+import { ToastMessage } from "./ToastMessage";
 import { TrainingPage } from "./TrainingPage";
 import { usePieceColors } from "./usePieceColors";
+import { useStartScreenTheme } from "./useStartScreenTheme";
+import { useToastNotice } from "./useToastNotice";
 import { useTrainer } from "./useTrainer";
 import { useUiPrefs } from "./useUiPrefs";
 
@@ -48,7 +65,17 @@ export function Shell() {
   const trainer = useTrainer();
   const ui = useUiPrefs();
   const profiles = useProfiles();
+  const global = useGlobalSettings();
   const [picking, setPicking] = useState(true);
+  const [globalModalTab, setGlobalModalTab] = useState<GlobalSettingsTabId | null>(null);
+  const shellToast = useToastNotice(5500);
+  const startTheme = useStartScreenTheme({
+    active: picking || !profiles.active,
+    enabled: global.settings.audio.startMusicEnabled,
+    masterVolume: global.settings.audio.masterVolume,
+    backingVolume: global.settings.audio.backingVolume,
+    onEnabledChange: (next) => global.patchAudio({ startMusicEnabled: next }),
+  });
   const [menu, setMenu] = useState(false);
   const [drills, setDrills] = useState(false);
   const [mapping, setMapping] = useState(false);
@@ -84,7 +111,6 @@ export function Shell() {
   const subtle = Boolean(player?.prefs.pro);
   const visualEffects = theme === "infantil" ? (player?.prefs.visualEffects ?? true) : true;
   const judgeDifficulty: JudgeDifficultyId = player?.prefs.judgeDifficulty ?? DEFAULT_JUDGE_DIFFICULTY;
-  const crosstalkFilter = player?.prefs.crosstalkFilter ?? true;
   const playing = trainer.hud.playing;
   useEffect(() => {
     trainer.engine.setVisualEffects(visualEffects);
@@ -93,8 +119,8 @@ export function Shell() {
     trainer.engine.setJudgeDifficulty(judgeDifficulty);
   }, [trainer.engine, judgeDifficulty]);
   useEffect(() => {
-    trainer.engine.setCrosstalkFilter(crosstalkFilter);
-  }, [trainer.engine, crosstalkFilter]);
+    trainer.engine.applyGlobalSettings(global.settings);
+  }, [trainer.engine, global.settings, trainer.hud.midiDevices]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.playing = playing ? "1" : "0";
@@ -286,11 +312,8 @@ export function Shell() {
     trainer.setMetronome(prefs.metronome);
     trainer.engine.clock.setMetronome(prefs.metronome);
     trainer.applyGuide(prefs.guide);
-    trainer.setHitSound(prefs.hitSound);
-    trainer.engine.clock.setHitSound(prefs.hitSound);
-    trainer.setLatency(prefs.latency);
-    trainer.engine.clock.setLatency(prefs.latency);
-    trainer.engine.stems.setMaster(prefs.volume);
+    trainer.setZoom(prefs.zoom);
+    trainer.engine.setZoom(prefs.zoom);
     trainer.setMode(prefs.visualMode);
     trainer.engine.setMode(prefs.visualMode);
 
@@ -317,6 +340,117 @@ export function Shell() {
       presetId: trainer.presetId,
     };
   }, [activeSongEntry, trainer.presetId]);
+
+  const handleExportBackup = useCallback(() => {
+    const json = exportAppBackup({
+      profilesState: profiles.store.exportState(),
+      globalSettings: global.settings,
+    });
+    downloadBackupFile(json);
+  }, [global.settings, profiles.store]);
+
+  const handleImportBackup = useCallback(
+    (rawJson: string): { ok: boolean; message: string } => {
+      const parsed = parseAppBackup(rawJson);
+      if (!parsed.ok) return { ok: false, message: parsed.error };
+      global.replace(parsed.data.globalSettings);
+      profiles.store.replaceState(parsed.data.profiles);
+      profiles.refresh();
+      return {
+        ok: true,
+        message: `Backup restaurado com sucesso (${parsed.summary.profileCount} ${parsed.summary.profileCount === 1 ? "perfil" : "perfis"}).`,
+      };
+    },
+    [global, profiles],
+  );
+
+  const handleSelectMidiDevice = useCallback(
+    (id: string) => {
+      trainer.engine.input.selectDevice(id);
+      global.patchMidi({ selectedDeviceId: id });
+    },
+    [global, trainer.engine.input],
+  );
+
+  const handleRefreshMidiDevices = useCallback(() => {
+    void trainer.engine.refreshMidiDevices();
+  }, [trainer.engine]);
+
+  const handleTestMetronome = useCallback(() => {
+    void trainer.engine.playMetronomeTest(100);
+  }, [trainer.engine]);
+
+  const handleTestSound = useCallback(async () => {
+    return trainer.engine.playSoundTest();
+  }, [trainer.engine]);
+
+  const openFinalBoss = useCallback(async () => {
+    startTheme.fadeOut();
+    setMenu(false);
+    setDrills(false);
+    setLearning(false);
+    setMenuError("");
+    const bossSong = finalBossSongForTheme(theme);
+    const id = localChartSongId(FINAL_BOSS_ID);
+    const savedPrefs = shelf.entryById(id)?.prefs;
+    await trainer.openImported(bossSong, FINAL_BOSS_AUDIO, savedPrefs);
+    const entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> = {
+      id,
+      kind: "local",
+      title: FINAL_BOSS_TITLE,
+      artist: "Final Boss",
+    };
+    const payload: SongPayloadInput = { kind: "local", song: bossSong };
+    setActiveSongHolder({ profileId: activeProfileId, entry });
+    activePayloadRef.current = payload;
+  }, [activeProfileId, shelf, startTheme, theme, trainer]);
+
+  const openExtraStage = useCallback(async () => {
+    if (!player?.extraStageUnlocked) return;
+    startTheme.fadeOut();
+    setMenu(false);
+    setDrills(false);
+    setLearning(false);
+    setMenuError("");
+    const extraSong = extraStageSongForTheme(theme);
+    const id = localChartSongId(EXTRA_STAGE_ID);
+    const savedPrefs = shelf.entryById(id)?.prefs;
+    await trainer.openImported(extraSong, EXTRA_STAGE_AUDIO, savedPrefs);
+    const entry: Omit<SavedSongEntry, "openedAt" | "favoritedAt"> = {
+      id,
+      kind: "local",
+      title: EXTRA_STAGE_TITLE,
+      artist: "Extra Stage",
+    };
+    const payload: SongPayloadInput = { kind: "local", song: extraSong };
+    setActiveSongHolder({ profileId: activeProfileId, entry });
+    activePayloadRef.current = payload;
+  }, [activeProfileId, player?.extraStageUnlocked, shelf, startTheme, theme, trainer]);
+
+  // Unlock secret Extra Stage when active profile clears Final Boss with 100% Perfect
+  const lastCheckedSummarySeqRef = useRef(0);
+  useEffect(() => {
+    const summary = trainer.hud.summary;
+    const seq = trainer.hud.summarySeq;
+    if (!player || !summary || seq === 0 || seq === lastCheckedSummarySeqRef.current) return;
+    lastCheckedSummarySeqRef.current = seq;
+    if (currentSongEntry.id !== localChartSongId(FINAL_BOSS_ID)) return;
+    const expectedNotes = trainer.engine.loop.score?.notes.length;
+    if (!isPerfectFinalBossClear(summary, expectedNotes)) return;
+    const unlockedNow = profiles.store.unlockExtraStage(player.id);
+    if (unlockedNow) {
+      profiles.refresh();
+      shellToast.show(`⚡ 100% PERFEITO! EXTRA STAGE secreto desbloqueado: ${EXTRA_STAGE_TITLE}!`);
+    }
+  }, [
+    currentSongEntry.id,
+    player,
+    profiles,
+    shellToast,
+    trainer.engine.loop.score?.notes.length,
+    trainer.hud.summary,
+    trainer.hud.summarySeq,
+  ]);
 
   const currentSongIsFavorite = shelf.isFavorite(currentSongEntry.id);
   const handleToggleCurrentFavorite = useCallback(() => {
@@ -348,7 +482,11 @@ export function Shell() {
           character={character}
           accessory={accessory}
           theme={theme}
+          mascotChoice={player?.mascotId ?? "random"}
           useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
+          leftHanded={player?.prefs.leftHanded ?? false}
+          autoStickingDefault={player?.prefs.autoStickingDefault ?? false}
+          locale={global.settings.system.locale}
           judgeDifficulty={judgeDifficulty}
           onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
           onMenu={() => { setMenuError(""); setMenu(true); }}
@@ -406,6 +544,8 @@ export function Shell() {
             noteStyle={ui.noteStyle}
             onNoteStyle={ui.setNoteStyle}
             useUniversalStickingNotation={player?.prefs.useUniversalStickingNotation ?? true}
+            leftHanded={player?.prefs.leftHanded ?? false}
+            mascotChoice={player?.mascotId ?? "random"}
             songsProgress={player?.songs}
             lessonsProgress={player?.lessons}
             onDrillPassComplete={(drill, report) => {
@@ -424,6 +564,9 @@ export function Shell() {
               profiles.refresh();
               return { stars: saved.review.stars, accuracy: saved.review.accuracy };
             }}
+            onFinalBoss={() => void openFinalBoss()}
+            extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
+            onExtraStage={() => void openExtraStage()}
             onBack={() => setDrills(false)}
           />
         ) : null}
@@ -434,7 +577,7 @@ export function Shell() {
             learnPiece={trainer.hud.learnPiece}
             book={trainer.engine.input.bindings.book}
             colors={colors}
-            onSelect={(id) => trainer.engine.input.selectDevice(id)}
+            onSelect={handleSelectMidiDevice}
             onArm={(piece) => trainer.engine.input.armLearn(piece)}
             onRemove={(piece, index) => {
               trainer.engine.input.bindings.remove(piece, index);
@@ -451,43 +594,58 @@ export function Shell() {
         ) : null}
         {settings && player ? (
           <SettingsDialog
-            hitSound={trainer.hitSound}
+            profileName={player.name}
+            mascotId={player.mascotId}
+            theme={theme}
             startMode={trainer.startMode}
-            latency={trainer.latency}
-            zoom={trainer.zoom}
+            zoom={player.prefs.zoom}
             laneLayout={player.prefs.laneLayout}
             colored={trainer.coloredNotes}
             pro={player.prefs.pro}
             countIn={player.prefs.countIn}
             countInAnimation={player.prefs.countInAnimation}
             countCharacter={player.prefs.countCharacter}
-            theme={theme}
             regionChoice={player.prefs.region}
             regionLabel={player.prefs.region === "auto" ? "Automático" : REGION_LABEL[player.prefs.region]}
             regionAutomatic={false}
             festivity={player.prefs.festivity}
             visualEffects={player.prefs.visualEffects}
             judgeDifficulty={judgeDifficulty}
-            crosstalkFilter={crosstalkFilter}
             useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
-            volume={player.prefs.volume}
-            onHitSound={(on) => {
-              trainer.setHitSound(on);
-              trainer.engine.clock.setHitSound(on);
-              save({ hitSound: on });
+            leftHanded={player.prefs.leftHanded}
+            autoStickingDefault={player.prefs.autoStickingDefault}
+            showGrooveCard={player.prefs.showGrooveCard}
+            bindingBook={trainer.engine.input.bindings.book}
+            globalSettings={global.settings}
+            midiDevices={trainer.hud.midiDevices}
+            midiSelectedId={trainer.hud.midiSelectedId}
+            midiStatus={trainer.hud.midiStatus}
+            midiMonitor={trainer.hud.midiMonitor}
+            lastMidiEvent={trainer.hud.lastMidiEvent}
+            profileCount={profiles.players.length}
+            onProfileName={(name) => {
+              const res = profiles.store.patchAppearance(player.id, { name });
+              if (res.ok) profiles.refresh();
+            }}
+            onMascot={(mascotId) => {
+              const res = profiles.store.patchAppearance(player.id, { mascotId });
+              if (res.ok) profiles.refresh();
+            }}
+            onTheme={(next) => {
+              const res = profiles.store.patchAppearance(player.id, {
+                theme: next,
+                kind: next === "infantil" ? "kid" : "adult",
+              });
+              if (res.ok) profiles.refresh();
             }}
             onStartMode={(mode) => {
               trainer.setStartMode(mode);
               trainer.engine.setStartMode(mode);
             }}
-            onLatency={(ms) => {
-              trainer.setLatency(ms);
-              trainer.engine.clock.setLatency(ms);
-              save({ latency: ms });
-            }}
             onZoom={(value) => {
               trainer.setZoom(value);
               trainer.engine.setZoom(value);
+              save({ zoom: value });
             }}
             onLaneLayout={(mode) => save({ laneLayout: mode })}
             onColored={(on) => {
@@ -505,12 +663,20 @@ export function Shell() {
             onFestivity={(choice) => save({ festivity: choice })}
             onVisualEffects={(on) => save({ visualEffects: on })}
             onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
-            onCrosstalkFilter={(on) => save({ crosstalkFilter: on })}
             onUniversalStickingNotation={(on) => save({ useUniversalStickingNotation: on })}
-            onVolume={(value) => {
-              trainer.engine.stems.setMaster(value);
-              save({ volume: value });
-            }}
+            onLeftHanded={(on) => save({ leftHanded: on })}
+            onAutoStickingDefault={(on) => save({ autoStickingDefault: on })}
+            onShowGrooveCard={(on) => save({ showGrooveCard: on })}
+            onSelectMidiDevice={handleSelectMidiDevice}
+            onRefreshMidiDevices={handleRefreshMidiDevices}
+            onPatchGlobalMidi={global.patchMidi}
+            onPatchGlobalAudio={global.patchAudio}
+            onPatchGlobalSystem={global.patchSystem}
+            onTestMetronome={handleTestMetronome}
+            onTestSound={() => void handleTestSound()}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onClearCache={clearAppCache}
             onClose={() => setSettings(false)}
           />
         ) : null}
@@ -526,8 +692,12 @@ export function Shell() {
             noteStyle={ui.noteStyle}
             onNoteStyle={ui.setNoteStyle}
             useUniversalStickingNotation={player.prefs.useUniversalStickingNotation}
+            leftHanded={player.prefs.leftHanded}
             theme={theme}
             onTheme={(next) => save({ theme: next })}
+            onFinalBoss={() => void openFinalBoss()}
+            extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
+            onExtraStage={() => void openExtraStage()}
             accessory={accessory}
             onClose={() => {
               setLearning(false);
@@ -582,11 +752,47 @@ export function Shell() {
             players={profiles.players}
             activeId={player?.id ?? null}
             store={profiles.store}
+            midiDevices={trainer.hud.midiDevices}
+            midiSelectedId={trainer.hud.midiSelectedId}
+            midiStatus={trainer.hud.midiStatus}
+            themePlaying={startTheme.isPlaying}
+            themeMutedByVolume={startTheme.mutedByVolume}
+            onToggleThemeMusic={startTheme.toggle}
+            onReadThemeFrequency={startTheme.readFrequencyData}
+            onOpenGlobalSettings={(tab = "midi") => setGlobalModalTab(tab)}
             onChange={profiles.refresh}
-            onDone={() => setPicking(false)}
+            onDone={() => {
+              startTheme.fadeOut();
+              setPicking(false);
+            }}
+          />
+        ) : null}
+        {globalModalTab ? (
+          <GlobalSettingsModal
+            initialTab={globalModalTab}
+            settings={global.settings}
+            devices={trainer.hud.midiDevices}
+            selectedDeviceId={trainer.hud.midiSelectedId}
+            midiStatus={trainer.hud.midiStatus}
+            midiMonitor={trainer.hud.midiMonitor}
+            lastMidiEvent={trainer.hud.lastMidiEvent}
+            profileCount={profiles.players.length}
+            onSelectDevice={handleSelectMidiDevice}
+            onRefreshDevices={handleRefreshMidiDevices}
+            onOpenPadMapping={() => setMapping(true)}
+            onPatchMidi={global.patchMidi}
+            onPatchAudio={global.patchAudio}
+            onPatchSystem={global.patchSystem}
+            onTestMetronome={handleTestMetronome}
+            onTestSound={() => void handleTestSound()}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onClearCache={clearAppCache}
+            onClose={() => setGlobalModalTab(null)}
           />
         ) : null}
       </div>
+      <ToastMessage message={shellToast.message} theme={theme} onDismiss={shellToast.dismiss} />
       <span hidden data-map-rev={mapRev} />
     </ThemeProvider>
   );

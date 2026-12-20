@@ -42,6 +42,14 @@ export type ProfilePrefs = {
   crosstalkFilter: boolean;
   /** When true (default), sticking uses universal R / L; when false, uses locale labels (D / E in pt-BR). */
   useUniversalStickingNotation: boolean;
+  /** Left-handed kit mirroring (swaps R <-> L in presentation without mutating charts). */
+  leftHanded: boolean;
+  /** Default state of "Mãos (Auto)" when opening imported songs without explicit sticking. */
+  autoStickingDefault: boolean;
+  /** Track speed / highway & sheet zoom scale (0.8..2.0). */
+  zoom: number;
+  /** Whether to display the static groove reference card when available. */
+  showGrooveCard: boolean;
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -65,9 +73,13 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     region: "auto",
     festivity: "auto",
     visualEffects: true,
-    judgeDifficulty: DEFAULT_JUDGE_DIFFICULTY,
+    judgeDifficulty: kid ? "mamae" : DEFAULT_JUDGE_DIFFICULTY,
     crosstalkFilter: true,
     useUniversalStickingNotation: true,
+    leftHanded: false,
+    autoStickingDefault: false,
+    zoom: 1.2,
+    showGrooveCard: true,
   };
 }
 
@@ -113,6 +125,11 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
       typeof value.useUniversalStickingNotation === "boolean"
         ? value.useUniversalStickingNotation
         : base.useUniversalStickingNotation,
+    leftHanded: typeof value.leftHanded === "boolean" ? value.leftHanded : base.leftHanded,
+    autoStickingDefault:
+      typeof value.autoStickingDefault === "boolean" ? value.autoStickingDefault : base.autoStickingDefault,
+    zoom: Math.round(clamp(value.zoom, 0.8, 2, base.zoom) * 10) / 10,
+    showGrooveCard: typeof value.showGrooveCard === "boolean" ? value.showGrooveCard : base.showGrooveCard,
   };
 }
 

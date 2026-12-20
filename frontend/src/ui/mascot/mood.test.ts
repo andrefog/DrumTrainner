@@ -5,10 +5,13 @@ import {
   METER_MIN,
   METER_START,
   MISS_COOLDOWN_MS,
+  PLAY_MASCOTS,
   initialMeter,
   meterExpression,
   meterZone,
+  migrateLegacyAvatarToMascot,
   pickPlayMascot,
+  resolveMascotForSession,
   stepMeter,
   stepMood,
   initialMood,
@@ -116,11 +119,30 @@ describe("play mascot mood", () => {
     expect(clock.shown).toBe("frustrated");
   });
 
-  it("picks one of the five play mascots", () => {
+  it("picks across all nine registered play mascots", () => {
+    expect(PLAY_MASCOTS).toHaveLength(9);
     expect(pickPlayMascot(() => 0)).toBe("liz");
-    expect(pickPlayMascot(() => 0.21)).toBe("hedgehog");
-    expect(pickPlayMascot(() => 0.41)).toBe("metalhead");
-    expect(pickPlayMascot(() => 0.61)).toBe("daddy");
-    expect(pickPlayMascot(() => 0.9)).toBe("gwen");
+    expect(pickPlayMascot(() => 1 / 9 + 0.01)).toBe("hedgehog");
+    expect(pickPlayMascot(() => 4 / 9 + 0.01)).toBe("gwen");
+    expect(pickPlayMascot(() => 5 / 9 + 0.01)).toBe("bunny");
+    expect(pickPlayMascot(() => 6 / 9 + 0.01)).toBe("filipe");
+    expect(pickPlayMascot(() => 7 / 9 + 0.01)).toBe("lion");
+    expect(pickPlayMascot(() => 0.99)).toBe("tomas");
+  });
+
+  it("resolves fixed mascot choices and shuffles random ones", () => {
+    expect(resolveMascotForSession("bunny", () => 0)).toBe("bunny");
+    expect(resolveMascotForSession("tomas", () => 0.5)).toBe("tomas");
+    expect(resolveMascotForSession("random", () => 0.99)).toBe("tomas");
+  });
+
+  it("migrates legacy emoji avatars cleanly to valid mascot choices", () => {
+    expect(migrateLegacyAvatarToMascot("🦁", "kid")).toBe("lion");
+    expect(migrateLegacyAvatarToMascot("🐱", "kid")).toBe("bunny");
+    expect(migrateLegacyAvatarToMascot("🎸", "adult")).toBe("metalhead");
+    expect(migrateLegacyAvatarToMascot("🥁", "adult")).toBe("daddy");
+    expect(migrateLegacyAvatarToMascot("🥁", "kid")).toBe("random");
+    expect(migrateLegacyAvatarToMascot("unknown-svg-id", "kid")).toBe("random");
+    expect(migrateLegacyAvatarToMascot("filipe", "kid")).toBe("filipe");
   });
 });

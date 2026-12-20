@@ -1,4 +1,4 @@
-import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece } from "../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
 import type { Hand, PieceId } from "../types/score";
 
 /**
@@ -16,15 +16,18 @@ export function drawHandBadge(
     y: number;
     size: number;
     universal: boolean;
+    leftHanded?: boolean;
+    locale?: string;
     isInfantil: boolean;
     alpha?: number;
   },
 ) {
-  const { piece, hand, isAuto, x, y, size, universal, isInfantil, alpha = 1 } = input;
+  const { piece, hand, isAuto, x, y, size, universal, leftHanded = false, locale = "pt-BR", isInfantil, alpha = 1 } = input;
   if (!hand || isFootPiece(piece) || size < 10) return;
 
-  const label = formatHandLabel(hand, { useUniversalNotation: universal });
-  const colors = HAND_VISUAL_COLORS[hand];
+  const displayHand = resolveDisplayHand(hand, leftHanded);
+  const label = formatHandLabel(hand, { useUniversalNotation: universal, leftHanded, locale });
+  const colors = HAND_VISUAL_COLORS[displayHand];
   const r = Math.max(3, size * 0.28);
   const half = size / 2;
 

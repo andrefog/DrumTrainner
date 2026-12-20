@@ -91,8 +91,13 @@ export class HitJudge {
 
   registerInput(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
     this.flash(pieceId);
-    if (shouldPlayHitSound(source, this.clock.hitSound)) {
-      this.synth.hit(pieceId, this.clock.now(), velocity);
+    const muteInternalPads = typeof this.synth.getMix === "function" ? this.synth.getMix().muteInternalPads : false;
+    if (shouldPlayHitSound(source, this.clock.hitSound, muteInternalPads)) {
+      if (typeof this.synth.padHit === "function") {
+        this.synth.padHit(pieceId, this.clock.now(), velocity);
+      } else {
+        this.synth.hit(pieceId, this.clock.now(), velocity);
+      }
     }
     if (!this.allows(pieceId) || !this.clock.playing || this.clock.paused) {
       this.listeners.onFlashPiece?.(pieceId);

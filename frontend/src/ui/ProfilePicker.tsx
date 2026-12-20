@@ -1,122 +1,630 @@
-import { useState } from "react";
-import type { PlayerProfile } from "../learn/progress";
-import type { ProgressStore } from "../learn/progress";
-import { AVATAR_CHOICES, type ProfileKind } from "../profiles/prefs";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { computeVisualizerBarLevels, VISUALIZER_BAR_COUNT } from "../audio/startScreenTheme";
+import type { MidiDevice } from "../input/InputHub";
+import type { MidiStatus } from "../input/midiMap";
+import type { PlayerProfile, ProgressStore } from "../learn/progress";
+import { buildProfileCardSummary, resolveProfileTheme } from "../profiles/profileSummary";
+import type { ThemeId } from "../theme/themes";
+import { MASCOT_CATALOG, playMascotArt, playMascotName } from "./mascot/art";
+import type { MascotChoice } from "./mascot/mood";
+import { midiStatusSummary } from "./settings/midiStatus";
+import type { GlobalSettingsTabId } from "./settings/GlobalSettingsModal";
+import "./settings/settingsModal.css";
+import "./startScreen.css";
 
-type Draft = { id: string | null; name: string; avatar: string; kind: ProfileKind };
+type Draft = {
+  id: string | null;
+  name: string;
+  mascotId: MascotChoice;
+  theme: ThemeId;
+  leftHanded: boolean;
+};
 
-const EMPTY: Draft = { id: null, name: "", avatar: "🥁", kind: "kid" };
+const EMPTY_DRAFT: Draft = {
+  id: null,
+  name: "",
+  mascotId: "liz",
+  theme: "infantil",
+  leftHanded: false,
+};
+
+const THEME_CHOICES: readonly { id: ThemeId; label: string; hint: string }[] = [
+  { id: "infantil", label: "Infantil", hint: "Colorido e lúdico" },
+  { id: "escuro", label: "Estúdio Escuro", hint: "Contraste de palco" },
+  { id: "claro", label: "Estúdio Claro", hint: "Partitura limpa" },
+];
+
+const VISUALIZER_INDICES = Array.from({ length: VISUALIZER_BAR_COUNT }, (_, idx) => idx);
 
 export function ProfilePicker({
   players,
   activeId,
   store,
+  midiDevices,
+  midiSelectedId,
+  midiStatus,
+  themePlaying,
+  themeMutedByVolume,
+  onToggleThemeMusic,
+  onReadThemeFrequency,
+  onOpenGlobalSettings,
   onChange,
   onDone,
 }: {
   players: PlayerProfile[];
   activeId: string | null;
   store: ProgressStore;
+  midiDevices: readonly MidiDevice[];
+  midiSelectedId: string;
+  midiStatus: MidiStatus;
+  themePlaying: boolean;
+  themeMutedByVolume: boolean;
+  onToggleThemeMusic: () => void;
+  onReadThemeFrequency: () => Uint8Array | null;
+  onOpenGlobalSettings: (tab?: GlobalSettingsTabId) => void;
   onChange: () => void;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(players.length ? null : EMPTY);
+  const [editMode, setEditMode] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(players.length === 0 ? EMPTY_DRAFT : null);
   const [error, setError] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [nowDate] = useState(() => new Date());
 
-  function save() {
+  const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const themePlayingRef = useRef(themePlaying);
+  const readFreqRef = useRef(onReadThemeFrequency);
+
+  useEffect(() => {
+    themePlayingRef.current = themePlaying;
+  }, [themePlaying]);
+
+  useEffect(() => {
+    readFreqRef.current = onReadThemeFrequency;
+  }, [onReadThemeFrequency]);
+
+  const midiInfo = useMemo(
+    () => midiStatusSummary(midiStatus, midiDevices, midiSelectedId),
+    [midiStatus, midiDevices, midiSelectedId],
+  );
+
+  // 60fps zero-allocation rAF loop driving reactive frequency bars (when playing) or slow organic idle wave (when paused)
+  useEffect(() => {
+    const prevLevels = new Float32Array(VISUALIZER_BAR_COUNT).fill(0.16);
+    const outLevels = new Float32Array(VISUALIZER_BAR_COUNT).fill(0.16);
+    let lastTs = performance.now();
+    let rafId = 0;
+
+    const frame = (ts: number) => {
+      const dtSec = Math.max(0.001, (ts - lastTs) / 1000);
+      lastTs = ts;
+      const playing = themePlayingRef.current;
+      const freq = playing ? readFreqRef.current() : null;
+
+      computeVisualizerBarLevels({
+        isPlaying: playing,
+        frequencyData: freq,
+        barCount: VISUALIZER_BAR_COUNT,
+        prevLevels,
+        outLevels,
+        nowSec: ts / 1000,
+        dtSec,
+      });
+
+      for (let i = 0; i < VISUALIZER_BAR_COUNT; i++) {
+        const level = outLevels[i];
+        prevLevels[i] = level;
+        const el = barRefs.current[i];
+        if (el) {
+          el.style.transform = `scaleY(${level.toFixed(3)})`;
+        }
+      }
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  useEffect(() => {
     if (!draft) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && players.length > 0) {
+        setDraft(null);
+        setConfirmDelete(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [draft, players.length]);
+
+  function openCreateModal() {
+    setError("");
+    setConfirmDelete(false);
+    setDraft(EMPTY_DRAFT);
+  }
+
+  function openEditModal(player: PlayerProfile) {
+    setError("");
+    setConfirmDelete(false);
+    setDraft({
+      id: player.id,
+      name: player.name,
+      mascotId: player.mascotId,
+      theme: resolveProfileTheme(player),
+      leftHanded: player.prefs.leftHanded,
+    });
+  }
+
+  function saveDraft() {
+    if (!draft) return;
+    const kind = draft.theme === "infantil" ? "kid" : "adult";
     const result = draft.id
-      ? store.patchAppearance(draft.id, { name: draft.name, avatar: draft.avatar, kind: draft.kind })
-      : store.create(draft.name, { avatar: draft.avatar, kind: draft.kind });
+      ? store.patchAppearance(draft.id, {
+          name: draft.name,
+          mascotId: draft.mascotId,
+          kind,
+          theme: draft.theme,
+          leftHanded: draft.leftHanded,
+        })
+      : store.create(draft.name, {
+          mascotId: draft.mascotId,
+          kind,
+          theme: draft.theme,
+          leftHanded: draft.leftHanded,
+        });
     if (!result.ok) {
-      setError(result.error === "long-name" ? "O nome ficou grande demais." : "Escreva um nome.");
+      setError(result.error === "long-name" ? "O nome ficou grande demais." : "Escreva um nome para o perfil.");
       return;
     }
     setError("");
+    setConfirmDelete(false);
     setDraft(null);
     onChange();
   }
 
+  function deleteDraftProfile() {
+    if (!draft?.id) return;
+    store.delete(draft.id);
+    setConfirmDelete(false);
+    onChange();
+    if (store.players().length === 0) {
+      setEditMode(false);
+      setDraft(EMPTY_DRAFT);
+    } else {
+      setDraft(null);
+    }
+  }
+
+  const previewThumbs = MASCOT_CATALOG.slice(0, 4);
+
   return (
-    <div className="who" data-screen="profiles">
-      <h1>Quem vai tocar?</h1>
-      <p className="who-lead">Escolha um perfil. Cada um guarda o tema, o modo e a última música.</p>
-      <div className="who-grid">
-        {players.map((player) => (
-          <article key={player.id} className={`who-card${player.id === activeId ? " is-on" : ""}`}>
-            <button type="button" className="who-play kid-card" onClick={() => { store.select(player.id); onChange(); onDone(); }}>
-              <span className="who-avatar" aria-hidden="true">{player.avatar}</span>
-              <strong>{player.name}</strong>
-              <span className="who-kind">{player.kind === "kid" ? "Criança" : "Modo Pro"}</span>
+    <div className={`start-screen${themePlaying ? " is-sound-playing" : ""}`} data-screen="profiles">
+      {/* Studio atmospheric backdrop */}
+      <div className="start-bg-layer" aria-hidden="true">
+        <div className="start-bg-grid" />
+        <span className="start-bg-watermark">DRUMTRAINER</span>
+        <div className="start-bg-eq">
+          {VISUALIZER_INDICES.map((idx) => (
+            <span
+              key={idx}
+              ref={(el) => {
+                barRefs.current[idx] = el;
+              }}
+              className="start-eq-bar"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Top Bar: USB-MIDI status + Global Settings gear + Edit Profiles */}
+      <header className="start-header">
+        <button
+          type="button"
+          className={`start-midi-pill${midiInfo.connected ? " is-connected" : ""}`}
+          onClick={() => onOpenGlobalSettings("midi")}
+          aria-label={`Status MIDI: ${midiInfo.deviceName} — ${midiInfo.label}. Abrir configurações de MIDI`}
+        >
+          <span className="start-midi-dot" aria-hidden="true" />
+          <span className="start-midi-copy">
+            <span className="start-midi-name">{midiInfo.deviceName}</span>
+            <span className="start-midi-state">{midiInfo.label}</span>
+          </span>
+        </button>
+
+        <div className="start-header-actions">
+          <button
+            type="button"
+            className="start-top-btn"
+            aria-label="Configurações globais"
+            title="Configurações globais"
+            onClick={() => onOpenGlobalSettings("midi")}
+          >
+            <GearIcon />
+            <span>Configurações</span>
+          </button>
+
+          {players.length > 0 ? (
+            <button
+              type="button"
+              className={`start-top-btn${editMode ? " is-active" : ""}`}
+              aria-pressed={editMode}
+              onClick={() => setEditMode((prev) => !prev)}
+            >
+              <PencilIcon />
+              <span>{editMode ? "Concluir Edição" : "Editar Perfis"}</span>
             </button>
-            <div className="who-actions">
-              <button type="button" className="btn tiny" onClick={() => { setDraft({ id: player.id, name: player.name, avatar: player.avatar, kind: player.kind }); setError(""); }}>
-                Editar
-              </button>
-              {pendingDelete === player.id ? (
-                <button
-                  type="button"
-                  className="btn tiny"
-                  onClick={() => {
-                    store.delete(player.id);
-                    setPendingDelete(null);
-                    onChange();
-                    if (store.players().length === 0) setDraft(EMPTY);
-                  }}
-                >
-                  Sim, apagar
-                </button>
-              ) : (
-                <button type="button" className="btn tiny" onClick={() => setPendingDelete(player.id)}>
-                  Apagar
-                </button>
-              )}
+          ) : null}
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="start-main">
+        <div className="start-hero">
+          <h1 className="start-brand">DRUMTRAINER</h1>
+          <p className="start-question">Quem vai tocar hoje?</p>
+          {editMode ? (
+            <p className="start-edit-banner" role="status">
+              Modo de edição ativo — toque em qualquer perfil para editar ou excluir
+            </p>
+          ) : null}
+        </div>
+
+        <section className="start-grid" aria-label="Perfis de bateristas">
+          {players.map((player) => {
+            const summary = buildProfileCardSummary(player, nowDate);
+            const selected = player.id === activeId;
+            return (
+              <article
+                key={player.id}
+                role="button"
+                tabIndex={0}
+                className={`start-card is-${summary.theme}${selected ? " is-selected" : ""}`}
+                aria-label={editMode ? `Editar perfil ${player.name}` : `Entrar no perfil ${player.name}`}
+                onClick={() => {
+                  if (editMode) {
+                    openEditModal(player);
+                    return;
+                  }
+                  store.select(player.id);
+                  onChange();
+                  onDone();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    if (editMode) {
+                      openEditModal(player);
+                    } else {
+                      store.select(player.id);
+                      onChange();
+                      onDone();
+                    }
+                  }
+                }}
+              >
+                {editMode ? (
+                  <button
+                    type="button"
+                    className="start-card-edit-btn"
+                    aria-label={`Editar ${player.name}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openEditModal(player);
+                    }}
+                  >
+                    <PencilIcon />
+                  </button>
+                ) : null}
+
+                <span className="start-theme-badge">{summary.themeBadge}</span>
+
+                <div className="start-portrait">
+                  {player.mascotId === "random" ? (
+                    <div className="start-random-portrait" aria-label="Mascote aleatório">
+                      <span className="start-random-dice" aria-hidden="true">
+                        🎲
+                      </span>
+                      <span className="start-random-tag">Aleatório</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={playMascotArt(player.mascotId, "normal")}
+                      alt={playMascotName(player.mascotId)}
+                      draggable={false}
+                    />
+                  )}
+                </div>
+
+                <div className="start-card-info">
+                  <h2 className="start-card-name">{player.name}</h2>
+                  <p className="start-card-sub">
+                    <span>
+                      Nível {summary.level} • {summary.levelSubtitle}
+                    </span>
+                    {player.prefs.leftHanded ? <span className="start-hand-pill">Canhoto</span> : null}
+                  </p>
+                  <p className="start-card-streak">
+                    {summary.streak > 0
+                      ? `${summary.streak} ${summary.streak === 1 ? "dia seguido" : "dias seguidos"} 🔥`
+                      : "Pronto para começar"}
+                  </p>
+                  <p className="start-card-stat">
+                    {summary.theme === "infantil"
+                      ? `★ ${summary.totalStars} ${summary.totalStars === 1 ? "estrela" : "estrelas"}`
+                      : summary.averageAccuracy != null
+                        ? `${summary.averageAccuracy}% média${summary.bestBpm ? ` • ${summary.bestBpm} BPM` : ""}`
+                        : `★ ${summary.totalStars} ${summary.totalStars === 1 ? "estrela" : "estrelas"}`}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+
+          <article
+            role="button"
+            tabIndex={0}
+            className="start-card is-new"
+            aria-label="Criar Novo Perfil"
+            onClick={openCreateModal}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openCreateModal();
+              }
+            }}
+          >
+            <span className="start-theme-badge">+ Novo Perfil</span>
+
+            <div className="start-plus-ring" aria-hidden="true">
+              <div className="start-plus-circle">+</div>
+            </div>
+
+            <div className="start-card-info">
+              <h2 className="start-card-name">Criar Novo Perfil</h2>
+              <p className="start-card-sub">Adicionar novo baterista</p>
+              <div className="start-mini-strip" aria-hidden="true">
+                {previewThumbs.map((item) => (
+                  <img key={item.id} src={item.previewArt} alt="" draggable={false} />
+                ))}
+              </div>
             </div>
           </article>
-        ))}
-        <button type="button" className="who-card who-add kid-card" onClick={() => { setDraft(EMPTY); setError(""); }}>
-          <span className="who-avatar" aria-hidden="true">+</span>
-          <strong>Novo perfil</strong>
+        </section>
+      </main>
+
+      {/* Footer: hint + Play/Pause Background Music */}
+      <footer className="start-footer">
+        <p className="start-footer-hint">
+          {themeMutedByVolume
+            ? "Volume Master ou Música em 0% — ajuste nas Configurações Globais."
+            : "Toque em um perfil para iniciar • MIDI, mixer e backup ficam em Configurações Globais."}
+        </p>
+
+        <button
+          type="button"
+          data-theme-toggle="1"
+          className={`start-sound-btn is-icon-only${themePlaying ? " is-playing" : ""}`}
+          aria-pressed={themePlaying}
+          aria-label={themePlaying ? "Pausar música de fundo" : "Tocar música de fundo"}
+          title={themePlaying ? "Pausar música de fundo" : "Tocar música de fundo"}
+          onClick={onToggleThemeMusic}
+        >
+          {themePlaying ? <PauseIcon /> : <PlayIcon />}
         </button>
-      </div>
+      </footer>
+
+      {/* Create / Edit Profile Modal */}
       {draft ? (
-        <form
-          className="who-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            save();
+        <div
+          className="gset-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && players.length > 0) {
+              setDraft(null);
+              setConfirmDelete(false);
+            }
           }}
         >
-          <h2>{draft.id ? "Editar perfil" : "Novo perfil"}</h2>
-          <label>
-            Nome
-            <input value={draft.name} aria-label="Nome" maxLength={24} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-          </label>
-          <div className="who-avatars" role="group" aria-label="Avatar">
-            {AVATAR_CHOICES.map((avatar) => (
-              <button key={avatar} type="button" className={draft.avatar === avatar ? "is-on" : ""} aria-pressed={draft.avatar === avatar} onClick={() => setDraft({ ...draft, avatar })}>
-                {avatar}
-              </button>
-            ))}
-          </div>
-          <div className="choice-row" role="group" aria-label="Tipo de perfil">
-            <button type="button" className={`choice${draft.kind === "kid" ? " is-on" : ""}`} aria-pressed={draft.kind === "kid"} onClick={() => setDraft({ ...draft, kind: "kid" })}>
-              Criança
-            </button>
-            <button type="button" className={`choice${draft.kind === "adult" ? " is-on" : ""}`} aria-pressed={draft.kind === "adult"} onClick={() => setDraft({ ...draft, kind: "adult" })}>
-              Adulto / Pro
-            </button>
-          </div>
-          {error ? <p role="alert">{error}</p> : null}
-          <div className="who-actions">
-            <button type="submit" className="btn primary">Salvar</button>
-            {players.length > 0 ? (
-              <button type="button" className="btn" onClick={() => setDraft(null)}>Cancelar</button>
-            ) : null}
-          </div>
-        </form>
+          <form
+            className="gset-dialog"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveDraft();
+            }}
+          >
+            <header className="gset-header">
+              <div>
+                <h2 id="profile-modal-title" className="gset-title">
+                  {draft.id ? "Editar Perfil" : "Criar Novo Perfil"}
+                </h2>
+                <p className="gset-subtitle">Escolha nome, mascote e tema de visualização</p>
+              </div>
+              {players.length > 0 ? (
+                <button
+                  type="button"
+                  className="gset-close"
+                  aria-label="Fechar"
+                  onClick={() => {
+                    setDraft(null);
+                    setConfirmDelete(false);
+                  }}
+                >
+                  ✕
+                </button>
+              ) : null}
+            </header>
+
+            <div className="gset-body">
+              <div className="gset-panel">
+                <label className="gset-field">
+                  <span className="gset-field-label">Nome do baterista</span>
+                  <input
+                    type="text"
+                    className="gset-input"
+                    aria-label="Nome"
+                    maxLength={24}
+                    placeholder="Ex.: Liz, André, Tomás..."
+                    value={draft.name}
+                    onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                    autoFocus
+                  />
+                </label>
+
+                <div className="gset-field">
+                  <span className="gset-field-label">Mascote do perfil</span>
+                  <div className="start-modal-grid" role="group" aria-label="Escolher mascote">
+                    {MASCOT_CATALOG.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`start-mascot-opt${draft.mascotId === item.id ? " is-selected" : ""}`}
+                        aria-pressed={draft.mascotId === item.id}
+                        onClick={() => setDraft({ ...draft, mascotId: item.id })}
+                      >
+                        <img src={item.previewArt} alt="" draggable={false} />
+                        <span>{item.name}</span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`start-mascot-opt${draft.mascotId === "random" ? " is-selected" : ""}`}
+                      aria-pressed={draft.mascotId === "random"}
+                      onClick={() => setDraft({ ...draft, mascotId: "random" })}
+                    >
+                      <span style={{ fontSize: "1.9rem", lineHeight: 1 }} aria-hidden="true">
+                        🎲
+                      </span>
+                      <span>Aleatório</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="gset-field">
+                  <span className="gset-field-label">Tema visual</span>
+                  <div className="start-theme-grid" role="group" aria-label="Escolher tema">
+                    {THEME_CHOICES.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`start-theme-opt${draft.theme === opt.id ? " is-selected" : ""}`}
+                        aria-pressed={draft.theme === opt.id}
+                        onClick={() => setDraft({ ...draft, theme: opt.id })}
+                      >
+                        <strong>{opt.label}</strong>
+                        <small>{opt.hint}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="gset-field">
+                  <span className="gset-field-label">Mão dominante (notação R/L)</span>
+                  <div className="start-hand-row" role="group" aria-label="Mão dominante">
+                    <button
+                      type="button"
+                      className={`gset-tab${!draft.leftHanded ? " is-active" : ""}`}
+                      aria-pressed={!draft.leftHanded}
+                      onClick={() => setDraft({ ...draft, leftHanded: false })}
+                    >
+                      Destro (R / L)
+                    </button>
+                    <button
+                      type="button"
+                      className={`gset-tab${draft.leftHanded ? " is-active" : ""}`}
+                      aria-pressed={draft.leftHanded}
+                      onClick={() => setDraft({ ...draft, leftHanded: true })}
+                    >
+                      Canhoto (L / R)
+                    </button>
+                  </div>
+                </div>
+
+                {error ? (
+                  <p className="gset-feedback is-error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <footer className="gset-footer start-modal-footer">
+              {draft.id ? (
+                confirmDelete ? (
+                  <div className="gset-confirm-row">
+                    <button type="button" className="gset-btn is-danger" onClick={deleteDraftProfile}>
+                      Confirmar exclusão
+                    </button>
+                    <button type="button" className="gset-btn" onClick={() => setConfirmDelete(false)}>
+                      Manter perfil
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" className="gset-btn is-danger" onClick={() => setConfirmDelete(true)}>
+                    Excluir perfil
+                  </button>
+                )
+              ) : null}
+
+              <div className="start-modal-footer-right">
+                {players.length > 0 ? (
+                  <button
+                    type="button"
+                    className="gset-btn"
+                    onClick={() => {
+                      setDraft(null);
+                      setConfirmDelete(false);
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                ) : null}
+                <button type="submit" className="gset-btn is-accent">
+                  Salvar Perfil
+                </button>
+              </div>
+            </footer>
+          </form>
+        </div>
       ) : null}
     </div>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5.14v14l11-7-11-7z" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6" y="5" width="4.5" height="14" rx="1.2" />
+      <rect x="13.5" y="5" width="4.5" height="14" rx="1.2" />
+    </svg>
   );
 }

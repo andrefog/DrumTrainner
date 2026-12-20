@@ -20,6 +20,7 @@ import { KidsDrillsView } from "./drills/KidsDrillsView";
 import { useDrillPreview } from "./drills/useDrillPreview";
 import { ToastMessage } from "./ToastMessage";
 import { useToastNotice } from "./useToastNotice";
+import type { MascotChoice } from "./mascot/mood";
 import { WaitModeScreen } from "./wait/WaitModeScreen";
 
 type TrainerSession = {
@@ -39,9 +40,14 @@ type Props = {
   noteStyle: NoteStyle;
   onNoteStyle: (next: NoteStyle) => void;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
+  mascotChoice?: MascotChoice;
   songsProgress?: Readonly<Record<string, Readonly<Record<string, LessonProgress>>>>;
   lessonsProgress?: Readonly<Record<string, LessonProgress>>;
   onDrillPassComplete?: (drill: DrillItem, report: WaitPassReport) => { stars: number; accuracy: number } | null;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   onBack: () => void;
 };
 
@@ -61,9 +67,14 @@ export function TrainingPage({
   noteStyle,
   onNoteStyle,
   useUniversalStickingNotation = true,
+  leftHanded = false,
+  mascotChoice = "random",
   songsProgress,
   lessonsProgress,
   onDrillPassComplete,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   onBack,
 }: Props) {
   const [todayIso] = useState(() => isoDay(new Date()));
@@ -167,6 +178,7 @@ export function TrainingPage({
           backLabel="← Treinos"
           warmup={warmup}
           useUniversalStickingNotation={useUniversalStickingNotation}
+          leftHanded={leftHanded}
           onPassComplete={handleDrillPassComplete}
           onNoteStyle={onNoteStyle}
           onBack={() => setSession(null)}
@@ -183,10 +195,29 @@ export function TrainingPage({
           catalog={catalog}
           dailyChallenge={dailyChallenge}
           colors={colors}
+          mascotChoice={mascotChoice}
           useUniversalStickingNotation={useUniversalStickingNotation}
+          leftHanded={leftHanded}
           previewDrillId={previewDrill?.id ?? null}
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}
+          onFinalBoss={
+            onFinalBoss
+              ? () => {
+                  stop();
+                  onFinalBoss();
+                }
+              : undefined
+          }
+          extraStageUnlocked={extraStageUnlocked}
+          onExtraStage={
+            onExtraStage
+              ? () => {
+                  stop();
+                  onExtraStage();
+                }
+              : undefined
+          }
           onBack={handleBack}
         />
       ) : (
@@ -196,10 +227,28 @@ export function TrainingPage({
           colors={colors}
           isDark={theme === "escuro"}
           useUniversalStickingNotation={useUniversalStickingNotation}
+          leftHanded={leftHanded}
           previewDrillId={previewDrill?.id ?? null}
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}
           onStartWarmup={handleStartWarmup}
+          onFinalBoss={
+            onFinalBoss
+              ? () => {
+                  stop();
+                  onFinalBoss();
+                }
+              : undefined
+          }
+          extraStageUnlocked={extraStageUnlocked}
+          onExtraStage={
+            onExtraStage
+              ? () => {
+                  stop();
+                  onExtraStage();
+                }
+              : undefined
+          }
           onBack={handleBack}
         />
       )}

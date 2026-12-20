@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, type StickingOrigin } from "../../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand, type StickingOrigin } from "../../notation/sticking";
 import { isCymbalPiece } from "../../pieces/art";
 import { PIECES } from "../../pieces/mapping";
 import type { NoteStyle } from "../../prefs/uiPrefs";
@@ -17,6 +17,7 @@ type Props = {
   hand?: Hand;
   stickingOrigin?: StickingOrigin;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   theme?: ThemeId;
 };
 
@@ -34,16 +35,18 @@ export const WaitNoteGlyph = memo(function WaitNoteGlyph({
   hand,
   stickingOrigin,
   useUniversalStickingNotation = true,
+  leftHanded = false,
   theme = "claro",
 }: Props) {
   const kind = PIECES[piece].kind;
   const openHat = piece === "hihat_open";
   const pedalHat = piece === "hihat_pedal";
   const showHand = hand != null && !isFootPiece(piece);
+  const displayHand = showHand ? resolveDisplayHand(hand, leftHanded) : null;
   const handLabel = showHand
-    ? formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation })
+    ? formatHandLabel(hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded })
     : null;
-  const handColors = showHand ? HAND_VISUAL_COLORS[hand] : null;
+  const handColors = displayHand ? HAND_VISUAL_COLORS[displayHand] : null;
 
   return (
     <span

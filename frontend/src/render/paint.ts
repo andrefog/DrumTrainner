@@ -46,6 +46,10 @@ export type Paint = {
   autoSticking: boolean;
   /** True -> universal R / L; false -> locale notation (D / E in pt-BR). */
   useUniversalStickingNotation: boolean;
+  /** Mirror R <-> L in presentation for left-handed drummers without mutating charts. */
+  leftHanded: boolean;
+  /** Active locale tag for localized sticking labels. */
+  locale: string;
 };
 
 /** Notes of a piece the drummer turned off. Still drawn, never scored. */

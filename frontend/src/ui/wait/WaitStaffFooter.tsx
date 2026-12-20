@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { WaitPage, WaitStatus } from "../../engine/waitMode";
-import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, type StickingOrigin } from "../../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand, type StickingOrigin } from "../../notation/sticking";
 import { beatToTrackRatio, type WaitGridLine } from "../../notation/waitLayout";
 import { SHEET_STEP, isCymbalPiece } from "../../pieces/art";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
@@ -19,6 +19,7 @@ type Props = {
   colored: boolean;
   theme?: ThemeId;
   useUniversalStickingNotation?: boolean;
+  leftHanded?: boolean;
   resolveNoteHand?: (stepId: number, piece: PieceId, fallbackHand?: Hand, fallbackOrigin?: StickingOrigin) => {
     hand?: Hand;
     origin?: StickingOrigin;
@@ -43,6 +44,7 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
   colored,
   theme = "claro",
   useUniversalStickingNotation = true,
+  leftHanded = false,
   resolveNoteHand,
   status,
   waitingStepId,
@@ -256,10 +258,12 @@ export const WaitStaffFooter = memo(function WaitStaffFooter({
                   );
                 })}
                 {handMarks.map((mark) => {
+                  const displayHand = resolveDisplayHand(mark.hand, leftHanded);
                   const label = formatHandLabel(mark.hand, {
                     useUniversalNotation: useUniversalStickingNotation,
+                    leftHanded,
                   });
-                  const hc = HAND_VISUAL_COLORS[mark.hand];
+                  const hc = HAND_VISUAL_COLORS[displayHand];
                   const markY = mark.row === 0 ? 120 : 134;
                   return (
                     <g

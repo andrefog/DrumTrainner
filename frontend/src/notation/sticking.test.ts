@@ -71,7 +71,7 @@ describe("inferAutoSticking", () => {
     expect(out[4].stickingOrigin).toBe("auto");
   });
 
-  it("alternates R L R L on descending tom fills starting on R", () => {
+  it("optimizes descending tom fills without crossing L onto floor tom", () => {
     const fill: Note[] = [
       { bar: 0, t: 2, piece: "snare", vel: 108 },
       { bar: 0, t: 2.5, piece: "tom_high", vel: 110 },
@@ -80,7 +80,8 @@ describe("inferAutoSticking", () => {
       { bar: 1, t: 0, piece: "crash", vel: 120 },
     ];
     const out = inferAutoSticking(fill, { bpm: 100, beatsPerBar: 4 });
-    expect(out.map((n) => n.hand)).toEqual(["R", "L", "R", "L", "R"]);
+    // Biomechanical Viterbi solver puts R on tom_floor (avoiding unnatural L cross) and exits cleanly to crash with L
+    expect(out.map((n) => n.hand)).toEqual(["R", "L", "R", "R", "L"]);
   });
 
   it("alternates R L R L on fast consecutive 16th-note hi-hat runs", () => {

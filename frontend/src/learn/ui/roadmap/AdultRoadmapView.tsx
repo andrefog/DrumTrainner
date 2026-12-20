@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameEngine } from "../../../engine/GameEngine";
 import { PIECES } from "../../../pieces/mapping";
 import type { ThemeId } from "../../../theme/themes";
+import { FinalBossCard } from "../../../ui/FinalBossCard";
 import { COPY } from "../../copy";
 import type { SessionSnapshot } from "../../session";
 import { DrumNotationStaff } from "./DrumNotationStaff";
@@ -64,6 +65,9 @@ export function AdultRoadmapView({
   onTab,
   onTheme,
   onPlay,
+  onFinalBoss,
+  extraStageUnlocked = false,
+  onExtraStage,
   onClose,
 }: {
   model: RoadmapModel;
@@ -74,6 +78,9 @@ export function AdultRoadmapView({
   onTab: (tab: AdultRoadmapTab) => void;
   onTheme?: (next: ThemeId) => void;
   onPlay: (lessonId: string) => void;
+  onFinalBoss?: () => void;
+  extraStageUnlocked?: boolean;
+  onExtraStage?: () => void;
   onClose: () => void;
 }) {
   const isDark = theme === "escuro";
@@ -298,6 +305,28 @@ export function AdultRoadmapView({
                   </button>
                 );
               })}
+              {onFinalBoss ? (
+                <button
+                  type="button"
+                  className="adult-rm-mod-pill"
+                  style={{ borderColor: "#F59E0B" }}
+                  onClick={() => board.scrollToX(model.adultStageWidth + 180)}
+                >
+                  <span className="adult-rm-mod-dot" style={{ backgroundColor: "#EF4444" }} />
+                  <span>👑 FINAL BOSS</span>
+                </button>
+              ) : null}
+              {extraStageUnlocked && onExtraStage ? (
+                <button
+                  type="button"
+                  className="adult-rm-mod-pill"
+                  style={{ borderColor: "#22D3EE" }}
+                  onClick={() => board.scrollToX(model.adultStageWidth + 540)}
+                >
+                  <span className="adult-rm-mod-dot" style={{ backgroundColor: "#8B5CF6" }} />
+                  <span>⚡ EXTRA STAGE</span>
+                </button>
+              ) : null}
             </div>
 
             <div className="adult-rm-nav-controls">
@@ -327,7 +356,15 @@ export function AdultRoadmapView({
             {...board.pointerHandlers}
             className={`adult-rm-viewport${board.isDragging ? " is-dragging" : ""}`}
           >
-            <div className="adult-rm-stage" style={{ width: model.adultStageWidth }}>
+            <div
+              className="adult-rm-stage"
+              style={{
+                width:
+                  model.adultStageWidth +
+                  (onFinalBoss ? 390 : 0) +
+                  (extraStageUnlocked && onExtraStage ? 360 : 0),
+              }}
+            >
               {/* Top Measure / Reference Ruler */}
               <div className="adult-rm-ruler" aria-hidden="true">
                 {rulerMarks.map((i) => (
@@ -581,6 +618,33 @@ export function AdultRoadmapView({
                   </button>
                 );
               })}
+
+              {onFinalBoss ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: model.adultStageWidth + 32,
+                    top: "52%",
+                    transform: "translateY(-50%)",
+                    zIndex: 4,
+                  }}
+                >
+                  <FinalBossCard theme={theme} stage="final-boss" variant="roadmap-node" onLaunch={onFinalBoss} />
+                </div>
+              ) : null}
+              {extraStageUnlocked && onExtraStage ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: model.adultStageWidth + 382,
+                    top: "52%",
+                    transform: "translateY(-50%)",
+                    zIndex: 4,
+                  }}
+                >
+                  <FinalBossCard theme={theme} stage="extra-stage" variant="roadmap-node" onLaunch={onExtraStage} />
+                </div>
+              ) : null}
             </div>
           </div>
 

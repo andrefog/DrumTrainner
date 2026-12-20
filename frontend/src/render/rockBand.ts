@@ -261,6 +261,8 @@ function drawNote3D(
         y: y - anchorHalfH,
         size: badgeSize,
         universal: paint.useUniversalStickingNotation,
+        leftHanded: paint.leftHanded,
+        locale: paint.locale,
         isInfantil: paint.theme === "infantil",
         alpha: badgeAlpha,
       });
