@@ -1,0 +1,386 @@
+import {
+  PRACTICE_START_MODE_HINT,
+  PRACTICE_START_MODE_IDS,
+  PRACTICE_START_MODE_LABEL,
+  WAIT_CHORD_MODE_HINT,
+  WAIT_CHORD_MODE_IDS,
+  WAIT_CHORD_MODE_LABEL,
+  type PracticeStartMode,
+  type WaitChallengeProgress,
+  type WaitChordMode,
+  type WaitStatus,
+} from "../../engine/waitMode";
+import { STAR_RULES } from "../../learn/stars";
+import type { ExperienceMode } from "../../theme/types";
+import { playMascotArt, playMascotLabel } from "../mascot/art";
+import type { MascotExpression, PlayMascotId } from "../mascot/mood";
+import { PlatinumStar } from "../PlatinumStar";
+
+/**
+ * Compact Mini-Game HUD bar rendered cleanly between the header and the dual rolling stage.
+ * Displays loop/lap progress, real-time accuracy bar with 30/60/90/100% star markers,
+ * combo streak, and (exclusively in `kids` experienceMode) the animated mascot reaction.
+ */
+export function WaitMiniGameHud({
+  status,
+  cycleIndex,
+  challenge,
+  experienceMode,
+  mascotId,
+  mascotExpression,
+  onFinishFreeSession,
+}: {
+  status: WaitStatus;
+  cycleIndex: number;
+  challenge: WaitChallengeProgress;
+  experienceMode: ExperienceMode;
+  mascotId: PlayMascotId;
+  mascotExpression: MascotExpression;
+  onFinishFreeSession?: () => void;
+}) {
+  const isKids = experienceMode === "kids";
+  const hasGoal = challenge.targetCycles != null;
+  const currentLap = hasGoal
+    ? Math.min(challenge.targetCycles!, Math.max(1, challenge.completedCycles + 1))
+    : cycleIndex + 1;
+  const accuracy = Math.max(0, Math.min(100, challenge.accuracy));
+  const canEndFree =
+    !hasGoal &&
+    challenge.judgedSteps > 0 &&
+    status !== "briefing" &&
+    status !== "finished" &&
+    onFinishFreeSession != null;
+
+  return (
+    <div className="wm-minigame-hud" aria-label="Progresso do mini-game">
+      <div className="wm-hud-progress">
+        <span className="wm-hud-lap">
+          {hasGoal
+            ? `Volta ${currentLap} / ${challenge.targetCycles}`
+            : `Volta #${currentLap}`}
+        </span>
+        {challenge.totalGoalSteps != null ? (
+          <span className="wm-hud-notes">
+            Notas {Math.min(challenge.judgedSteps, challenge.totalGoalSteps)} / {challenge.totalGoalSteps}
+          </span>
+        ) : challenge.judgedSteps > 0 ? (
+          <span className="wm-hud-notes">Notas: {challenge.judgedSteps}</span>
+        ) : (
+          <span className="wm-hud-notes">Loop contínuo</span>
+        )}
+      </div>
+
+      {/* Real-time accuracy meter with 1★ (30%), 2★ (60%), 3★ (90%) and ★ Platina (100%) markers */}
+      <div className="wm-hud-meter-wrap" aria-label={`Precisão atual: ${accuracy}%`}>
+        <div className="wm-hud-meter-track">
+          <div
+            className={`wm-hud-meter-fill${challenge.platinum && challenge.judgedSteps > 0 ? " is-platinum" : ""}`}
+            style={{ width: `${accuracy}%` }}
+          />
+          <span className="wm-hud-mark" style={{ left: `${STAR_RULES[1]}%` }} title="1★ (30%)">
+            <i />
+            <b>1★</b>
+          </span>
+          <span className="wm-hud-mark" style={{ left: `${STAR_RULES[2]}%` }} title="2★ (60%)">
+            <i />
+            <b>2★</b>
+          </span>
+          <span className="wm-hud-mark" style={{ left: `${STAR_RULES[3]}%` }} title="3★ (90%)">
+            <i />
+            <b>3★</b>
+          </span>
+        </div>
+        <div className="wm-hud-meter-value">
+          {challenge.platinum && challenge.judgedSteps > 0 ? (
+            <PlatinumStar size={20} />
+          ) : (
+            <span className="wm-hud-stars-mini" aria-hidden="true">
+              {[1, 2, 3].map((n) => (
+                <span key={n} className={n <= challenge.stars ? "is-lit" : ""}>
+                  ★
+                </span>
+              ))}
+            </span>
+          )}
+          <strong>{challenge.judgedSteps > 0 ? `${accuracy}%` : "—"}</strong>
+        </div>
+      </div>
+
+      <div className="wm-hud-right">
+        <span className={`wm-hud-combo${challenge.combo >= 4 ? " is-hot" : ""}`}>
+          Combo <strong>×{challenge.combo}</strong>
+        </span>
+
+        {canEndFree ? (
+          <button
+            type="button"
+            className="wm-hud-finish-btn"
+            onClick={onFinishFreeSession}
+          >
+            Encerrar
+          </button>
+        ) : null}
+
+        {isKids ? (
+          <div className="wm-hud-mascot" title={playMascotLabel(mascotId, mascotExpression)}>
+            <img
+              src={playMascotArt(mascotId, mascotExpression)}
+              alt={playMascotLabel(mascotId, mascotExpression)}
+              width={42}
+              height={42}
+            />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Clean pre-start Briefing / Rules Card overlaid on the parked dual rolling stage.
+ */
+export function WaitBriefingCard({
+  title,
+  barRangeLabel,
+  barCount,
+  targetCycles,
+  bpm,
+  chordMode,
+  startMode,
+  experienceMode,
+  mascotId,
+  onChordMode,
+  onStartMode,
+  onBpmDelta,
+  onStart,
+}: {
+  title: string;
+  barRangeLabel: string;
+  barCount: number;
+  targetCycles: number | null;
+  bpm: number;
+  chordMode: WaitChordMode;
+  startMode: PracticeStartMode;
+  experienceMode: ExperienceMode;
+  mascotId: PlayMascotId;
+  onChordMode: (next: WaitChordMode) => void;
+  onStartMode: (next: PracticeStartMode) => void;
+  onBpmDelta: (delta: number) => void;
+  onStart: () => void;
+}) {
+  const isKids = experienceMode === "kids";
+  const rangeSummary =
+    barCount === 1 ? `${barRangeLabel} em Loop` : `${barRangeLabel} em Loop`;
+
+  return (
+    <div className="wm-overlay-backdrop" role="dialog" aria-modal="false" aria-label="Regras do desafio">
+      <div className="wm-briefing-card">
+        <div className="wm-briefing-head">
+          {isKids ? (
+            <img
+              className="wm-briefing-mascot"
+              src={playMascotArt(mascotId, "animated")}
+              alt=""
+              width={56}
+              height={56}
+            />
+          ) : null}
+          <div className="wm-briefing-titles">
+            <span className="wm-briefing-badge">{rangeSummary}</span>
+            <h2 className="wm-briefing-title">{title}</h2>
+          </div>
+        </div>
+
+        {/* Challenge rule summary */}
+        <div className="wm-briefing-rule">
+          {targetCycles != null ? (
+            <>
+              <p className="wm-briefing-rule-text">
+                {isKids
+                  ? `Toque ${targetCycles} voltas seguidas para ganhar estrelas!`
+                  : `Meta do desafio: complete ${targetCycles} voltas seguidas do trecho.`}
+              </p>
+              <div className="wm-briefing-stars">
+                <span className="wm-rule-chip">★ 30%</span>
+                <span className="wm-rule-chip">★★ 60%</span>
+                <span className="wm-rule-chip">★★★ 90%</span>
+                <span className="wm-rule-chip is-platinum">★ Platina 100%</span>
+              </div>
+            </>
+          ) : (
+            <p className="wm-briefing-rule-text">
+              {isKids
+                ? "Loop contínuo sem parar! Pratique quantas voltas quiser e clique em Encerrar para ver seu placar."
+                : "Loop infinito contínuo dos compassos selecionados com precisão ao vivo. Encerre quando quiser ver o resumo."}
+            </p>
+          )}
+        </div>
+
+        {/* Quick touch-friendly (>= 44px) pre-start settings */}
+        <div className="wm-briefing-controls">
+          <div className="wm-briefing-row">
+            <span className="wm-briefing-label">Ritmo</span>
+            <div className="wm-seg" role="group" aria-label="Modo de execução">
+              {WAIT_CHORD_MODE_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={chordMode === id ? "is-on" : ""}
+                  aria-pressed={chordMode === id}
+                  title={WAIT_CHORD_MODE_HINT[id]}
+                  onClick={() => onChordMode(id)}
+                >
+                  {WAIT_CHORD_MODE_LABEL[id]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="wm-briefing-row">
+            <span className="wm-briefing-label">Início</span>
+            <div className="wm-seg is-start-mode" role="group" aria-label="Modo de início">
+              {PRACTICE_START_MODE_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={startMode === id ? "is-on" : ""}
+                  aria-pressed={startMode === id}
+                  title={PRACTICE_START_MODE_HINT[id]}
+                  onClick={() => onStartMode(id)}
+                >
+                  {id === "count-in" ? "Contagem (1-2-3-4)" : PRACTICE_START_MODE_LABEL[id]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="wm-briefing-row">
+            <span className="wm-briefing-label">Velocidade</span>
+            <div className="wm-bpm" role="group" aria-label="BPM do treino">
+              <button
+                type="button"
+                className="wm-bpm-btn"
+                aria-label="Diminuir BPM"
+                onClick={() => onBpmDelta(-5)}
+              >
+                −
+              </button>
+              <span className="wm-bpm-val">
+                {bpm} <small>BPM</small>
+              </span>
+              <button
+                type="button"
+                className="wm-bpm-btn"
+                aria-label="Aumentar BPM"
+                onClick={() => onBpmDelta(5)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" className="wm-briefing-cta" onClick={onStart}>
+          {startMode === "first-hit" ? "Começar (1º toque)" : "Começar com contagem"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mini-game completion / summary card (Learn goal reached or Free Loop ended).
+ */
+export function WaitResultCard({
+  title,
+  result,
+  experienceMode,
+  mascotId,
+  onReplay,
+  onBack,
+  backLabel,
+}: {
+  title: string;
+  result: WaitChallengeProgress;
+  experienceMode: ExperienceMode;
+  mascotId: PlayMascotId;
+  onReplay: () => void;
+  onBack: () => void;
+  backLabel: string;
+}) {
+  const isKids = experienceMode === "kids";
+  const mascotExpr: MascotExpression = result.platinum
+    ? "rock"
+    : result.stars >= 2
+      ? "animated"
+      : result.stars === 1
+        ? "normal"
+        : "nervous";
+
+  return (
+    <div className="wm-overlay-backdrop" role="dialog" aria-modal="false" aria-label="Resultado do desafio">
+      <div className={`wm-result-card${result.platinum ? " is-platinum" : ""}`}>
+        {isKids ? (
+          <img
+            className="wm-result-mascot"
+            src={playMascotArt(mascotId, mascotExpr)}
+            alt=""
+            width={68}
+            height={68}
+          />
+        ) : null}
+
+        <h2 className="wm-result-title">{title}</h2>
+
+        <div className="wm-result-stars">
+          {result.platinum ? (
+            <PlatinumStar size={44} showText />
+          ) : (
+            <span className="wm-pass-star-row wm-result-star-row" aria-label={`${result.stars} de 3 estrelas`}>
+              {[1, 2, 3].map((n) => (
+                <span key={n} className={n <= result.stars ? "is-lit" : ""}>
+                  ★
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+
+        <div className="wm-result-accuracy">{result.accuracy}%</div>
+
+        <div className="wm-result-grid">
+          <div className="wm-result-stat is-perfect">
+            <strong>{result.perfect}</strong>
+            <span>Perfeito</span>
+          </div>
+          <div className="wm-result-stat is-good">
+            <strong>{result.good}</strong>
+            <span>Bom</span>
+          </div>
+          <div className="wm-result-stat is-poor">
+            <strong>{result.poor}</strong>
+            <span>Ruim</span>
+          </div>
+          <div className="wm-result-stat is-miss">
+            <strong>{result.miss}</strong>
+            <span>Errou</span>
+          </div>
+        </div>
+
+        <p className="wm-result-meta">
+          Voltas: {result.completedCycles}
+          {result.targetCycles != null ? ` / ${result.targetCycles}` : ""} · Combo máx.: ×{result.maxCombo}
+        </p>
+
+        <div className="wm-result-actions">
+          <button type="button" className="wm-briefing-cta" onClick={onReplay}>
+            Tocar de novo
+          </button>
+          <button type="button" className="wm-result-secondary" onClick={onBack}>
+            {backLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

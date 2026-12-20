@@ -226,7 +226,16 @@ export const SheetView = memo(function SheetView({
             onSelect(from, to);
             onSeek?.(from, true);
           } else {
-            onSeek?.(state.startMin, false);
+            const alreadySelectedSameBar =
+              selection != null &&
+              Math.min(selection.start, selection.end) === state.startMin &&
+              Math.max(selection.start, selection.end) === state.startMax;
+            if (alreadySelectedSameBar) {
+              onSeek?.(state.startMin, false);
+            } else {
+              onSelect(state.startMin, state.startMax);
+              onSeek?.(state.startMin, true);
+            }
           }
         }}
         onPointerCancel={() => {

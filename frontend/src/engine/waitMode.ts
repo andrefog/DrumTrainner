@@ -8,9 +8,30 @@ import { tendencyLabel, type SessionSummary } from "../judge/scoring";
 import { accuracyOf, isPlatinumAccuracy, starsFor } from "../learn/stars";
 import type { StarRating } from "../learn/types";
 import type { StickingOrigin } from "../notation/sticking";
+import type { PracticeStartMode } from "../prefs/uiPrefs";
 import { LANE_ORDER } from "../render/laneLayout";
+import { countInClicks, countInSpanBeats, type CountInStyle } from "../train/countIn";
 import type { Hand, Judgment, PieceId } from "../types/score";
+import {
+  collectRollingLoopWindow,
+  type PieceJudgmentEntry,
+  type RollingWindowResult,
+} from "./rollingLoopWindow";
 import type { WaitPassage, WaitPassageNote } from "./waitPassage";
+
+export type { PracticeStartMode };
+export type WaitStartMode = PracticeStartMode | "immediate";
+export type WaitCountInStyle = Exclude<CountInStyle, "off">;
+
+export const PRACTICE_START_MODE_IDS: readonly PracticeStartMode[] = ["count-in", "first-hit"];
+export const PRACTICE_START_MODE_LABEL: Record<PracticeStartMode, string> = {
+  "count-in": "Contagem",
+  "first-hit": "1º toque",
+};
+export const PRACTICE_START_MODE_HINT: Record<PracticeStartMode, string> = {
+  "count-in": "Contagem (1, 2, 1-2-3-4) antes de começar",
+  "first-hit": "Começa direto ao tocar a 1ª nota",
+};
 
 export type WaitDifficulty = "beginner" | "intermediate" | "full";
 /**
@@ -22,7 +43,32 @@ export type WaitDifficulty = "beginner" | "intermediate" | "full";
  *   and playback continues uninterrupted.
  */
 export type WaitChordMode = "free" | "together";
-export type WaitStatus = "ready" | "playing" | "waiting";
+export type WaitStatus =
+  | "briefing"
+  | "ready"
+  | "counting_in"
+  | "armed"
+  | "playing"
+  | "waiting"
+  | "finished";
+
+export type WaitChallengeProgress = {
+  readonly targetCycles: number | null;
+  readonly completedCycles: number;
+  readonly judgedSteps: number;
+  readonly totalGoalSteps: number | null;
+  readonly perfect: number;
+  readonly good: number;
+  readonly poor: number;
+  readonly miss: number;
+  readonly wrongHits: number;
+  readonly combo: number;
+  readonly maxCombo: number;
+  readonly accuracy: number;
+  readonly stars: StarRating;
+  readonly platinum: boolean;
+  readonly averageMs: number;
+};
 
 export const WAIT_DIFFICULTY_IDS: readonly WaitDifficulty[] = ["beginner", "intermediate", "full"];
 export const WAIT_DIFFICULTY_LABEL: Record<WaitDifficulty, string> = {
@@ -84,9 +130,15 @@ export type WaitEngineOptions = {
   bpm?: number;
   difficulty?: WaitDifficulty;
   chordMode?: WaitChordMode;
+  startMode?: WaitStartMode;
+  countInStyle?: WaitCountInStyle;
   hitWindowPreset?: HitWindowPresetId;
   enabledPieces?: ReadonlySet<PieceId>;
   metronome?: boolean;
+  /** When true, engine boots in `briefing` (pre-start rules overlay) with clock frozen. */
+  initialBriefing?: boolean;
+  /** Fixed cycle goal for Learn mini-games (e.g. 4 loops); null/omitted = infinite free loop. */
+  targetCycles?: number | null;
   /** Maximum spread (seconds) between pieces of a chord in "together" mode. */
   togetherWindowSec?: number;
   /** Minimum MIDI velocity accepted (filters ultra-low electrical noise). */
@@ -131,11 +183,16 @@ export type WaitPassReport = {
 
 export type WaitSnapshot = {
   status: WaitStatus;
+  startMode: WaitStartMode;
+  countInStyle: WaitCountInStyle;
+  countInLabel: string | null;
   pageIndex: number;
   pageCount: number;
   playheadBeat: number;
-  /** Monotonic beat across all loop cycles (never resets on wrap). */
+  /** Monotonic beat across all loop cycles (negative during count-in, never resets on wrap). */
   continuousBeat: number;
+  /** Monotonic timeline position in seconds (`continuousBeat * 60 / bpm`). */
+  continuousTimeSec: number;
   /** Active 0-based loop cycle index derived from `continuousBeat`. */
   cycleIndex: number;
   bpm: number;
@@ -144,6 +201,9 @@ export type WaitSnapshot = {
   hitWindowPreset: HitWindowPresetId;
   metronome: boolean;
   waitingStepId: number | null;
+  armedPieces: readonly PieceId[];
+  armedWrongPiece: PieceId | null;
+  armedHintSeq: number;
   pendingPieces: readonly PieceId[];
   satisfiedPieces: readonly PieceId[];
   completedStepIds: ReadonlySet<number>;
@@ -154,6 +214,8 @@ export type WaitSnapshot = {
   judgmentSeq: number;
   completedPasses: number;
   lastPassReport: WaitPassReport | null;
+  challenge: WaitChallengeProgress;
+  challengeResult: WaitChallengeProgress | null;
   revision: number;
 };
 
@@ -175,9 +237,12 @@ export function computeWaitPassAccuracy(input: {
   });
 }
 
-/** Converts a completed WaitMode pass into a canonical SessionSummary for Learn & Drills persistence. */
-export function waitPassToSessionSummary(report: WaitPassReport): SessionSummary {
+/** Converts a completed WaitMode pass or challenge into a canonical SessionSummary for Learn & Drills persistence. */
+export function waitPassToSessionSummary(
+  report: WaitPassReport | WaitChallengeProgress,
+): SessionSummary {
   const hits = report.perfect + report.good + report.poor;
+  const maxCombo = "maxCombo" in report ? report.maxCombo : hits;
   return {
     score: report.perfect * 100 + report.good * 50 + report.poor * 25,
     accuracy: report.accuracy,
@@ -185,7 +250,7 @@ export function waitPassToSessionSummary(report: WaitPassReport): SessionSummary
     good: report.good,
     poor: report.poor,
     miss: report.miss,
-    maxCombo: hits,
+    maxCombo,
     averageMs: report.averageMs,
     tendency: tendencyLabel(report.averageMs),
   };
@@ -213,6 +278,14 @@ type WaitStepInstance = {
   judgment: Judgment | null;
   waited: boolean;
   partialHits: Map<PieceId, PartialPieceHit>;
+  pieceJudgments: Map<PieceId, PieceJudgmentEntry>;
+};
+
+type ScheduledCountInBeat = {
+  readonly beat: number;
+  readonly label: string;
+  readonly accent: boolean;
+  scheduled: boolean;
 };
 
 type CycleStats = {
@@ -286,6 +359,8 @@ export class WaitModeEngine {
   private _bpm: number;
   private _difficulty: WaitDifficulty;
   private _chordMode: WaitChordMode;
+  private _startMode: WaitStartMode;
+  private _countInStyle: WaitCountInStyle;
   private _hitWindowPreset: HitWindowPresetId;
   private _enabledPieces: Set<PieceId>;
   private _metronome: boolean;
@@ -295,12 +370,24 @@ export class WaitModeEngine {
   private _pages: WaitPage[] = [];
   private _allSteps: WaitStep[] = [];
   private _status: WaitStatus = "ready";
-  /** Monotonic beat advancing continuously across loop cycles (`0 -> loopLen -> 2*loopLen -> ...`). */
+  /** Monotonic beat advancing continuously across loop cycles (`-countIn -> 0 -> loopLen -> 2*loopLen -> ...`). */
   private _continuousBeat = 0;
   private _lastTickSec: number | null = null;
+  /** AudioContext time corresponding to continuous beat 0 once anchored (`nowSec - firstNoteTimeSec`). */
+  private _anchorAudioTimeSec: number | null = null;
   private _waitingInstanceId: string | null = null;
   /** Exact AudioContext time when the playhead reached the awaited instance's Hit Line in Junto mode. */
   private _waitingExpectedSec: number | null = null;
+  /** Armed instance awaiting the first valid drum hit in `first-hit` mode. */
+  private _armedInstanceId: string | null = null;
+  private _armedWrongPiece: PieceId | null = null;
+  private _armedHintSeq = 0;
+  /** Grace window for remaining voices of an opening simultaneous chord in `first-hit` mode. */
+  private _initialChordGraceInstanceId: string | null = null;
+  private _initialChordAnchorSec: number | null = null;
+  /** Negative-beat count-in clicks when `startMode === "count-in"`. */
+  private _countInQueue: ScheduledCountInBeat[] = [];
+  private _countInLabel: string | null = null;
 
   /** Sliding window of materialized cycles: always keeps `[cycle - 1, cycle, cycle + 1]`. */
   private _cycles = new Map<number, WaitStepInstance[]>();
@@ -320,6 +407,17 @@ export class WaitModeEngine {
 
   private _completedPasses = 0;
   private _lastPassReport: WaitPassReport | null = null;
+  private readonly _targetCycles: number | null;
+  private _sessionPerfect = 0;
+  private _sessionGood = 0;
+  private _sessionPoor = 0;
+  private _sessionMiss = 0;
+  private _sessionWrongHits = 0;
+  private _sessionDeltaSumMs = 0;
+  private _sessionDeltaCount = 0;
+  private _combo = 0;
+  private _maxCombo = 0;
+  private _challengeResult: WaitChallengeProgress | null = null;
 
   constructor(passage: WaitPassage, options: WaitEngineOptions = {}) {
     this.passage = passage;
@@ -328,8 +426,14 @@ export class WaitModeEngine {
     this._bpm = clampWaitBpm(options.bpm ?? passage.bpm);
     this._difficulty = options.difficulty ?? "full";
     this._chordMode = options.chordMode ?? "together";
+    this._startMode = options.startMode ?? "immediate";
+    this._countInStyle = options.countInStyle ?? "classic";
     this._hitWindowPreset = options.hitWindowPreset ?? DEFAULT_HIT_WINDOW_PRESET;
     this._metronome = options.metronome ?? false;
+    this._targetCycles =
+      options.targetCycles != null && Number.isFinite(options.targetCycles) && options.targetCycles >= 1
+        ? Math.round(options.targetCycles)
+        : null;
     this.togetherWindowSec = options.togetherWindowSec ?? DEFAULT_TOGETHER_WINDOW_SEC;
     this.minVelocity = options.minVelocity ?? DEFAULT_MIN_VELOCITY;
 
@@ -342,6 +446,13 @@ export class WaitModeEngine {
       : new Set(LANE_ORDER);
 
     this.rebuildPages();
+    if (options.initialBriefing) {
+      this._status = "briefing";
+    }
+    if (this._startMode === "first-hit") {
+      const first = this.findFirstRequiredInstance(0);
+      if (first) this._continuousBeat = first.absBeat;
+    }
   }
 
   get pages(): readonly WaitPage[] {
@@ -350,6 +461,39 @@ export class WaitModeEngine {
 
   get continuousBeat(): number {
     return this._continuousBeat;
+  }
+
+  get continuousTimeSec(): number {
+    return this._continuousBeat * (60 / this._bpm);
+  }
+
+  get anchorAudioTimeSec(): number | null {
+    return this._anchorAudioTimeSec;
+  }
+
+  get startMode(): WaitStartMode {
+    return this._startMode;
+  }
+
+  get countInStyle(): WaitCountInStyle {
+    return this._countInStyle;
+  }
+
+  get countInLabel(): string | null {
+    return this._countInLabel;
+  }
+
+  get armedPieces(): readonly PieceId[] {
+    if (this._status !== "armed" || !this._armedInstanceId) return EMPTY_PIECE_LIST;
+    return this._instanceById.get(this._armedInstanceId)?.step.required ?? EMPTY_PIECE_LIST;
+  }
+
+  get armedInstanceId(): string | null {
+    return this._armedInstanceId;
+  }
+
+  get waitingInstanceId(): string | null {
+    return this._waitingInstanceId;
   }
 
   get cycleIndex(): number {
@@ -412,45 +556,149 @@ export class WaitModeEngine {
     this.bump();
   }
 
+  /** Switch between `count-in`, `first-hit`, or `immediate` start behavior. */
+  setStartMode(mode: WaitStartMode, nowSec?: number) {
+    if (this._startMode === mode) return;
+    this._startMode = mode;
+    if (this._status === "armed" && mode === "count-in" && nowSec != null) {
+      this.enterCountIn(nowSec);
+      this.bump();
+      return;
+    }
+    if (this._status === "counting_in" && mode === "first-hit") {
+      this.enterArmed(nowSec);
+      this.bump();
+      return;
+    }
+    if (this._status === "ready" || this._status === "briefing") {
+      if (mode === "first-hit") {
+        const first = this.findFirstRequiredInstance(0);
+        this._continuousBeat = first ? first.absBeat : 0;
+      } else {
+        this._continuousBeat = 0;
+      }
+    }
+    this.bump();
+  }
+
+  setCountInStyle(style: WaitCountInStyle) {
+    if (this._countInStyle === style) return;
+    this._countInStyle = style;
+    this.bump();
+  }
+
+  get targetCycles(): number | null {
+    return this._targetCycles;
+  }
+
+  /** Confirm the pre-start briefing card (or replay from finished) and enter `armed` or `counting_in`. */
+  beginFromBriefing(nowSec: number) {
+    this.resetSessionCounters();
+    this._status = "ready";
+    this.play(nowSec);
+  }
+
+  /** Finish an active free-loop session on demand to inspect the mini-game summary. */
+  finishSession() {
+    if (this._status === "finished") return;
+    this._waitingInstanceId = null;
+    this._waitingExpectedSec = null;
+    this._armedInstanceId = null;
+    this._armedWrongPiece = null;
+    this._initialChordGraceInstanceId = null;
+    this._initialChordAnchorSec = null;
+    this._countInQueue = [];
+    this._countInLabel = null;
+    this._lastTickSec = null;
+    this._challengeResult = this.buildChallengeProgress();
+    this._status = "finished";
+    this.bump();
+  }
+
   /** Start or resume playback anchored at `nowSec` (`AudioContext.currentTime`). */
   play(nowSec: number) {
-    if (this._status === "playing") return;
+    if (
+      this._status === "playing" ||
+      this._status === "counting_in" ||
+      this._status === "armed"
+    ) {
+      return;
+    }
+    if (this._status === "briefing" || this._status === "finished") {
+      this.beginFromBriefing(nowSec);
+      return;
+    }
     if (this._status === "waiting") {
       this._lastTickSec = nowSec;
       return;
     }
+    if (this._startMode === "count-in") {
+      this.enterCountIn(nowSec);
+      this.bump();
+      return;
+    }
+    if (this._startMode === "first-hit") {
+      this.enterArmed(nowSec);
+      this.bump();
+      return;
+    }
     this._status = "playing";
     this._lastTickSec = nowSec;
+    this._anchorAudioTimeSec = nowSec - this._continuousBeat * (60 / this._bpm);
     this._nextMetroBeat = Math.ceil(this._continuousBeat - 1e-6);
     this.ensureWindow(this.cycleIndex);
     this.bump();
   }
 
-  /** Pause playback in place. */
+  /** Pause playback cleanly (cancels active count-in or armed state back to ready). */
   pause() {
-    if (this._status === "ready") return;
+    if (this._status === "ready" || this._status === "briefing" || this._status === "finished") {
+      return;
+    }
+    const wasCountIn = this._status === "counting_in";
     this._status = "ready";
     this._waitingInstanceId = null;
     this._waitingExpectedSec = null;
+    this._armedInstanceId = null;
+    this._armedWrongPiece = null;
+    this._initialChordGraceInstanceId = null;
+    this._initialChordAnchorSec = null;
+    this._countInQueue = [];
+    this._countInLabel = null;
     this._lastTickSec = null;
+    if (wasCountIn) {
+      this._continuousBeat = 0;
+    }
     this.bump();
   }
 
-  /** Restart from cycle 0, page 0, beat 0. If `keepPlaying` is true, stays running from `nowSec`. */
+  /** Restart from cycle 0. If `keepPlaying` is true, restarts honoring the active `startMode`. */
   restart(nowSec?: number, keepPlaying = false) {
-    this._continuousBeat = 0;
     this._waitingInstanceId = null;
     this._waitingExpectedSec = null;
+    this._armedInstanceId = null;
+    this._armedWrongPiece = null;
+    this._initialChordGraceInstanceId = null;
+    this._initialChordAnchorSec = null;
+    this._countInQueue = [];
+    this._countInLabel = null;
+    this._anchorAudioTimeSec = null;
+    this._continuousBeat = 0;
+    this.resetSessionCounters();
     this.resetWindowState();
     this._lastJudgment = null;
     this._lastDeltaMs = 0;
     this._nextMetroBeat = 0;
     if (keepPlaying && nowSec != null) {
-      this._status = "playing";
-      this._lastTickSec = nowSec;
-    } else {
       this._status = "ready";
-      this._lastTickSec = null;
+      this.play(nowSec);
+      return;
+    }
+    this._status = "ready";
+    this._lastTickSec = null;
+    if (this._startMode === "first-hit") {
+      const first = this.findFirstRequiredInstance(0);
+      if (first) this._continuousBeat = first.absBeat;
     }
     this.bump();
   }
@@ -505,7 +753,7 @@ export class WaitModeEngine {
     if (this._difficulty === next) return;
     this._difficulty = next;
     this.rebuildPages();
-    this.reconcileWaitState(nowSec);
+    this.reconcileArmedOrWait(nowSec);
     this.bump();
   }
 
@@ -523,7 +771,7 @@ export class WaitModeEngine {
       this._lastTickSec = nowSec ?? this._lastTickSec;
       this._nextMetroBeat = Math.floor(this._continuousBeat) + 1;
     } else {
-      this.reconcileWaitState(nowSec);
+      this.reconcileArmedOrWait(nowSec);
     }
     this.bump();
   }
@@ -534,15 +782,46 @@ export class WaitModeEngine {
     if (enabled) this._enabledPieces.add(piece);
     else this._enabledPieces.delete(piece);
     this.rebuildPages();
-    this.reconcileWaitState(nowSec);
+    this.reconcileArmedOrWait(nowSec);
     this.bump();
   }
 
   /**
+   * Returns continuously ordered visible steps and bar/beat/cycle-boundary markers
+   * for the rolling 5-line percussion staff across `[continuousTimeSec - pastSec, continuousTimeSec + lookaheadSec]`.
+   */
+  getRollingWindow(lookaheadSec: number, pastSec = 1.2): RollingWindowResult {
+    return collectRollingLoopWindow({
+      allSteps: this._allSteps,
+      instancesByCycle: this._cycles,
+      passageTotalBeats: this.passageTotalBeats,
+      beatsPerBar: this.passage.beatsPerBar,
+      sourceStartBar: this.passage.sourceStartBar,
+      bpm: this._bpm,
+      continuousBeat: this._continuousBeat,
+      lookaheadSec,
+      pastSec,
+    });
+  }
+
+  /**
    * Advance the monotonic continuous timeline using `AudioContext.currentTime`.
-   * Returns true if discrete UI state (status/page/cycle/wait/judgment) changed.
+   * Returns true if discrete UI state (status/page/cycle/wait/judgment/countIn) changed.
    */
   advance(nowSec: number): boolean {
+    // BRIEFING / FINISHED / ARMED: clock stays frozen; zero misses ever!
+    if (
+      this._status === "briefing" ||
+      this._status === "finished" ||
+      this._status === "armed"
+    ) {
+      return false;
+    }
+
+    if (this._status === "counting_in") {
+      return this.advanceCountIn(nowSec);
+    }
+
     if (this._status === "waiting") {
       if (this._chordMode === "together" && this._waitingInstanceId != null) {
         const inst = this._instanceById.get(this._waitingInstanceId);
@@ -554,7 +833,51 @@ export class WaitModeEngine {
       return false;
     }
     if (this._status !== "playing") return false;
+    return this.advancePlaying(nowSec);
+  }
 
+  private advanceCountIn(nowSec: number): boolean {
+    if (this._lastTickSec == null) {
+      this._lastTickSec = nowSec;
+      return false;
+    }
+    const prevTickSec = this._lastTickSec;
+    const dt = Math.max(0, nowSec - prevTickSec);
+    this._lastTickSec = nowSec;
+    if (dt === 0) return false;
+
+    const beatsPerSec = this._bpm / 60;
+    const prevBeat = this._continuousBeat;
+    const targetBeat = prevBeat + dt * beatsPerSec;
+
+    if (targetBeat < 0) {
+      this._continuousBeat = targetBeat;
+      const nextLabel = this.resolveCountInLabel(targetBeat);
+      if (nextLabel !== this._countInLabel) {
+        this._countInLabel = nextLabel;
+        this.bump();
+        return true;
+      }
+      return false;
+    }
+
+    // Crossed beat 0 -> transition seamlessly from count-in into playing cycle 0!
+    const downbeatSec = prevTickSec + Math.max(0, 0 - prevBeat) / beatsPerSec;
+    this._status = "playing";
+    this._countInLabel = null;
+    this._countInQueue = [];
+    this._continuousBeat = 0;
+    this._lastTickSec = downbeatSec;
+    this._anchorAudioTimeSec = downbeatSec;
+
+    if (nowSec > downbeatSec + 1e-7) {
+      this.advancePlaying(nowSec);
+    }
+    this.bump();
+    return true;
+  }
+
+  private advancePlaying(nowSec: number): boolean {
     if (this._lastTickSec == null) {
       this._lastTickSec = nowSec;
       return false;
@@ -576,10 +899,30 @@ export class WaitModeEngine {
     // Ensure sliding window covers cycles up through targetCycle + 1 (without prematurely pruning prevCycle - 1).
     this.materializeThrough(targetCycle + 1);
 
+    // Check expiration of opening simultaneous-chord grace window in first-hit mode
+    if (this._initialChordGraceInstanceId != null) {
+      const graceInst = this._instanceById.get(this._initialChordGraceInstanceId);
+      if (!graceInst || graceInst.judged) {
+        this._initialChordGraceInstanceId = null;
+        this._initialChordAnchorSec = null;
+      } else {
+        const elapsed = nowSec - (this._initialChordAnchorSec ?? nowSec);
+        const graceLimit = this._chordMode === "together" ? Math.min(this.togetherWindowSec, poorSec) : poorSec;
+        if (elapsed > graceLimit) {
+          this.finalizeInstance(graceInst, "miss", elapsed * 1000);
+          this._initialChordGraceInstanceId = null;
+          this._initialChordAnchorSec = null;
+          changed = true;
+        }
+      }
+    }
+
     if (this._chordMode === "together") {
       // JUNTO MODE: walk unrolled instances in continuous order, freezing seamlessly across wraps.
       for (const inst of this._windowInstances) {
         if (inst.step.required.length === 0 || inst.judged) continue;
+        if (this._targetCycles != null && inst.cycle >= this._targetCycles) continue;
+        if (inst.instanceId === this._initialChordGraceInstanceId) continue;
         if (inst.absBeat < prevBeat - 1e-4) continue;
         if (inst.absBeat <= targetBeat + 1e-6) {
           const hitLineReachedSec = prevTickSec + Math.max(0, inst.absBeat - prevBeat) / beatsPerSec;
@@ -611,9 +954,14 @@ export class WaitModeEngine {
       // remains hittable for its full `poorMs` late window even after the playhead enters `cycleIndex`!
       for (const inst of this._windowInstances) {
         if (inst.step.required.length === 0 || inst.judged) continue;
+        if (this._targetCycles != null && inst.cycle >= this._targetCycles) continue;
         const lateSec = (targetBeat - inst.absBeat) / beatsPerSec;
         if (lateSec > poorSec) {
           this.finalizeInstance(inst, "miss", lateSec * 1000);
+          if (inst.instanceId === this._initialChordGraceInstanceId) {
+            this._initialChordGraceInstanceId = null;
+            this._initialChordAnchorSec = null;
+          }
           changed = true;
         }
       }
@@ -637,9 +985,9 @@ export class WaitModeEngine {
   }
 
   /**
-   * Process an incoming drum hit (MIDI, keyboard, gamepad, or piece gutter tap).
-   * Searches the entire 3-cycle sliding window (`cycle - 1`, `cycle`, `cycle + 1`) so hits
-   * slightly early, right on, or slightly late across a loop wrap are always matched cleanly.
+   * Process an incoming drum hit (MIDI, keyboard, gamepad, or piece strip tap).
+   * Handles `armed` (`first-hit` anchor + single/chord validation), `counting_in` (early downbeat),
+   * and normal `playing`/`waiting` across the 3-cycle sliding window.
    */
   registerHit(piece: PieceId, velocity: number, nowSec: number): WaitHitResult {
     if (velocity < this.minVelocity) {
@@ -653,6 +1001,23 @@ export class WaitModeEngine {
         judgment: null,
         deltaMs: null,
       };
+    }
+
+    if (this._status === "briefing" || this._status === "finished") {
+      return {
+        accepted: true,
+        matchedStepId: null,
+        matchedInstanceId: null,
+        matchedCycle: null,
+        releasedWait: false,
+        completedStep: false,
+        judgment: null,
+        deltaMs: null,
+      };
+    }
+
+    if (this._status === "armed") {
+      return this.registerArmedHit(piece, nowSec);
     }
 
     const target = this.targetInstanceForHit(piece, nowSec);
@@ -673,6 +1038,7 @@ export class WaitModeEngine {
     if (!instance.step.required.includes(piece)) {
       if (this._status === "playing" || this._status === "waiting") {
         this.statsForCycle(instance.cycle).wrongHits += 1;
+        this._sessionWrongHits += 1;
       }
       return {
         accepted: true,
@@ -689,7 +1055,9 @@ export class WaitModeEngine {
     if (this._chordMode === "together") {
       this.pruneInstanceHits(instance, nowSec);
     }
+    const pieceJudgment = classifyHitDelta(deltaMs, this._hitWindowPreset);
     instance.partialHits.set(piece, { timeSec: nowSec, deltaMs });
+    instance.pieceJudgments.set(piece, { judgment: pieceJudgment, deltaMs: Math.round(deltaMs) });
 
     const complete = this.isInstanceSatisfied(instance, nowSec);
     let releasedWait = false;
@@ -704,6 +1072,10 @@ export class WaitModeEngine {
         : this.resolveInstanceDeltaMs(instance, deltaMs);
       judgment = classifyHitDelta(finalDeltaMs, this._hitWindowPreset);
       this.finalizeInstance(instance, judgment, finalDeltaMs);
+      if (instance.instanceId === this._initialChordGraceInstanceId) {
+        this._initialChordGraceInstanceId = null;
+        this._initialChordAnchorSec = null;
+      }
 
       if (wasWaitingThisInstance) {
         // Temporal anchor reset: resume strictly from `nowSec` at `instance.absBeat` so the time
@@ -713,7 +1085,8 @@ export class WaitModeEngine {
         this._waitingExpectedSec = null;
         this._continuousBeat = instance.absBeat;
         this._lastTickSec = nowSec;
-        this._nextMetroBeat = Math.floor(instance.absBeat) + 1;
+        this._anchorAudioTimeSec = nowSec - instance.absBeat * (60 / this._bpm);
+        this._nextMetroBeat = Math.floor(instance.absBeat + 1e-6) + 1;
         releasedWait = true;
       }
 
@@ -734,24 +1107,122 @@ export class WaitModeEngine {
     };
   }
 
+  private registerArmedHit(piece: PieceId, nowSec: number): WaitHitResult {
+    const inst = this._armedInstanceId ? this._instanceById.get(this._armedInstanceId) : null;
+    if (!inst) {
+      return {
+        accepted: true,
+        matchedStepId: null,
+        matchedInstanceId: null,
+        matchedCycle: null,
+        releasedWait: false,
+        completedStep: false,
+        judgment: null,
+        deltaMs: null,
+      };
+    }
+
+    // Wrong piece while armed: ignore for start & scoring, emit gentle hint without dirtying score.
+    if (!inst.step.required.includes(piece)) {
+      this._armedWrongPiece = piece;
+      this._armedHintSeq += 1;
+      this.bump();
+      return {
+        accepted: true,
+        matchedStepId: null,
+        matchedInstanceId: null,
+        matchedCycle: null,
+        releasedWait: false,
+        completedStep: false,
+        judgment: null,
+        deltaMs: null,
+      };
+    }
+
+    // Valid opening strike! Anchor clock right now at `nowSec - firstNoteTimeSec`.
+    const secPerBeat = 60 / this._bpm;
+    const firstNoteTimeSec = inst.absBeat * secPerBeat;
+    this._armedWrongPiece = null;
+    this._armedInstanceId = null;
+    this._status = "playing";
+    this._continuousBeat = inst.absBeat;
+    this._anchorAudioTimeSec = nowSec - firstNoteTimeSec;
+    this._lastTickSec = nowSec;
+    // Schedule metronome strictly from the NEXT beat after the anchor (zero double-click on 1st hit!).
+    this._nextMetroBeat = Math.floor(inst.absBeat + 1e-6) + 1;
+
+    inst.partialHits.set(piece, { timeSec: nowSec, deltaMs: 0 });
+    inst.pieceJudgments.set(piece, { judgment: "perfect", deltaMs: 0 });
+
+    const complete = this.isInstanceSatisfied(inst, nowSec);
+    if (complete) {
+      this.finalizeInstance(inst, "perfect", 0);
+      this._initialChordGraceInstanceId = null;
+      this._initialChordAnchorSec = null;
+    } else {
+      // Simultaneous opening chord (e.g. kick + hihat_closed): anchor is live, remaining voices stay eligible!
+      this._initialChordGraceInstanceId = inst.instanceId;
+      this._initialChordAnchorSec = nowSec;
+      this._lastJudgment = "perfect";
+      this._lastDeltaMs = 0;
+      this._judgmentSeq += 1;
+    }
+
+    this.bump();
+    return {
+      accepted: true,
+      matchedStepId: inst.step.id,
+      matchedInstanceId: inst.instanceId,
+      matchedCycle: inst.cycle,
+      releasedWait: true,
+      completedStep: complete,
+      judgment: "perfect",
+      deltaMs: 0,
+    };
+  }
+
   /**
-   * Collect upcoming Web Audio metronome clicks inside `[nowSec, nowSec + lookaheadSec]`
-   * on the monotonic continuous timeline (zero double-clicks or hiccups across loop wraps).
+   * Collect upcoming Web Audio metronome / count-in clicks inside `[nowSec, nowSec + lookaheadSec]`
+   * on the monotonic continuous timeline (zero double-clicks or hiccups across loop wraps or first-hit).
    */
   collectMetronomeClicks(nowSec: number, lookaheadSec: number): WaitMetronomeClick[] {
-    if (!this._metronome || this._status !== "playing") return [];
+    if (
+      this._status === "briefing" ||
+      this._status === "finished" ||
+      this._status === "armed" ||
+      this._status === "ready" ||
+      this._status === "waiting"
+    ) {
+      return [];
+    }
+
     const secPerBeat = 60 / this._bpm;
     const clicks: WaitMetronomeClick[] = [];
     const baseBeat = this._continuousBeat;
     const horizonBeat = baseBeat + lookaheadSec / secPerBeat;
 
-    this.materializeThrough(this.cycleForBeat(horizonBeat) + 1);
+    if (this._status === "counting_in") {
+      for (const click of this._countInQueue) {
+        if (click.scheduled) continue;
+        if (click.beat <= horizonBeat + 1e-6) {
+          click.scheduled = true;
+          const whenSec = Math.max(nowSec, nowSec + (click.beat - baseBeat) * secPerBeat);
+          clicks.push({ whenSec, accent: click.accent, beat: click.beat });
+        }
+      }
+      if (!this._metronome || horizonBeat < -1e-6) return clicks;
+    } else if (!this._metronome) {
+      return [];
+    }
+
+    this.materializeThrough(this.cycleForBeat(Math.max(0, horizonBeat)) + 1);
 
     // In Junto mode, do not schedule clicks past an upcoming unjudged instance that could freeze playhead.
     let stopBeat = Number.POSITIVE_INFINITY;
     if (this._chordMode === "together") {
       for (const inst of this._windowInstances) {
         if (inst.step.required.length === 0 || inst.judged) continue;
+        if (inst.instanceId === this._initialChordGraceInstanceId) continue;
         if (inst.absBeat >= baseBeat - 1e-4) {
           stopBeat = inst.absBeat;
           break;
@@ -781,6 +1252,10 @@ export class WaitModeEngine {
     const waitingInst = this._waitingInstanceId
       ? this._instanceById.get(this._waitingInstanceId) ?? null
       : null;
+    const armedInst =
+      this._status === "armed" && this._armedInstanceId
+        ? this._instanceById.get(this._armedInstanceId) ?? null
+        : null;
 
     const satisfiedPieces: PieceId[] = [];
     const pendingPieces: PieceId[] = [];
@@ -789,6 +1264,8 @@ export class WaitModeEngine {
         if (waitingInst.partialHits.has(piece)) satisfiedPieces.push(piece);
         else pendingPieces.push(piece);
       }
+    } else if (armedInst) {
+      pendingPieces.push(...armedInst.step.required);
     }
 
     // Derive per-step visual state for the active page:
@@ -808,10 +1285,14 @@ export class WaitModeEngine {
 
     return {
       status: this._status,
+      startMode: this._startMode,
+      countInStyle: this._countInStyle,
+      countInLabel: this._countInLabel,
       pageIndex: proj.pageIndex,
       pageCount: this._pages.length,
       playheadBeat: proj.pageBeat,
       continuousBeat: this._continuousBeat,
+      continuousTimeSec: this.continuousTimeSec,
       cycleIndex: proj.cycle,
       bpm: this._bpm,
       difficulty: this._difficulty,
@@ -819,6 +1300,9 @@ export class WaitModeEngine {
       hitWindowPreset: this._hitWindowPreset,
       metronome: this._metronome,
       waitingStepId: waitingInst ? waitingInst.step.id : null,
+      armedPieces: armedInst ? [...armedInst.step.required] : [],
+      armedWrongPiece: this._armedWrongPiece,
+      armedHintSeq: this._armedHintSeq,
       pendingPieces,
       satisfiedPieces,
       completedStepIds,
@@ -829,6 +1313,8 @@ export class WaitModeEngine {
       judgmentSeq: this._judgmentSeq,
       completedPasses: this._completedPasses,
       lastPassReport: this._lastPassReport,
+      challenge: this.buildChallengeProgress(),
+      challengeResult: this._challengeResult,
       revision: this._revision,
     };
   }
@@ -915,6 +1401,90 @@ export class WaitModeEngine {
     }
   }
 
+  private enterCountIn(nowSec: number) {
+    const span = countInSpanBeats(this.passage.beatsPerBar, this._countInStyle);
+    const clicks = countInClicks(this.passage.beatsPerBar, this._countInStyle);
+    this._waitingInstanceId = null;
+    this._waitingExpectedSec = null;
+    this._armedInstanceId = null;
+    this._armedWrongPiece = null;
+    this._initialChordGraceInstanceId = null;
+    this._initialChordAnchorSec = null;
+    this._continuousBeat = -span;
+    this.resetWindowState();
+    this._status = "counting_in";
+    this._lastTickSec = nowSec;
+    this._anchorAudioTimeSec = nowSec + span * (60 / this._bpm);
+    this._countInQueue = clicks.map((c) => ({
+      beat: c.beat - span,
+      label: c.label,
+      accent: c.accent,
+      scheduled: false,
+    }));
+    this._countInLabel = this._countInQueue[0]?.label ?? null;
+    this._nextMetroBeat = 0;
+  }
+
+  private enterArmed(nowSec?: number) {
+    this._waitingInstanceId = null;
+    this._waitingExpectedSec = null;
+    this._armedWrongPiece = null;
+    this._initialChordGraceInstanceId = null;
+    this._initialChordAnchorSec = null;
+    this._countInQueue = [];
+    this._countInLabel = null;
+    this._anchorAudioTimeSec = null;
+    this._continuousBeat = 0;
+    this.resetWindowState();
+
+    const first = this.findFirstRequiredInstance(0);
+    if (!first) {
+      // No active required pieces (e.g. all muted): start playing freely so transport never locks up.
+      this._armedInstanceId = null;
+      this._status = "playing";
+      this._lastTickSec = nowSec ?? null;
+      this._nextMetroBeat = 0;
+      return;
+    }
+
+    const cycle0 = this._cycles.get(0);
+    if (cycle0) {
+      for (const inst of cycle0) {
+        if (inst.absBeat < first.absBeat - 1e-6) {
+          inst.judged = true;
+        }
+      }
+    }
+    this._status = "armed";
+    this._armedInstanceId = first.instanceId;
+    this._continuousBeat = first.absBeat;
+    this._lastTickSec = null;
+    this._nextMetroBeat = Math.floor(first.absBeat + 1e-6) + 1;
+  }
+
+  private findFirstRequiredInstance(cycle: number): WaitStepInstance | null {
+    if (!this._cycles.has(cycle)) {
+      this.materializeCycle(cycle);
+      this.rebuildWindowIndex();
+    }
+    const list = this._cycles.get(cycle);
+    if (!list) return null;
+    for (const inst of list) {
+      if (inst.step.required.length > 0 && !inst.judged) return inst;
+    }
+    return null;
+  }
+
+  private resolveCountInLabel(beat: number): string | null {
+    if (this._countInQueue.length === 0 || beat >= 0) return null;
+    let label: string | null = this._countInQueue[0]?.label ?? null;
+    for (const click of this._countInQueue) {
+      if (click.beat <= beat + 1e-4) label = click.label;
+      else break;
+    }
+    return label;
+  }
+
   private materializeCycle(cycle: number) {
     const baseBeat = cycle * this.passageTotalBeats;
     const instances: WaitStepInstance[] = [];
@@ -929,6 +1499,7 @@ export class WaitModeEngine {
         judgment: null,
         waited: false,
         partialHits: new Map(),
+        pieceJudgments: new Map(),
       };
       instances.push(inst);
       this._instanceById.set(instanceId, inst);
@@ -982,10 +1553,69 @@ export class WaitModeEngine {
     return stats;
   }
 
+  private resetSessionCounters() {
+    this._completedPasses = 0;
+    this._lastPassReport = null;
+    this._sessionPerfect = 0;
+    this._sessionGood = 0;
+    this._sessionPoor = 0;
+    this._sessionMiss = 0;
+    this._sessionWrongHits = 0;
+    this._sessionDeltaSumMs = 0;
+    this._sessionDeltaCount = 0;
+    this._combo = 0;
+    this._maxCombo = 0;
+    this._challengeResult = null;
+  }
+
+  private buildChallengeProgress(): WaitChallengeProgress {
+    const requiredPerCycle = this._allSteps.reduce(
+      (sum, step) => sum + (step.required.length > 0 ? 1 : 0),
+      0,
+    );
+    const totalJudged =
+      this._sessionPerfect + this._sessionGood + this._sessionPoor + this._sessionMiss;
+    const accuracy = computeWaitPassAccuracy({
+      perfect: this._sessionPerfect,
+      good: this._sessionGood,
+      poor: this._sessionPoor,
+      miss: this._sessionMiss,
+    });
+    const stars = starsFor(accuracy, totalJudged);
+    const platinum = isPlatinumAccuracy(accuracy, totalJudged, this._sessionMiss);
+    const averageMs =
+      this._sessionDeltaCount > 0
+        ? Math.round(this._sessionDeltaSumMs / this._sessionDeltaCount)
+        : 0;
+    return {
+      targetCycles: this._targetCycles,
+      completedCycles: this._completedPasses,
+      judgedSteps: totalJudged,
+      totalGoalSteps: this._targetCycles != null ? requiredPerCycle * this._targetCycles : null,
+      perfect: this._sessionPerfect,
+      good: this._sessionGood,
+      poor: this._sessionPoor,
+      miss: this._sessionMiss,
+      wrongHits: this._sessionWrongHits,
+      combo: this._combo,
+      maxCombo: this._maxCombo,
+      accuracy,
+      stars,
+      platinum,
+      averageMs,
+    };
+  }
+
   private finalizeInstance(inst: WaitStepInstance, judgment: Judgment, deltaMs: number) {
     if (inst.judged) return;
     inst.judged = true;
     inst.judgment = judgment;
+    const roundedDelta = Number.isFinite(deltaMs) ? Math.round(deltaMs) : 0;
+    for (const piece of inst.step.required) {
+      if (!inst.pieceJudgments.has(piece)) {
+        inst.pieceJudgments.set(piece, { judgment, deltaMs: roundedDelta });
+      }
+    }
     inst.partialHits.clear();
 
     const stats = this.statsForCycle(inst.cycle);
@@ -999,8 +1629,26 @@ export class WaitModeEngine {
       stats.deltaCount += 1;
     }
 
+    if (this._targetCycles == null || inst.cycle < this._targetCycles) {
+      if (judgment === "perfect") this._sessionPerfect += 1;
+      else if (judgment === "good") this._sessionGood += 1;
+      else if (judgment === "poor") this._sessionPoor += 1;
+      else this._sessionMiss += 1;
+
+      if (judgment === "miss") {
+        this._combo = 0;
+      } else {
+        this._combo += 1;
+        if (this._combo > this._maxCombo) this._maxCombo = this._combo;
+        if (Number.isFinite(deltaMs)) {
+          this._sessionDeltaSumMs += deltaMs;
+          this._sessionDeltaCount += 1;
+        }
+      }
+    }
+
     this._lastJudgment = judgment;
-    this._lastDeltaMs = Number.isFinite(deltaMs) ? Math.round(deltaMs) : 0;
+    this._lastDeltaMs = roundedDelta;
     this._judgmentSeq += 1;
   }
 
@@ -1065,6 +1713,17 @@ export class WaitModeEngine {
       platinum,
       averageMs,
     };
+
+    if (this._targetCycles != null && this._completedPasses >= this._targetCycles) {
+      this._challengeResult = this.buildChallengeProgress();
+      this._status = "finished";
+      this._waitingInstanceId = null;
+      this._waitingExpectedSec = null;
+      this._armedInstanceId = null;
+      this._initialChordGraceInstanceId = null;
+      this._initialChordAnchorSec = null;
+      this._lastTickSec = null;
+    }
     return true;
   }
 
@@ -1091,20 +1750,21 @@ export class WaitModeEngine {
       const expectedSec = this._waitingExpectedSec ?? nowSec;
       return { instance: inst, deltaMs: (nowSec - expectedSec) * 1000 };
     }
-    if (this._status !== "playing") return null;
+    if (this._status !== "playing" && this._status !== "counting_in") return null;
 
     const beatsPerSec = this._bpm / 60;
     const dtSinceTick = this._lastTickSec != null ? Math.max(0, nowSec - this._lastTickSec) : 0;
     const liveBeat = this._continuousBeat + dtSinceTick * beatsPerSec;
     const poorMs = getHitWindows(this._hitWindowPreset).poorMs;
 
-    this.materializeThrough(this.cycleForBeat(liveBeat) + 1);
+    this.materializeThrough(this.cycleForBeat(Math.max(0, liveBeat)) + 1);
 
     let bestMatching: { instance: WaitStepInstance; deltaMs: number } | null = null;
     let bestAny: { instance: WaitStepInstance; deltaMs: number } | null = null;
 
     for (const inst of this._windowInstances) {
       if (inst.step.required.length === 0 || inst.judged) continue;
+      if (this._targetCycles != null && inst.cycle >= this._targetCycles) continue;
       // deltaMs < 0 when early (liveBeat < inst.absBeat), > 0 when late (liveBeat > inst.absBeat).
       const deltaMs = ((liveBeat - inst.absBeat) / beatsPerSec) * 1000;
       if (deltaMs < -poorMs) break;
@@ -1120,6 +1780,11 @@ export class WaitModeEngine {
           bestMatching = candidate;
         }
       }
+    }
+
+    // During count-in, ignore stray hits that aren't early downbeat strikes on a matching piece.
+    if (this._status === "counting_in") {
+      return bestMatching;
     }
 
     const chosen = bestMatching ?? bestAny;
@@ -1155,6 +1820,30 @@ export class WaitModeEngine {
       if (hit.timeSec < cutoff) inst.partialHits.delete(piece);
     }
     return inst.partialHits.size !== before;
+  }
+
+  private reconcileArmedOrWait(nowSec?: number) {
+    if (this._status === "armed") {
+      const first = this.findFirstRequiredInstance(0);
+      if (!first) {
+        this._armedInstanceId = null;
+        this._status = "playing";
+        this._lastTickSec = nowSec ?? null;
+        this._continuousBeat = 0;
+        this._nextMetroBeat = 0;
+      } else {
+        this._armedInstanceId = first.instanceId;
+        this._continuousBeat = first.absBeat;
+        this._nextMetroBeat = Math.floor(first.absBeat + 1e-6) + 1;
+      }
+      return;
+    }
+    if ((this._status === "ready" || this._status === "briefing") && this._startMode === "first-hit") {
+      const first = this.findFirstRequiredInstance(0);
+      this._continuousBeat = first ? first.absBeat : 0;
+      return;
+    }
+    this.reconcileWaitState(nowSec);
   }
 
   private reconcileWaitState(nowSec?: number) {
@@ -1294,6 +1983,7 @@ function makeInstanceId(stepId: number, cycle: number): string {
 }
 
 const EMPTY_PIECE_SET: ReadonlySet<PieceId> = new Set();
+const EMPTY_PIECE_LIST: readonly PieceId[] = [];
 
 export function clampWaitBpm(value: number): number {
   if (!Number.isFinite(value)) return 120;

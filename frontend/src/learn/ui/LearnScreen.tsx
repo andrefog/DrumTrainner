@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameEngine } from "../../engine/GameEngine";
-import { waitPassToSessionSummary, type WaitPassReport } from "../../engine/waitMode";
+import {
+  waitPassToSessionSummary,
+  type WaitChallengeProgress,
+} from "../../engine/waitMode";
 import type { PieceColors } from "../../pieces/colors";
 import type { NoteStyle } from "../../prefs/uiPrefs";
 import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
@@ -170,6 +173,7 @@ export function LearnScreen({
           leftHanded={leftHanded}
           experienceMode={experienceMode ?? "adult"}
           theme={theme}
+          mascotChoice={mascotChoice ?? activePlayer?.mascotId ?? "random"}
           onBack={() => setPane({ kind: "roadmap" })}
           onSaved={(events, message, lessonId, stars) => {
             remember(events, lessonId, stars);
@@ -248,6 +252,7 @@ function PlayLessonWaitMode({
   leftHanded,
   experienceMode,
   theme,
+  mascotChoice,
   onBack,
   onSaved,
 }: {
@@ -264,6 +269,7 @@ function PlayLessonWaitMode({
   leftHanded: boolean;
   experienceMode: ExperienceMode;
   theme: ThemeId;
+  mascotChoice?: MascotChoice;
   onBack: () => void;
   onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
 }) {
@@ -272,13 +278,14 @@ function PlayLessonWaitMode({
     () => (lesson ? lessonToWaitPassage(lesson, lesson.bpmMin) : null),
     [lesson],
   );
+  const targetCycles = lesson ? (lesson.bars <= 2 ? 4 : 2) : 4;
 
-  const handlePassComplete = useCallback(
-    (report: WaitPassReport) => {
+  const handleChallengeComplete = useCallback(
+    (result: WaitChallengeProgress, bpm: number) => {
       if (!lesson) return;
       if (kit.session.snapshot().phase === "idle") kit.session.start();
-      const summary = waitPassToSessionSummary(report);
-      const saved = kit.progress.record(lesson.id, summary, report.bpm);
+      const summary = waitPassToSessionSummary(result);
+      const saved = kit.progress.record(lesson.id, summary, bpm);
       if (!saved.ok) return;
       const stars = saved.review.platinum
         ? "★ PLATINA!"
@@ -287,7 +294,7 @@ function PlayLessonWaitMode({
       const suffix = rewards.length > 0 ? ` • ${rewards[0]}` : "";
       onSaved(
         saved.events,
-        `${stars} ${saved.review.accuracy}% • ${report.bpm} BPM${suffix}`,
+        `${stars} ${saved.review.accuracy}% • ${bpm} BPM${suffix}`,
         lesson.id,
         saved.review.stars,
       );
@@ -309,10 +316,12 @@ function PlayLessonWaitMode({
       noteStyle={noteStyle}
       experienceMode={experienceMode}
       theme={theme}
+      targetCycles={targetCycles}
+      mascotChoice={mascotChoice}
       backLabel="← Trilha"
       useUniversalStickingNotation={useUniversalStickingNotation}
       leftHanded={leftHanded}
-      onPassComplete={handlePassComplete}
+      onChallengeComplete={handleChallengeComplete}
       onNoteStyle={onNoteStyle}
       onBack={onBack}
     />
