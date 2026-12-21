@@ -22,6 +22,7 @@ const SHORT_ISLAND_LABEL: Record<ExerciseCategory, string> = {
   fills: "Viradas",
   rudiments: "Mãos",
   feet: "Pés",
+  songs: "Pegadas",
 };
 
 const VISUAL_DIFFICULTIES: readonly {
@@ -132,7 +133,7 @@ export function KidsDrillsView({
 
       <main className="kids-drills-main">
         <div className="kids-drills-container">
-          {/* 4 Equal-Width Balloon/Jelly Thematic Islands (100% width) */}
+          {/* Equal-Width Balloon/Jelly Thematic Islands (100% width) */}
           <section className="kids-islands" aria-label="Ilhas temáticas de treinos">
             {DRILL_CATEGORY_ORDER.map((catId) => {
               const meta = DRILL_CATEGORIES_META[catId];
@@ -507,6 +508,30 @@ function IslandIllustration({ id }: { id: ExerciseCategory }) {
           strokeWidth="2.4"
           strokeLinejoin="round"
         />
+      </svg>
+    );
+  }
+  if (id === "songs") {
+    return (
+      <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+        {/* Music notes over a compact kit */}
+        <circle cx="32" cy="38" r="16" fill="#F472B6" stroke="#1E293B" strokeWidth="2.6" />
+        <circle cx="32" cy="38" r="7" fill="#FFF1F2" stroke="#1E293B" strokeWidth="2" />
+        <path
+          d="M22 14 V30"
+          stroke="#1E293B"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M40 10 V26"
+          stroke="#1E293B"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <path d="M22 14 H40" stroke="#1E293B" strokeWidth="3.2" strokeLinecap="round" />
+        <ellipse cx="18" cy="31" rx="6" ry="4.5" fill="#FACC15" stroke="#1E293B" strokeWidth="2.2" />
+        <ellipse cx="44" cy="27" rx="6" ry="4.5" fill="#38BDF8" stroke="#1E293B" strokeWidth="2.2" />
       </svg>
     );
   }

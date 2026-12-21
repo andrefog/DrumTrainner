@@ -4,6 +4,7 @@ export function CategoryArt({ id }: { id: ExerciseCategory }) {
   if (id === "fills") return <Spin />;
   if (id === "rudiments") return <Hands />;
   if (id === "feet") return <Feet />;
+  if (id === "songs") return <Songs />;
   return <Groove />;
 }
 
@@ -38,6 +39,20 @@ function Hands() {
       <path d="M48 40 Q48 18 36 18" fill="none" stroke="#ff5a5a" strokeWidth="8" strokeLinecap="round" />
       <circle cx="22" cy="46" r="6" fill="#2e7d32" />
       <circle cx="42" cy="46" r="6" fill="#1565c0" />
+    </svg>
+  );
+}
+
+function Songs() {
+  return (
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="38" r="16" fill="#db2777" />
+      <circle cx="32" cy="38" r="6" fill="#ffe14a" />
+      <path d="M22 14 V30" stroke="#10243f" strokeWidth="3" strokeLinecap="round" />
+      <path d="M42 10 V26" stroke="#10243f" strokeWidth="3" strokeLinecap="round" />
+      <path d="M22 14 H42" stroke="#10243f" strokeWidth="3" strokeLinecap="round" />
+      <ellipse cx="18" cy="31" rx="6" ry="4" fill="#ffe14a" />
+      <ellipse cx="46" cy="27" rx="6" ry="4" fill="#38bdf8" />
     </svg>
   );
 }

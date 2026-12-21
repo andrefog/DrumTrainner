@@ -2,7 +2,8 @@ import { isFootPiece } from "../notation/sticking";
 import { pieceToLane } from "../song/lanes";
 import { quartersPerBar } from "../song/time";
 import type { Hand, Note, Score } from "../types/score";
-import { exerciseById, type Exercise } from "../train/library";
+import type { Exercise } from "../train/library/build";
+import { coreExerciseById } from "../train/library/core";
 import type { LessonChart, LessonMeter, PatternCell, PatternLayer } from "./types";
 
 export type ExerciseChart = {
@@ -15,7 +16,7 @@ export type ExerciseChart = {
 export function chartFromExercises(ids: readonly string[]): ExerciseChart {
   if (!ids.length) throw new Error("Nenhum exercício de Treinos informado");
   const exercises = ids.map((id) => {
-    const exercise = exerciseById(id);
+    const exercise = coreExerciseById(id);
     if (!exercise) throw new Error(`Exercício de Treinos ausente: ${id}`);
     return exercise;
   });

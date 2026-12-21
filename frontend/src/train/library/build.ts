@@ -2,7 +2,7 @@ import { isFootPiece } from "../../notation/sticking";
 import { quartersPerBar } from "../../song/time";
 import type { Hand, Note, PieceId, Score, SectionKind } from "../../types/score";
 
-export type ExerciseCategory = "grooves" | "fills" | "rudiments" | "feet";
+export type ExerciseCategory = "grooves" | "fills" | "rudiments" | "feet" | "songs";
 export type ExerciseLevel = "Fácil" | "Médio" | "Difícil";
 export type MusicalMeter = readonly [number, number];
 

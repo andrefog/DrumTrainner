@@ -23,6 +23,7 @@ export const DRILL_CATEGORY_ORDER: readonly ExerciseCategory[] = [
   "fills",
   "rudiments",
   "feet",
+  "songs",
 ];
 
 export const DRILL_CATEGORIES_META: Record<ExerciseCategory, DrillCategoryMeta> = {
@@ -57,6 +58,14 @@ export const DRILL_CATEGORIES_META: Record<ExerciseCategory, DrillCategoryMeta> 
     emoji: "🦶",
     accent: "#10B981",
     accentDark: "#058A5E",
+  },
+  songs: {
+    id: "songs",
+    kidsLabel: "Pegadas",
+    adultLabel: "Pegadas",
+    emoji: "🎵",
+    accent: "#EC4899",
+    accentDark: "#BE185D",
   },
 };
 
@@ -129,6 +138,9 @@ const SUBFAMILY_BY_BADGE: Record<string, string> = {
   bumbo: "Controle de Bumbo",
   pedal: "Chimbal & Pedais",
   "independência": "Coordenação Pé-Mão",
+  pegada: "Pegadas de Música",
+  galope: "Controle de Bumbo",
+  pés: "Coordenação Pé-Mão",
 };
 
 export function resolveSubFamily(exercise: Pick<Exercise, "category" | "badge" | "meterLabel">): string {
@@ -138,6 +150,7 @@ export function resolveSubFamily(exercise: Pick<Exercise, "category" | "badge" |
   if (exercise.category === "grooves") return "Grooves Gerais";
   if (exercise.category === "fills") return "Viradas";
   if (exercise.category === "rudiments") return "Técnica de Mãos";
+  if (exercise.category === "songs") return "Pegadas de Música";
   return "Independência & Pés";
 }
 
@@ -242,6 +255,7 @@ export function countDrillsByCategory(drills: readonly DrillItem[]): Record<Exer
     fills: 0,
     rudiments: 0,
     feet: 0,
+    songs: 0,
   };
   for (const d of drills) counts[d.category] += 1;
   return counts;
