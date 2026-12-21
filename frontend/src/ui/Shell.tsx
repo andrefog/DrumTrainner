@@ -49,6 +49,11 @@ import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
 import { GameScreen } from "./GameScreen";
+import { chartPlaybackAudio, chartToSong, scoreToChart, songToChart } from "../studio/chartConvert";
+import { officialSongById } from "../studio/catalog";
+import { openForkSession, type EditorSession } from "../studio/session";
+import { StudioScreen } from "../studio/StudioScreen";
+import type { LibrarySong, SongChart, StudioProfile } from "../studio/types";
 import { AppMenu } from "./AppMenu";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
@@ -85,6 +90,8 @@ export function Shell() {
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
   const [learning, setLearning] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioSession, setStudioSession] = useState<EditorSession | null>(null);
   const charts = useLocalCharts();
   const [activeSongHolder, setActiveSongHolder] = useState<{
     profileId: string | null;
@@ -149,7 +156,90 @@ export function Shell() {
     trainer.engine.clock.pause();
     setMenu(false);
     setDrills(false);
+    setStudioOpen(false);
     setLearning(true);
+  }
+
+  function openStudio(session: EditorSession | null = null) {
+    if (!player) {
+      setMenu(false);
+      setPicking(true);
+      return;
+    }
+    trainer.engine.clock.pause();
+    setMenu(false);
+    setDrills(false);
+    setLearning(false);
+    setStudioSession(session);
+    setStudioOpen(true);
+  }
+
+  function currentStudioProfile(): StudioProfile | null {
+    if (!player) return null;
+    return {
+      id: player.id,
+      name: player.name,
+      experienceMode,
+      themeId: theme,
+    };
+  }
+
+  function forkCurrentSong() {
+    const profile = currentStudioProfile();
+    if (!profile) return;
+    let source: LibrarySong | null = null;
+    if (trainer.chart) {
+      const chart = songToChart(trainer.chart);
+      source = {
+        id: `chart:${trainer.chart.title}`,
+        official: true,
+        ownerProfileId: null,
+        visibility: "public",
+        title: trainer.chart.title,
+        artist: trainer.chart.artist ?? "",
+        bpm: chart.bpm,
+        barCount: Math.max(1, chart.notes.reduce((max, note) => Math.max(max, note.bar), 0) + 1),
+        ownerName: "oficial",
+        chart,
+      };
+    } else if (trainer.presetId) {
+      source = officialSongById(`preset:${trainer.presetId}`, experienceMode) ?? null;
+      if (!source) {
+        const score = scoreById(trainer.presetId);
+        if (score) {
+          const chart = scoreToChart(score);
+          source = {
+            id: `preset:${trainer.presetId}`,
+            official: true,
+            ownerProfileId: null,
+            visibility: "public",
+            title: score.title,
+            artist: "",
+            bpm: chart.bpm,
+            barCount: Math.max(1, chart.notes.reduce((max, note) => Math.max(max, note.bar), 0) + 1),
+            ownerName: "oficial",
+            chart,
+          };
+        }
+      }
+    }
+    if (!source) return;
+    openStudio(openForkSession(source, profile));
+  }
+
+  async function playStudioChart(chart: SongChart, loop: boolean) {
+    const song = chartToSong(chart);
+    const audio = chartPlaybackAudio(chart);
+    setStudioOpen(false);
+    setStudioSession(null);
+    setDrills(false);
+    setLearning(false);
+    await trainer.openImported(song, audio);
+    if (loop) {
+      const last = chart.notes.reduce((max, note) => Math.max(max, note.timeSec), 0);
+      const barSec = (60 / chart.bpm) * (chart.timeSignature[0] || 4);
+      trainer.applyLoop({ aSec: 0, bSec: Math.max(0.5, last + barSec), enabled: true });
+    }
   }
 
   async function openLocalSong(song: Song, chartId?: string, opts?: { record?: boolean }) {
@@ -493,7 +583,9 @@ export function Shell() {
           onNoteStyle={ui.setNoteStyle}
           sheetForm={ui.sheetForm}
           colors={colors}
-          covered={drills || learning}
+          covered={drills || learning || studioOpen}
+          canForkCopy={Boolean(player)}
+          onForkCopy={() => forkCurrentSong()}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
@@ -542,6 +634,7 @@ export function Shell() {
             }}
             onProfiles={() => { setMenu(false); setLearning(false); setPicking(true); }}
             onLearn={() => openLearn()}
+            onStudio={() => openStudio()}
             learnLabel={COPY.trail.entry}
             localCharts={charts.charts}
             onOpenLocal={(song, chartId) => void openLocalSong(song, chartId)}
@@ -553,6 +646,25 @@ export function Shell() {
             isSongFavorite={shelf.isFavorite}
             onOpenSavedSong={(entry) => void openSavedSongRef.current(entry)}
             onToggleSavedFavorite={(entry) => shelf.toggleFavorite(entry)}
+          />
+        ) : null}
+        {studioOpen && player ? (
+          <StudioScreen
+            key={studioSession ? `${studioSession.kind}:${studioSession.sourceSongId ?? studioSession.recordId ?? "new"}` : "library"}
+            profile={{
+              id: player.id,
+              name: player.name,
+              experienceMode,
+              themeId: theme,
+            }}
+            experienceMode={experienceMode}
+            extraStageUnlocked={Boolean(player.extraStageUnlocked)}
+            initialSession={studioSession}
+            onClose={() => {
+              setStudioOpen(false);
+              setStudioSession(null);
+            }}
+            onPlayChart={(chart, loop) => void playStudioChart(chart, loop)}
           />
         ) : null}
         {drills ? (

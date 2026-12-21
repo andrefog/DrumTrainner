@@ -58,6 +58,8 @@ export function GameScreen({
   colors,
   covered,
   onMenu,
+  canForkCopy = false,
+  onForkCopy,
   experienceMode = "adult",
   theme,
   mascotChoice = "random",
@@ -87,6 +89,8 @@ export function GameScreen({
   colors: PieceColors;
   covered: boolean;
   onMenu: () => void;
+  canForkCopy?: boolean;
+  onForkCopy?: () => void;
   experienceMode?: ExperienceMode;
   theme: ThemeId;
   mascotChoice?: MascotChoice;
@@ -433,6 +437,8 @@ export function GameScreen({
         isFavorite={isFavorite}
         onToggleFavorite={onToggleFavorite}
         canEdit={Boolean(trainer.chart)}
+        canForkCopy={canForkCopy}
+        onForkCopy={onForkCopy}
         judgeDifficulty={judgeDifficulty}
         onJudgeDifficulty={onJudgeDifficulty}
         playing={hud.playing}

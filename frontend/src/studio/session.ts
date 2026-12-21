@@ -1,0 +1,138 @@
+import { cloneChart, emptyChart, newSongId, type CustomSongRecord, type LibrarySong, type SongOrigin, type SongVisibility, type StudioProfile } from "./types";
+import type { CustomSongsRepository } from "./customSongsStorage";
+import { canEditSongInPlace, canForkToAdjust } from "./permissions";
+
+export type EditorSessionKind = "create" | "edit-own" | "fork";
+
+export type EditorSession = {
+  kind: EditorSessionKind;
+  recordId: string | null;
+  chart: ReturnType<typeof cloneChart>;
+  visibility: SongVisibility;
+  origin: SongOrigin;
+  sourceSongId?: string;
+  sourceOwnerNameSnapshot?: string;
+  sourceTitle: string;
+  sourceAuthorLabel: string;
+};
+
+export function createBlankSession(): EditorSession {
+  return {
+    kind: "create",
+    recordId: null,
+    chart: emptyChart("Nova música"),
+    visibility: "private",
+    origin: "composed",
+    sourceTitle: "Nova música",
+    sourceAuthorLabel: "",
+  };
+}
+
+export function openOwnSongSession(record: CustomSongRecord): EditorSession {
+  return {
+    kind: "edit-own",
+    recordId: record.id,
+    chart: cloneChart(record.chart),
+    visibility: record.visibility,
+    origin: record.origin,
+    sourceSongId: record.sourceSongId,
+    sourceOwnerNameSnapshot: record.sourceOwnerNameSnapshot,
+    sourceTitle: record.chart.title,
+    sourceAuthorLabel: record.ownerNameSnapshot,
+  };
+}
+
+export function openForkSession(source: LibrarySong, _profile: StudioProfile): EditorSession {
+  const chart = cloneChart(source.chart);
+  chart.title = `${source.title} (Minha versão)`;
+  const author = source.official ? "a música oficial" : source.ownerName || "outro perfil";
+  return {
+    kind: "fork",
+    recordId: null,
+    chart,
+    visibility: "private",
+    origin: "adjusted",
+    sourceSongId: source.id,
+    sourceOwnerNameSnapshot: source.official ? undefined : source.ownerName,
+    sourceTitle: source.title,
+    sourceAuthorLabel: author,
+  };
+}
+
+export function forkBannerText(session: EditorSession): string | null {
+  if (session.kind !== "fork") return null;
+  return `Editando como cópia — a versão original (${session.sourceAuthorLabel}) não será alterada. Ao salvar, sua cópia será criada em Minhas Músicas.`;
+}
+
+export function canOpenEditor(profile: StudioProfile, song: LibrarySong): "edit" | "fork" | null {
+  if (canEditSongInPlace(profile, song)) return "edit";
+  if (canForkToAdjust(profile, song)) return "fork";
+  return null;
+}
+
+/** Closing without save must persist nothing — used by copy-on-save. */
+export async function discardEditorSession(_repo: CustomSongsRepository, _session: EditorSession): Promise<void> {
+  return;
+}
+
+export async function saveEditorSession(
+  repo: CustomSongsRepository,
+  session: EditorSession,
+  profile: StudioProfile,
+  now = Date.now(),
+): Promise<CustomSongRecord> {
+  if (session.kind === "edit-own" && session.recordId) {
+    const existing = await repo.get(session.recordId);
+    if (!existing || existing.ownerProfileId !== profile.id) {
+      throw new Error("Você só pode salvar músicas que criou.");
+    }
+    const updated: CustomSongRecord = {
+      ...existing,
+      ownerNameSnapshot: profile.name,
+      visibility: session.visibility,
+      updatedAt: now,
+      chart: cloneChart(session.chart),
+    };
+    await repo.put(updated);
+    return updated;
+  }
+
+  const record: CustomSongRecord = {
+    id: newSongId(),
+    ownerProfileId: profile.id,
+    ownerNameSnapshot: profile.name,
+    visibility: session.kind === "fork" ? "private" : session.visibility,
+    origin: session.kind === "fork" ? "adjusted" : session.origin,
+    createdAt: now,
+    updatedAt: now,
+    chart: cloneChart(session.chart),
+  };
+  if (session.kind === "fork") {
+    record.visibility = session.visibility === "public" ? "public" : "private";
+    if (session.sourceSongId) record.sourceSongId = session.sourceSongId;
+    if (session.sourceOwnerNameSnapshot) record.sourceOwnerNameSnapshot = session.sourceOwnerNameSnapshot;
+  }
+  await repo.put(record);
+  return record;
+}
+
+export async function importChartAsSong(
+  repo: CustomSongsRepository,
+  profile: StudioProfile,
+  chart: EditorSession["chart"],
+  visibility: SongVisibility,
+  now = Date.now(),
+): Promise<CustomSongRecord> {
+  const record: CustomSongRecord = {
+    id: newSongId(),
+    ownerProfileId: profile.id,
+    ownerNameSnapshot: profile.name,
+    visibility,
+    origin: "imported",
+    createdAt: now,
+    updatedAt: now,
+    chart: cloneChart(chart),
+  };
+  await repo.put(record);
+  return record;
+}

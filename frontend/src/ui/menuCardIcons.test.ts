@@ -7,6 +7,7 @@ import { MENU_ARCHIVE_ICON, MENU_CARD_ICONS, type MenuCardIconId } from "./menuC
 const EXPECTED_CARD_ICON_IDS: readonly MenuCardIconId[] = [
   "learn",
   "drills",
+  "studio",
   "device",
   "settings",
   "help",
@@ -14,7 +15,7 @@ const EXPECTED_CARD_ICON_IDS: readonly MenuCardIconId[] = [
 ];
 
 describe("MENU_CARD_ICONS and MENU_ARCHIVE_ICON assets", () => {
-  it("maps all 6 card icons plus archive.png and ships valid PNG assets on disk", () => {
+  it("maps all card icons plus archive.png and ships valid PNG assets on disk", () => {
     expect(Object.keys(MENU_CARD_ICONS).sort()).toEqual([...EXPECTED_CARD_ICON_IDS].sort());
     expect(typeof MENU_ARCHIVE_ICON).toBe("string");
     expect(MENU_ARCHIVE_ICON.length).toBeGreaterThan(0);

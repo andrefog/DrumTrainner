@@ -4,11 +4,13 @@ import drillsIcon from "../assets/menu-icons/drills.png";
 import helpIcon from "../assets/menu-icons/help.png";
 import learnIcon from "../assets/menu-icons/learn.png";
 import settingsIcon from "../assets/menu-icons/settings.png";
+import studioIcon from "../assets/menu-icons/studio.png";
 import switchProfileIcon from "../assets/menu-icons/switch-profile.png";
 
 export type MenuCardIconId =
   | "learn"
   | "drills"
+  | "studio"
   | "device"
   | "settings"
   | "help"
@@ -17,6 +19,7 @@ export type MenuCardIconId =
 export const MENU_CARD_ICONS: Readonly<Record<MenuCardIconId, string>> = {
   learn: learnIcon,
   drills: drillsIcon,
+  studio: studioIcon,
   device: deviceIcon,
   settings: settingsIcon,
   help: helpIcon,
