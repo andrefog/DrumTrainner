@@ -458,7 +458,7 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
       expect(passage.bpm).toBe(lesson.bpmMin);
       expect(passage.barCount).toBe(lesson.bars);
       expect(passage.notes.length).toBeGreaterThan(0);
-      expect(passage.notes.some((n) => n.hand != null)).toBe(true);
+      expect(passage.notes.some((n) => n.hand != null) || passage.notes.every((n) => n.piece === "kick" || n.piece === "hihat_pedal")).toBe(true);
     }
   });
 });

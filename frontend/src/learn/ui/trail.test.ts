@@ -10,22 +10,18 @@ describe("achievement trail", () => {
   it("opens the snare pulse and locks every later medal", () => {
     const trail = buildTrail(unitCards(STARTER_CURRICULUM, {}), { name: "Liz", streak: 0, ownedStickers: [] });
     expect(trail.name).toBe("Liz");
-    expect(trail.nodes.map((node) => node.title)).toEqual([
+    expect(trail.nodes).toHaveLength(98);
+    expect(trail.nodes.slice(0, 4).map((node) => node.title)).toEqual([
       "Sequência de caixa",
       "Colcheias na caixa",
       "Caixa e pausa",
       "Acentos na caixa",
-      "Caixa e bumbo",
-      "O chimbal entra",
-      "Meu primeiro groove de rock",
-      "Viradinha nos toms",
-      "Crash no tempo 1",
     ]);
     expect(trail.nodes[0]).toMatchObject({ lessonId: "c1-pulso", badge: "pulse", unlocked: true, earned: false, stars: 0 });
     expect(trail.nextLessonId).toBe("c1-pulso");
     expect(trail.nodes.filter((node) => node.unlocked)).toHaveLength(1);
     expect(trail.nodes.every((node) => !node.earned)).toBe(true);
-    expect(trail.units.map((unit) => unit.unlocked)).toEqual([true, false, false, false]);
+    expect(trail.units.map((unit) => unit.unlocked)).toEqual([true, false, false, false, false, false, false, false, false]);
     expect(trail.stickers.every((sticker) => !sticker.owned)).toBe(true);
     expect(trail.stickers).toHaveLength(Object.keys(STICKERS).length);
   });
@@ -68,9 +64,9 @@ describe("achievement trail", () => {
       streak: 3,
       ownedStickers: [],
     });
-    expect(ready.units[1]).toMatchObject({ id: "c2", unlocked: true });
-    expect(ready.nodes.find((node) => node.lessonId === "c2-dupla")).toMatchObject({ unlocked: true, badge: "duo" });
-    expect(ready.units[2].unlocked).toBe(false);
+    expect(ready.nodes.find((node) => node.lessonId === "m0-rlrl")).toMatchObject({ unlocked: true });
+    expect(ready.nodes.find((node) => node.lessonId === "c2-dupla")?.unlocked).toBe(false);
+    expect(ready.units[1].unlocked).toBe(false);
   });
 
   it("shows an achievement that exists only as curriculum data", () => {

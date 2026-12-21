@@ -7,8 +7,8 @@ import { planRewards, RewardBus } from "./rewards";
 describe("rewards", () => {
   it("celebrates a first pass, three stars, and a newly opened unit", () => {
     const lesson = lessonById(STARTER_CURRICULUM, "c2-dupla");
-    const first = unitById(STARTER_CURRICULUM, "c1");
-    const second = unitById(STARTER_CURRICULUM, "c2");
+    const first = unitById(STARTER_CURRICULUM, "m0");
+    const second = unitById(STARTER_CURRICULUM, "m1");
     if (!lesson || !first || !second) throw new Error("missing");
     const planned = planRewards({
       lesson,
@@ -24,7 +24,7 @@ describe("rewards", () => {
     expect(planned.stickers).toEqual([
       STICKERS.juntos.id,
       STICKERS.threeStars.id,
-      STICKERS.bumbo.id,
+      STICKERS.unitHats.id,
       STICKERS.streak3.id,
     ]);
     expect(planned.events.every((event) => event.mascot.includes("mascote"))).toBe(true);
@@ -33,7 +33,7 @@ describe("rewards", () => {
 
   it("does not grant the same sticker twice", () => {
     const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
-    const unit = unitById(STARTER_CURRICULUM, "c1");
+    const unit = unitById(STARTER_CURRICULUM, "m0");
     if (!lesson || !unit) throw new Error("missing");
     const again = planRewards({
       lesson,

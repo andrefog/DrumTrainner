@@ -97,3 +97,29 @@ export function laneToPiece(lane: LaneId, flags?: NoteFlags): PieceId {
       return "tom_floor";
   }
 }
+
+/** Inverse of {@link laneToPiece}: player piece → song lane + hi-hat flags. */
+export function pieceToLane(piece: PieceId): { lane: LaneId; flags?: NoteFlags } {
+  switch (piece) {
+    case "kick":
+      return { lane: "kick" };
+    case "snare":
+      return { lane: "snare" };
+    case "hihat_closed":
+      return { lane: "hihat" };
+    case "hihat_open":
+      return { lane: "hihat", flags: { open: true } };
+    case "hihat_pedal":
+      return { lane: "hihat", flags: { pedal: true } };
+    case "tom_high":
+      return { lane: "tom_a" };
+    case "ride":
+      return { lane: "ride" };
+    case "tom_mid":
+      return { lane: "tom_m" };
+    case "crash":
+      return { lane: "crash" };
+    case "tom_floor":
+      return { lane: "surdo" };
+  }
+}

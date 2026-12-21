@@ -1,6 +1,6 @@
 import type { TargetLapsByMode } from "../engine/consistency";
 import type { TemplateId } from "../editor/templates";
-import type { LaneId, Song } from "../song/types";
+import type { LaneId, NoteFlags, Song } from "../song/types";
 import type { Hand, PieceId } from "../types/score";
 
 export type StarRating = 0 | 1 | 2 | 3;
@@ -14,12 +14,16 @@ export type GoalCriteria = {
   passesAtTarget: number;
 };
 
+export type LessonMeter = readonly [number, number];
+
 export type PatternCell = {
-  /** Quarter notes from the downbeat. 0 is beat 1 in 4/4; 0.5 is the eighth in between. */
+  /** Quarter notes from the downbeat. 0 is beat 1; 0.5 is the eighth in between. */
   quarter: number;
   lane: LaneId;
   velocity?: number;
   hand?: Hand;
+  flags?: NoteFlags;
+  graceHand?: Hand;
 };
 
 /** One repeating layer. `onlyBars` limits it to those 0-based bars. */
@@ -50,6 +54,10 @@ export type Lesson = {
   bpmMin: number;
   bpmTarget: number;
   bars: number;
+  /** Opening meter. Defaults to 4/4 when omitted. */
+  meter?: LessonMeter;
+  /** Original rhythmic etude inspired by a well-known groove. No licensed audio. */
+  pegada?: boolean;
   /** Session endurance target laps differentiated by `experienceMode` (kids: 4–8, adult: 12–16). */
   targetLaps?: TargetLapsByMode;
   chart: LessonChart;

@@ -2,11 +2,7 @@ import { hit, makeExercise, steps, type Exercise } from "./build";
 
 const four = [4, 4] as const;
 
-/**
- * Foot patterns.
- * There is no separate hi-hat pedal lane: the pedal note shares `hihat_closed`,
- * so the chick exercises use that piece.
- */
+/** Foot patterns. Pedal chicks use `hihat_pedal`; closed stick stays on `hihat_closed`. */
 export const FEET: readonly Exercise[] = [
   makeExercise({
     id: "kick-pulse-facil",
@@ -50,7 +46,7 @@ export const FEET: readonly Exercise[] = [
     bpm: 72,
     meter: four,
     section: "Pedal do chimbal",
-    notes: [0, 1, 2, 3].map((t) => hit(0, t, "hihat_closed", 100)),
+    notes: [0, 1, 2, 3].map((t) => hit(0, t, "hihat_pedal", 100)),
   }),
   makeExercise({
     id: "hat-pedal-medio",
@@ -62,7 +58,7 @@ export const FEET: readonly Exercise[] = [
     meter: four,
     section: "Pedal do chimbal",
     notes: [
-      ...steps(0, "hihat_closed", 0.5, 4, 96),
+      ...steps(0, "hihat_pedal", 0.5, 4, 96),
       hit(0, 0, "kick", 110),
       hit(0, 2, "kick", 106),
     ],

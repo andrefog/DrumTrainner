@@ -31,10 +31,7 @@ export function DrumNotationStaff({
 
   const staffColor = isDark ? "rgba(255,255,255,0.20)" : "rgba(15,23,42,0.22)";
   const barColor = isDark ? "rgba(255,255,255,0.46)" : "rgba(15,23,42,0.45)";
-  const subdivisions =
-    safeSteps === 16
-      ? ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"]
-      : ["1", "e", "2", "e", "3", "e", "4", "e"];
+  const subdivisions = staffSubdivisions(safeSteps);
 
   const upperEvents = pattern.filter((e) => e.pieceId !== "kick");
   const upperBeamY = topLineY - (enlarged ? 21 : 9.5);
@@ -251,4 +248,13 @@ export function DrumNotationStaff({
       })}
     </svg>
   );
+}
+
+function staffSubdivisions(steps: number): string[] {
+  if (steps === 16) return ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"];
+  if (steps === 8) return ["1", "e", "2", "e", "3", "e", "4", "e"];
+  return Array.from({ length: steps }, (_, index) => {
+    if (index % 2 === 0) return String(Math.floor(index / 2) + 1);
+    return "e";
+  });
 }

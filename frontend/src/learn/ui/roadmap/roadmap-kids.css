@@ -362,6 +362,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 0;
@@ -370,6 +371,15 @@
   font-size: 0.78rem;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12);
+}
+.kids-rm-filter-pill {
+  background: #0369a1;
+  border-bottom-color: #075985;
+  color: #ffffff;
+}
+.kids-rm-filter-pill.is-active {
+  background: #0c4a6e;
+  border-bottom-color: #082f49;
 }
 .kids-rm-scroll-controls {
   display: flex;
@@ -600,6 +610,15 @@
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
   text-align: center;
   max-width: 176px;
+}
+.kids-rm-pegada-badge {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #b45309;
+}
+.kids-rm-label-pill.is-dimmed {
+  opacity: 0.4;
 }
 .kids-rm-label-title {
   font-family: var(--kids-display);

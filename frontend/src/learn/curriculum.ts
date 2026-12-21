@@ -169,8 +169,12 @@ function lessonIssues(lesson: Lesson): string[] {
   if (!Number.isInteger(lesson.bars) || lesson.bars < 1 || lesson.bars > 16) {
     issues.push(`lição ${lesson.id}: compassos fora de 1–16`);
   }
-  if (!Number.isInteger(lesson.bpmMin) || !Number.isInteger(lesson.bpmTarget) || lesson.bpmMin < 40 || lesson.bpmTarget > 180) {
-    issues.push(`lição ${lesson.id}: BPM fora de 40–180`);
+  if (!Number.isInteger(lesson.bpmMin) || !Number.isInteger(lesson.bpmTarget) || lesson.bpmMin < 40 || lesson.bpmTarget > 200) {
+    issues.push(`lição ${lesson.id}: BPM fora de 40–200`);
+  }
+  if (lesson.meter) {
+    const [numerator, denominator] = lesson.meter;
+    if (!(numerator > 0) || !(denominator > 0)) issues.push(`lição ${lesson.id}: métrica inválida`);
   }
   if (lesson.bpmMin > lesson.bpmTarget) issues.push(`lição ${lesson.id}: bpm mínimo maior que o alvo`);
   if (lesson.goal.minAccuracy !== STAR_RULES[lesson.goal.minStars]) {

@@ -52,6 +52,11 @@ const MODULE_TONES: readonly ModuleVisualTone[] = [
   { accent: "#F97316", tintDark: "rgba(249, 115, 22, 0.085)", tintLight: "rgba(249, 115, 22, 0.045)" },
   { accent: "#EAB308", tintDark: "rgba(234, 179, 8, 0.085)", tintLight: "rgba(234, 179, 8, 0.05)" },
   { accent: "#8B5CF6", tintDark: "rgba(139, 92, 246, 0.085)", tintLight: "rgba(139, 92, 246, 0.05)" },
+  { accent: "#14B8A6", tintDark: "rgba(20, 184, 166, 0.085)", tintLight: "rgba(20, 184, 166, 0.05)" },
+  { accent: "#38BDF8", tintDark: "rgba(56, 189, 248, 0.085)", tintLight: "rgba(56, 189, 248, 0.05)" },
+  { accent: "#F43F5E", tintDark: "rgba(244, 63, 94, 0.085)", tintLight: "rgba(244, 63, 94, 0.05)" },
+  { accent: "#84CC16", tintDark: "rgba(132, 204, 22, 0.085)", tintLight: "rgba(132, 204, 22, 0.05)" },
+  { accent: "#A855F7", tintDark: "rgba(168, 85, 247, 0.085)", tintLight: "rgba(168, 85, 247, 0.05)" },
 ];
 
 export function AdultRoadmapView({
@@ -83,6 +88,7 @@ export function AdultRoadmapView({
 }) {
   const isDark = getThemeById(theme).colorScheme === "dark";
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [pathFilter, setPathFilter] = useState<"all" | "pegada">("all");
   const [toast, setToast] = useState<string>("");
   const toastTimerRef = useRef<number | null>(null);
 
@@ -291,6 +297,22 @@ export function AdultRoadmapView({
           {/* Quick-Jump Module Strip */}
           <div className="adult-rm-modulebar">
             <div className="adult-rm-module-pills">
+              <button
+                type="button"
+                className={`adult-rm-mod-pill${pathFilter === "all" ? " is-active" : ""}`}
+                aria-pressed={pathFilter === "all"}
+                onClick={() => setPathFilter("all")}
+              >
+                <span>{COPY.trail.allLessons}</span>
+              </button>
+              <button
+                type="button"
+                className={`adult-rm-mod-pill${pathFilter === "pegada" ? " is-active" : ""}`}
+                aria-pressed={pathFilter === "pegada"}
+                onClick={() => setPathFilter("pegada")}
+              >
+                <span>{COPY.trail.pegadasOnly}</span>
+              </button>
               {model.chapters.map((chapter, idx) => {
                 const tone = MODULE_TONES[idx % MODULE_TONES.length];
                 return (
@@ -547,7 +569,9 @@ export function AdultRoadmapView({
                     type="button"
                     className={`adult-rm-lesson-btn${item.unlocked ? " is-open" : " is-locked"}${
                       isCurrent ? " is-current" : ""
-                    }${item.passed ? " is-done" : ""}`}
+                    }${item.passed ? " is-done" : ""}${
+                      pathFilter === "pegada" && !item.pegada ? " is-dimmed" : ""
+                    }${item.pegada ? " is-pegada" : ""}`}
                     data-lesson={item.id}
                     data-unlocked={item.unlocked ? "1" : "0"}
                     data-earned={item.passed ? "1" : "0"}
@@ -575,6 +599,7 @@ export function AdultRoadmapView({
                     </div>
 
                     <h3 className="adult-rm-card-title">{item.title}</h3>
+                    {item.pegada ? <span className="adult-rm-pegada-badge">{COPY.trail.pegada}</span> : null}
                     <p className="adult-rm-card-focus">{item.description}</p>
 
                     <div className="adult-rm-card-staff">
@@ -992,6 +1017,7 @@ export function AdultRoadmapView({
                       Módulo {String(selectedLesson.unitIndex + 1).padStart(2, "0")} • {selectedLesson.code}
                     </span>
                     <span className="adult-rm-diff-badge">{selectedLesson.difficulty}</span>
+                    {selectedLesson.pegada ? <span className="adult-rm-pegada-badge">{COPY.trail.pegada}</span> : null}
                   </div>
                   <h2 className="adult-rm-drawer-title">{selectedLesson.title}</h2>
                 </div>
@@ -1013,7 +1039,7 @@ export function AdultRoadmapView({
                 <div className="adult-rm-audition-head">
                   <span className="adult-rm-audition-label">
                     <VolumeIcon size={14} />
-                    Partitura • 4/4 • {selectedLesson.bpmTarget} BPM
+                    Partitura • {selectedLesson.meterLabel} • {selectedLesson.bpmTarget} BPM
                   </span>
 
                   <button

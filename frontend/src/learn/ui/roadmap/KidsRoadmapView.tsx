@@ -81,6 +81,56 @@ const BIOME_PALETTE: readonly ChapterBiomeTheme[] = [
     hillFront: "#C4B5FD",
     borderTint: "#A78BFA",
   },
+  {
+    emoji: "🎵",
+    accent: "#14B8A6",
+    accentDark: "#0F766E",
+    bgTop: "#F0FDFA",
+    bgBottom: "#CCFBF1",
+    hillBack: "#99F6E4",
+    hillFront: "#5EEAD4",
+    borderTint: "#2DD4BF",
+  },
+  {
+    emoji: "🌊",
+    accent: "#0EA5E9",
+    accentDark: "#0369A1",
+    bgTop: "#F0F9FF",
+    bgBottom: "#E0F2FE",
+    hillBack: "#BAE6FD",
+    hillFront: "#7DD3FC",
+    borderTint: "#38BDF8",
+  },
+  {
+    emoji: "🔥",
+    accent: "#F43F5E",
+    accentDark: "#BE123C",
+    bgTop: "#FFF1F2",
+    bgBottom: "#FFE4E6",
+    hillBack: "#FECDD3",
+    hillFront: "#FDA4AF",
+    borderTint: "#FB7185",
+  },
+  {
+    emoji: "🌟",
+    accent: "#84CC16",
+    accentDark: "#4D7C0F",
+    bgTop: "#F7FEE7",
+    bgBottom: "#ECFCCB",
+    hillBack: "#D9F99D",
+    hillFront: "#BEF264",
+    borderTint: "#A3E635",
+  },
+  {
+    emoji: "🏆",
+    accent: "#A855F7",
+    accentDark: "#7E22CE",
+    bgTop: "#FAF5FF",
+    bgBottom: "#F3E8FF",
+    hillBack: "#E9D5FF",
+    hillFront: "#D8B4FE",
+    borderTint: "#C084FC",
+  },
 ];
 
 export function KidsRoadmapView({
@@ -113,6 +163,7 @@ export function KidsRoadmapView({
   mascotAssets?: MascotAvatarAssets;
 }) {
   const [tempMood, setTempMood] = useState<MascotAvatarMood | null>(null);
+  const [pathFilter, setPathFilter] = useState<"all" | "pegada">("all");
   const [toast, setToast] = useState<string>("");
   const toastTimerRef = useRef<number | null>(null);
   const moodTimerRef = useRef<number | null>(null);
@@ -294,6 +345,22 @@ export function KidsRoadmapView({
           <div className="kids-rm-jumpbar">
             <div className="kids-rm-jump-pills">
               <span className="kids-rm-jump-label">Trilha de Aventura:</span>
+              <button
+                type="button"
+                className={`kids-jelly-btn kids-rm-chapter-pill kids-rm-filter-pill${pathFilter === "all" ? " is-active" : ""}`}
+                aria-pressed={pathFilter === "all"}
+                onClick={() => setPathFilter("all")}
+              >
+                <span>{COPY.trail.allLessons}</span>
+              </button>
+              <button
+                type="button"
+                className={`kids-jelly-btn kids-rm-chapter-pill kids-rm-filter-pill${pathFilter === "pegada" ? " is-active" : ""}`}
+                aria-pressed={pathFilter === "pegada"}
+                onClick={() => setPathFilter("pegada")}
+              >
+                <span>{COPY.trail.pegadasOnly}</span>
+              </button>
               {model.chapters.map((chapter, idx) => {
                 const biome = BIOME_PALETTE[idx % BIOME_PALETTE.length];
                 return (
@@ -556,8 +623,9 @@ export function KidsRoadmapView({
                       )}
                     </div>
 
-                    <div className="kids-rm-label-pill">
+                    <div className={`kids-rm-label-pill${pathFilter === "pegada" && !item.pegada ? " is-dimmed" : ""}`}>
                       <div className="kids-rm-label-title">{item.title}</div>
+                      {item.pegada ? <div className="kids-rm-pegada-badge">{COPY.trail.pegada}</div> : null}
                       {item.consistency.completedRunsCount > 0 ? (
                         <div
                           className={`kids-rm-consistency-pill is-status-${item.consistency.status}`}
