@@ -441,12 +441,14 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
       stars: 3,
       platinum: true,
       averageMs: 12,
+      jitterMs: 14,
     });
     expect(summary.accuracy).toBe(100);
     expect(summary.perfect).toBe(2);
     expect(summary.good).toBe(1);
     expect(summary.poor).toBe(1);
     expect(summary.miss).toBe(0);
+    expect(summary.jitterMs).toBe(14);
   });
 
   it("converts every Learn curriculum lesson cleanly into a WaitPassage with sticking", () => {

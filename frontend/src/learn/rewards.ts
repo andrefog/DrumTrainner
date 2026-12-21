@@ -31,6 +31,7 @@ export class RewardBus {
 
 export function planRewards(input: {
   lesson: Lesson;
+  minStars?: number;
   previousStars: number;
   nextStars: number;
   unlockedUnitsBefore: readonly Unit[];
@@ -41,7 +42,8 @@ export function planRewards(input: {
 }): { events: RewardEvent[]; stickers: string[] } {
   const stickers = [...input.ownedStickers];
   const events: RewardEvent[] = [];
-  const justPassed = input.previousStars < input.lesson.goal.minStars && input.nextStars >= input.lesson.goal.minStars;
+  const requiredStars = input.minStars ?? input.lesson.goal.minStars;
+  const justPassed = input.previousStars < requiredStars && input.nextStars >= requiredStars;
   if (justPassed) {
     events.push(event("lesson-complete", COPY.rewards.lesson(input.lesson.title), COPY.rewards.mascot.lesson, grant(stickers, input.lesson.stickerId), input.lesson.id, null));
   }

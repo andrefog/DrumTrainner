@@ -13,7 +13,6 @@ import {
   ArrowRightIcon,
   AwardIcon,
   BarChartIcon,
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -604,15 +603,21 @@ export function AdultRoadmapView({
                       </div>
 
                       <div className="adult-rm-card-status">
-                        {item.platinum ? (
-                          <span className="adult-rm-acc-ok is-platinum" title="Platina — 100% de acerto">
-                            <PlatinumStar size={20} />
-                            100%
+                        {item.sharp ? (
+                          <span
+                            className="adult-rm-acc-ok is-platinum"
+                            title={`Afiado — média ${item.consistency.consistencyAvgPercent}%`}
+                          >
+                            <PlatinumStar size={18} label="Afiado — Maestria comprovada" />
+                            Afiado
                           </span>
                         ) : item.passed ? (
-                          <span className="adult-rm-acc-ok">
-                            <CheckIcon size={13} />
-                            {item.bestAccuracy > 0 ? `${item.bestAccuracy}%` : `${item.stars}★`}
+                          <span className="adult-rm-card-stars" aria-label={`${item.stars} de 3 estrelas`}>
+                            {[1, 2, 3].map((n) => (
+                              <span key={n} className={n <= item.stars ? "is-lit" : ""}>
+                                ★
+                              </span>
+                            ))}
                           </span>
                         ) : item.unlocked ? (
                           <span className="adult-rm-open-tag">
@@ -624,6 +629,30 @@ export function AdultRoadmapView({
                         )}
                       </div>
                     </div>
+
+                    {item.consistency.completedRunsCount > 0 ? (
+                      <div
+                        className={`adult-rm-card-consistency is-status-${item.consistency.status}`}
+                        data-consistency-status={item.consistency.status}
+                      >
+                        <div className="adult-rm-card-consistency-row">
+                          <span className="adult-rm-card-consistency-label">
+                            {item.consistency.cardPillLabel}
+                          </span>
+                          {item.sharp ? (
+                            <span className="adult-rm-card-stars is-mini" aria-label={`${item.stars} de 3 estrelas`}>
+                              {"★".repeat(item.stars)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="adult-rm-card-consistency-track" aria-hidden="true">
+                          <div
+                            className="adult-rm-card-consistency-fill"
+                            style={{ width: `${item.consistency.consistencyAvgPercent}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
                   </button>
                 );
               })}
@@ -901,15 +930,31 @@ export function AdultRoadmapView({
                           <td className="adult-rm-muted-mono">
                             {row.bestBpm > 0 ? `${row.bestBpm} BPM` : `${row.lastBpm} BPM`}
                           </td>
-                          <td className="adult-rm-mono-bold">{row.bestAccuracy}%</td>
+                          <td className="adult-rm-mono-bold">
+                            {row.completedRunsCount > 0
+                              ? `${row.consistencyAvgPercent}% (${row.completedRunsCount}/${row.minRunsForMastery})`
+                              : `${row.bestAccuracy}%`}
+                          </td>
                           <td className="adult-rm-muted-mono">{row.attempts}</td>
                           <td className="is-right">
                             <span
                               className={`adult-rm-status-tag${
-                                row.mastered ? " is-mastered" : row.passed ? " is-passed" : " is-review"
+                                row.sharp
+                                  ? " is-mastered"
+                                  : row.needsReview
+                                    ? " is-rusty"
+                                    : row.passed
+                                      ? " is-passed"
+                                      : " is-review"
                               }`}
                             >
-                              {row.mastered ? "Dominada" : row.passed ? "Aprovada" : "Em revisão"}
+                              {row.sharp
+                                ? "Afiado"
+                                : row.needsReview
+                                  ? "Enferrujou — revise!"
+                                  : row.passed
+                                    ? "Aprovada"
+                                    : "Em progresso"}
                             </span>
                           </td>
                         </tr>
@@ -1015,13 +1060,15 @@ export function AdultRoadmapView({
                   <strong className="adult-rm-spec-val">{selectedLesson.bpmTarget}</strong>
                 </div>
                 <div className="adult-rm-spec-box">
-                  <span className="adult-rm-spec-label">Mínimo</span>
-                  <strong className="adult-rm-spec-val">{selectedLesson.minAccuracy}%</strong>
+                  <span className="adult-rm-spec-label">Voltas</span>
+                  <strong className="adult-rm-spec-val">{selectedLesson.targetLaps}</strong>
                 </div>
                 <div className="adult-rm-spec-box">
-                  <span className="adult-rm-spec-label">Melhor Marca</span>
+                  <span className="adult-rm-spec-label">Consistência</span>
                   <strong className="adult-rm-spec-val">
-                    {selectedLesson.attempts > 0 ? `${selectedLesson.bestAccuracy}%` : "—"}
+                    {selectedLesson.consistency.completedRunsCount > 0
+                      ? `${selectedLesson.consistency.consistencyAvgPercent}%`
+                      : "—"}
                   </strong>
                 </div>
               </div>
@@ -1031,23 +1078,25 @@ export function AdultRoadmapView({
                 <div className="adult-rm-history-title">Seu histórico nesta lição</div>
                 {selectedLesson.attempts === 0 ? (
                   <p className="adult-rm-history-empty">
-                    Ainda não praticada. O treino começa em {selectedLesson.bpmMin} BPM e sobe gradualmente até{" "}
-                    {selectedLesson.bpmTarget} BPM.
+                    Ainda não praticada. Meta de {selectedLesson.targetLaps} voltas seguidas (inicia em{" "}
+                    {selectedLesson.bpmMin} BPM até {selectedLesson.bpmTarget} BPM).
                   </p>
                 ) : (
                   <div className="adult-rm-history-metrics">
                     <span>
-                      Tentativas: <strong>{selectedLesson.attempts}</strong>
+                      Sessões: <strong>{selectedLesson.consistency.completedRunsCount}/{selectedLesson.consistency.minRunsForMastery}</strong>
                     </span>
                     <span>
-                      Aprovações: <strong>{selectedLesson.passes}</strong>
+                      Oscilação: <strong>±{Math.round(selectedLesson.consistency.avgJitterMs)}ms</strong>
                     </span>
                     <span>
                       Melhor BPM: <strong>{selectedLesson.bestBpm || selectedLesson.lastBpm}</strong>
                     </span>
                     <span>
-                      {selectedLesson.platinum ? (
-                        <PlatinumStar size={22} showText />
+                      {selectedLesson.sharp ? (
+                        <PlatinumStar size={22} showText text="Afiado" label="Afiado — Maestria comprovada" />
+                      ) : selectedLesson.needsReview ? (
+                        <strong className="adult-rm-rusty-text">Enferrujou — revise!</strong>
                       ) : (
                         <>
                           Estrelas: <strong>{selectedLesson.stars}/3</strong>

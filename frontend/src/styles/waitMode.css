@@ -2192,6 +2192,137 @@
   font-variant-numeric: tabular-nums;
 }
 
+.wm-result-perfect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  color: #0284c7;
+}
+
+[data-color-scheme="dark"].wm-screen .wm-result-perfect-badge {
+  color: #7dd3fc;
+}
+
+.wm-result-stability {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  background: var(--dt-card-bg, var(--control));
+  border: 1.5px solid var(--dt-border, var(--line));
+}
+
+.wm-result-stability.is-tier-tight {
+  border-color: rgba(34, 197, 94, 0.52);
+}
+.wm-result-stability.is-tier-tight .wm-result-stability-label {
+  color: #16a34a;
+}
+[data-color-scheme="dark"].wm-screen .wm-result-stability.is-tier-tight .wm-result-stability-label {
+  color: #4ade80;
+}
+
+.wm-result-stability.is-tier-steady {
+  border-color: rgba(56, 189, 248, 0.52);
+}
+.wm-result-stability.is-tier-steady .wm-result-stability-label {
+  color: #0284c7;
+}
+[data-color-scheme="dark"].wm-screen .wm-result-stability.is-tier-steady .wm-result-stability-label {
+  color: #7dd3fc;
+}
+
+.wm-result-stability.is-tier-uneven {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+.wm-result-stability.is-tier-uneven .wm-result-stability-label {
+  color: #b45309;
+}
+[data-color-scheme="dark"].wm-screen .wm-result-stability.is-tier-uneven .wm-result-stability-label {
+  color: #fbbf24;
+}
+
+.wm-result-stability-jitter {
+  font-variant-numeric: tabular-nums;
+  color: var(--dt-text-secondary, var(--muted));
+}
+
+.wm-result-consistency {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--dt-card-bg, var(--control));
+  border: 1.5px solid var(--dt-border, var(--line));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+
+.wm-result-consistency.is-status-sharp {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: color-mix(in srgb, #38bdf8 10%, var(--dt-card-bg, var(--control)));
+}
+
+.wm-result-consistency.is-status-rusty {
+  border-color: rgba(245, 158, 11, 0.62);
+  background: color-mix(in srgb, #f59e0b 10%, var(--dt-card-bg, var(--control)));
+}
+
+.wm-result-consistency-text {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--dt-text-primary, var(--text));
+}
+
+.wm-result-consistency-bar {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: visible;
+}
+
+.wm-result-consistency-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dt-brand-primary, var(--accent));
+  transition: width 260ms ease;
+}
+
+.wm-result-consistency.is-status-sharp .wm-result-consistency-fill {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+
+.wm-result-consistency.is-status-rusty .wm-result-consistency-fill {
+  background: #f59e0b;
+}
+
+.wm-result-consistency-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--dt-text-primary, #f8fafc);
+  transform: translateX(-50%);
+  opacity: 0.72;
+}
+
 .wm-result-grid {
   width: 100%;
   display: grid;
@@ -2238,6 +2369,28 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.wm-result-actions.has-next .wm-result-secondary {
+  grid-column: 1 / -1;
+}
+
+.wm-result-next {
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--dt-brand-primary, var(--accent)) 55%, transparent);
+  background: color-mix(in srgb, var(--dt-brand-primary, var(--accent)) 16%, var(--dt-ctrl-secondary-bg, var(--control)));
+  color: var(--dt-text-primary, var(--text));
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 100ms ease, filter 120ms ease;
+}
+
+.wm-result-next:active {
+  transform: scale(0.97);
 }
 
 .wm-result-secondary {

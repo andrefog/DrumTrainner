@@ -1,3 +1,12 @@
+import {
+  appendRunHistory,
+  computeTimingStats,
+  evaluateLessonConsistency,
+  sanitizeRecentRuns,
+  unlockMinStarsForMode,
+  type LessonConsistencyEvaluation,
+  type LessonRunRecord,
+} from "../engine/consistency";
 import type { SessionSummary } from "../judge/scoring";
 import { defaultPrefs, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
 import {
@@ -18,7 +27,7 @@ import { COPY } from "./copy";
 import { STARTER_CURRICULUM } from "./content";
 import { isLessonUnlocked, isPassed, lessonById, unitById, unitCards, unlockedUnitIds } from "./curriculum";
 import { planRewards, type RewardBus, type RewardEvent } from "./rewards";
-import { rateAttempt, type AttemptReview } from "./stars";
+import { rateAttempt, STAR_RULES, type AttemptReview } from "./stars";
 import { LEARN_STORAGE_KEY, type KeyValueStorage } from "./storage";
 import type { Curriculum, Lesson, LessonCard, StarRating, UnitCard } from "./types";
 
@@ -26,7 +35,7 @@ export const MAX_PLAYER_NAME = 24;
 
 export type LessonProgress = {
   stars: StarRating;
-  /** True when the player cleared this lesson/drill at 100% accuracy (0 misses). Never downgraded. */
+  /** True when the player cleared this lesson/drill at 100% accuracy (0 misses) in at least one session. Never downgraded. */
   platinum?: boolean;
   bestAccuracy: number;
   attempts: number;
@@ -35,6 +44,14 @@ export type LessonProgress = {
   targetPasses: number;
   bestBpm: number;
   lastBpm: number;
+  /** Rolling history of most recent sessions (max 10 in adult mode, max 5 in kids mode). */
+  recentRuns?: LessonRunRecord[];
+  /** Rolling average accuracy (0–100) computed from `recentRuns`. */
+  consistencyAvgPercent?: number;
+  /** Count of sessions stored in `recentRuns`. */
+  completedRunsCount?: number;
+  /** True once the player has proven consistency ("Afiado") at least once; preserved to detect review regressions. */
+  everSharp?: boolean;
 };
 
 export type PlayerProfile = {
@@ -74,7 +91,14 @@ export type PlayerError = "empty-name" | "long-name" | "missing-player";
 export type PlayerResult = { ok: true; player: PlayerProfile } | { ok: false; error: PlayerError };
 
 export type RecordResult =
-  | { ok: true; progress: LessonProgress; review: AttemptReview; events: RewardEvent[] }
+  | {
+      ok: true;
+      progress: LessonProgress;
+      review: AttemptReview;
+      events: RewardEvent[];
+      previousConsistency: LessonConsistencyEvaluation;
+      consistency: LessonConsistencyEvaluation;
+    }
   | { ok: false; error: "no-player" | "unknown-lesson" };
 
 export type ProgressSave = {
@@ -112,10 +136,20 @@ export function normalizePlayerName(raw: string): { ok: true; name: string } | {
   return { ok: true, name };
 }
 
-export function isMastered(lessonId: string, catalog: Curriculum, progress: LessonProgress | null): boolean {
+export function isMastered(
+  lessonId: string,
+  catalog: Curriculum,
+  progress: LessonProgress | null,
+  experienceMode: ExperienceMode = "adult",
+): boolean {
   const lesson = lessonById(catalog, lessonId);
   if (!lesson || !progress) return false;
-  return isPassed(lesson, progress.stars) && progress.targetPasses >= lesson.goal.passesAtTarget;
+  const recentRuns = progress.recentRuns ?? [];
+  if (recentRuns.length === 0) return false;
+  return (
+    isPassed(lesson, progress.stars, experienceMode) &&
+    evaluateLessonConsistency(recentRuns, experienceMode, Boolean(progress.everSharp)).isSharp
+  );
 }
 
 export class ProgressStore {
@@ -317,12 +351,36 @@ export class ProgressStore {
     if (!player) return { ok: false, error: "no-player" };
     const lesson = lessonById(this.catalog, lessonId);
     if (!lesson) return { ok: false, error: "unknown-lesson" };
-    const review = rateAttempt(summary, lesson.goal);
+    const mode = player.experienceMode;
+    const unlockStars = unlockMinStarsForMode(mode);
+    const effectiveGoal = {
+      ...lesson.goal,
+      minStars: unlockStars,
+      minAccuracy: STAR_RULES[unlockStars],
+    };
+    const review = rateAttempt(summary, effectiveGoal);
     const tempo = clampLessonBpm(lesson, bpm);
     const previous = player.lessons[lessonId] ?? emptyProgress();
     const stars = Math.max(previous.stars, review.stars) as StarRating;
     const platinum = Boolean(previous.platinum || review.platinum);
     const passed = review.passed;
+    const previousRuns = previous.recentRuns ?? [];
+    const previousConsistency = evaluateLessonConsistency(
+      previousRuns,
+      mode,
+      Boolean(previous.everSharp),
+    );
+    const runRecord: LessonRunRecord = {
+      timestamp: this.now().getTime(),
+      accuracyPercent: review.accuracy,
+      jitterMs: resolveSummaryJitterMs(summary),
+      bpm: tempo,
+      stars: review.stars,
+      mode,
+    };
+    const recentRuns = appendRunHistory(previousRuns, runRecord, mode);
+    const consistency = evaluateLessonConsistency(recentRuns, mode, Boolean(previous.everSharp));
+    const everSharp = Boolean(previous.everSharp || consistency.isSharp);
     const progress: LessonProgress = {
       stars,
       platinum,
@@ -332,6 +390,10 @@ export class ProgressStore {
       targetPasses: previous.targetPasses + (passed && tempo >= lesson.bpmTarget ? 1 : 0),
       bestBpm: passed ? Math.max(previous.bestBpm, tempo) : previous.bestBpm,
       lastBpm: tempo,
+      recentRuns,
+      consistencyAvgPercent: consistency.consistencyAvgPercent,
+      completedRunsCount: consistency.completedRunsCount,
+      everSharp,
     };
     const today = isoDay(this.now());
     const previousStreak = practiceStreak(player.practiceDays, today).streak;
@@ -341,10 +403,11 @@ export class ProgressStore {
     const starsAfter = { ...starsBefore, [lessonId]: stars };
     const planned = planRewards({
       lesson,
+      minStars: unlockStars,
       previousStars: previous.stars,
       nextStars: stars,
-      unlockedUnitsBefore: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsBefore)),
-      unlockedUnitsAfter: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsAfter)),
+      unlockedUnitsBefore: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsBefore, mode)),
+      unlockedUnitsAfter: unitsFrom(this.catalog, unlockedUnitIds(this.catalog, starsAfter, mode)),
       previousStreak,
       streak,
       ownedStickers: player.stickers,
@@ -354,7 +417,14 @@ export class ProgressStore {
     player.stickers = planned.stickers;
     this.persist();
     for (const reward of planned.events) this.options.rewards?.emit(reward);
-    return { ok: true, progress: { ...progress }, review, events: planned.events };
+    return {
+      ok: true,
+      progress: cloneProgress(progress),
+      review,
+      events: planned.events,
+      previousConsistency,
+      consistency,
+    };
   }
 
   recordSong(
@@ -366,6 +436,7 @@ export class ProgressStore {
   ): RecordResult {
     const player = this.state.players.find((item) => item.id === this.state.activePlayerId);
     if (!player) return { ok: false, error: "no-player" };
+    const mode = player.experienceMode;
     const review = rateAttempt(summary, lesson.goal);
     const tempo = clampLessonBpm(lesson, bpm);
     const book = player.songs[songKey] ?? {};
@@ -373,6 +444,23 @@ export class ProgressStore {
     const stars = Math.max(previous.stars, review.stars) as StarRating;
     const platinum = Boolean(previous.platinum || review.platinum);
     const passed = review.passed;
+    const previousRuns = previous.recentRuns ?? [];
+    const previousConsistency = evaluateLessonConsistency(
+      previousRuns,
+      mode,
+      Boolean(previous.everSharp),
+    );
+    const runRecord: LessonRunRecord = {
+      timestamp: this.now().getTime(),
+      accuracyPercent: review.accuracy,
+      jitterMs: resolveSummaryJitterMs(summary),
+      bpm: tempo,
+      stars: review.stars,
+      mode,
+    };
+    const recentRuns = appendRunHistory(previousRuns, runRecord, mode);
+    const consistency = evaluateLessonConsistency(recentRuns, mode, Boolean(previous.everSharp));
+    const everSharp = Boolean(previous.everSharp || consistency.isSharp);
     const progress: LessonProgress = {
       stars,
       platinum,
@@ -382,11 +470,22 @@ export class ProgressStore {
       targetPasses: previous.targetPasses + (passed && tempo >= lesson.bpmTarget ? 1 : 0),
       bestBpm: passed ? Math.max(previous.bestBpm, tempo) : previous.bestBpm,
       lastBpm: tempo,
+      recentRuns,
+      consistencyAvgPercent: consistency.consistencyAvgPercent,
+      completedRunsCount: consistency.completedRunsCount,
+      everSharp,
     };
     player.songs = { ...player.songs, [songKey]: { ...book, [stepId]: progress } };
     player.practiceDays = addDay(player.practiceDays, isoDay(this.now()));
     this.persist();
-    return { ok: true, progress: { ...progress }, review, events: [] };
+    return {
+      ok: true,
+      progress: cloneProgress(progress),
+      review,
+      events: [],
+      previousConsistency,
+      consistency,
+    };
   }
 
   songStars(songKey: string): Record<string, StarRating> {
@@ -401,11 +500,13 @@ export class ProgressStore {
   }
 
   unlocked(lessonId: string): boolean {
-    return isLessonUnlocked(this.catalog, lessonId, starMap(this.active()));
+    const active = this.active();
+    return isLessonUnlocked(this.catalog, lessonId, starMap(active), active?.experienceMode);
   }
 
   cards(): UnitCard[] {
-    return unitCards(this.catalog, starMap(this.active()));
+    const active = this.active();
+    return unitCards(this.catalog, starMap(active), active?.experienceMode);
   }
 
   lessonCards(): LessonCard[] {
@@ -421,8 +522,9 @@ export class ProgressStore {
   }
 
   mastered(lessonId: string): boolean {
-    const progress = this.active()?.lessons[lessonId] ?? null;
-    return isMastered(lessonId, this.catalog, progress);
+    const active = this.active();
+    const progress = active?.lessons[lessonId] ?? null;
+    return isMastered(lessonId, this.catalog, progress, active?.experienceMode ?? "adult");
   }
 
   private now(): Date {
@@ -457,7 +559,37 @@ function starMap(player: PlayerProfile | null): Record<string, number> {
 }
 
 function emptyProgress(): LessonProgress {
-  return { stars: 0, platinum: false, bestAccuracy: 0, attempts: 0, passes: 0, targetPasses: 0, bestBpm: 0, lastBpm: 0 };
+  return {
+    stars: 0,
+    platinum: false,
+    bestAccuracy: 0,
+    attempts: 0,
+    passes: 0,
+    targetPasses: 0,
+    bestBpm: 0,
+    lastBpm: 0,
+    recentRuns: [],
+    consistencyAvgPercent: 0,
+    completedRunsCount: 0,
+    everSharp: false,
+  };
+}
+
+function resolveSummaryJitterMs(summary: SessionSummary): number {
+  if (typeof summary.jitterMs === "number" && Number.isFinite(summary.jitterMs) && summary.jitterMs >= 0) {
+    return Math.min(500, Math.round(summary.jitterMs * 10) / 10);
+  }
+  if (summary.hitDeltasMs && summary.hitDeltasMs.length > 0) {
+    return computeTimingStats(summary.hitDeltasMs).jitterMs;
+  }
+  return 0;
+}
+
+function cloneProgress(progress: LessonProgress): LessonProgress {
+  return {
+    ...progress,
+    recentRuns: (progress.recentRuns ?? []).map((run) => ({ ...run })),
+  };
 }
 
 function addDay(days: readonly string[], day: string): string[] {
@@ -486,11 +618,11 @@ function clonePlayer(player: PlayerProfile): PlayerProfile {
   return {
     ...player,
     prefs: { ...player.prefs },
-    lessons: Object.fromEntries(Object.entries(player.lessons).map(([id, progress]) => [id, { ...progress }])),
+    lessons: Object.fromEntries(Object.entries(player.lessons).map(([id, progress]) => [id, cloneProgress(progress)])),
     songs: Object.fromEntries(
       Object.entries(player.songs).map(([songKey, book]) => [
         songKey,
-        Object.fromEntries(Object.entries(book).map(([id, progress]) => [id, { ...progress }])),
+        Object.fromEntries(Object.entries(book).map(([id, progress]) => [id, cloneProgress(progress)])),
       ]),
     ),
     practiceDays: [...player.practiceDays],
@@ -535,13 +667,6 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id || typeof value.name !== "string" || !value.name.trim()) {
     return null;
   }
-  const lessons: Record<string, LessonProgress> = {};
-  if (isRecord(value.lessons)) {
-    for (const [id, progress] of Object.entries(value.lessons)) {
-      const clean = sanitizeProgress(progress);
-      if (id && clean) lessons[id] = clean;
-    }
-  }
   const rawPrefsTheme = isRecord(value.prefs) ? value.prefs.theme : undefined;
   const migrated = migrateLegacyProfileTheme({
     experienceMode: value.experienceMode,
@@ -549,6 +674,13 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     themeId: value.themeId,
     legacyTheme: rawPrefsTheme,
   });
+  const lessons: Record<string, LessonProgress> = {};
+  if (isRecord(value.lessons)) {
+    for (const [id, progress] of Object.entries(value.lessons)) {
+      const clean = sanitizeProgress(progress, migrated.experienceMode);
+      if (id && clean) lessons[id] = clean;
+    }
+  }
   const kind: ProfileKind = migrated.experienceMode === "adult" ? "adult" : "kid";
   const avatar = sanitizeAvatar(value.avatar);
   const mascotId: MascotChoice = isMascotChoice(value.mascotId)
@@ -569,21 +701,21 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
     prefs,
     lessons,
-    songs: sanitizeSongs(value.songs),
+    songs: sanitizeSongs(value.songs, migrated.experienceMode),
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
     stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],
     extraStageUnlocked: value.extraStageUnlocked === true,
   };
 }
 
-function sanitizeSongs(value: unknown): Record<string, Record<string, LessonProgress>> {
+function sanitizeSongs(value: unknown, mode: ExperienceMode): Record<string, Record<string, LessonProgress>> {
   if (!isRecord(value)) return {};
   const songs: Record<string, Record<string, LessonProgress>> = {};
   for (const [songKey, book] of Object.entries(value)) {
     if (!songKey || !isRecord(book)) continue;
     const steps: Record<string, LessonProgress> = {};
     for (const [id, progress] of Object.entries(book)) {
-      const clean = sanitizeProgress(progress);
+      const clean = sanitizeProgress(progress, mode);
       if (id && clean) steps[id] = clean;
     }
     if (Object.keys(steps).length) songs[songKey] = steps;
@@ -591,11 +723,13 @@ function sanitizeSongs(value: unknown): Record<string, Record<string, LessonProg
   return songs;
 }
 
-function sanitizeProgress(value: unknown): LessonProgress | null {
+function sanitizeProgress(value: unknown, mode: ExperienceMode): LessonProgress | null {
   if (!isRecord(value)) return null;
   const stars = clampStar(value.stars);
   const bestAccuracy = clampNumber(value.bestAccuracy, 0, 100);
   const platinum = value.platinum === true || (stars === 3 && bestAccuracy >= 100);
+  const recentRuns = sanitizeRecentRuns(value.recentRuns, mode);
+  const evaluation = evaluateLessonConsistency(recentRuns, mode, value.everSharp === true);
   return {
     stars,
     platinum,
@@ -605,6 +739,10 @@ function sanitizeProgress(value: unknown): LessonProgress | null {
     targetPasses: clampNumber(value.targetPasses, 0, 100_000),
     bestBpm: clampNumber(value.bestBpm, 0, 400),
     lastBpm: clampNumber(value.lastBpm, 0, 400),
+    recentRuns,
+    consistencyAvgPercent: evaluation.consistencyAvgPercent,
+    completedRunsCount: evaluation.completedRunsCount,
+    everSharp: value.everSharp === true || evaluation.isSharp,
   };
 }
 

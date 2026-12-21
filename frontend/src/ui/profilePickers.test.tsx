@@ -327,5 +327,7 @@ describe("ProfilePicker start screen cards — uniform start-menu appearance", (
     }
     expect(html).not.toContain("--card-badge-");
     expect(html).not.toContain("--card-swatch-");
+    expect(html).toContain('class="start-brand-logo"');
+    expect(html).toContain('alt="DRUMTRAINER"');
   });
 });

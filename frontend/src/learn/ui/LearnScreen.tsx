@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { resolveTargetLaps } from "../../engine/consistency";
 import type { GameEngine } from "../../engine/GameEngine";
 import {
   waitPassToSessionSummary,
@@ -12,6 +13,7 @@ import type { MascotChoice } from "../../ui/mascot/mood";
 import { ToastMessage } from "../../ui/ToastMessage";
 import { useToastNotice } from "../../ui/useToastNotice";
 import { WaitModeScreen } from "../../ui/wait/WaitModeScreen";
+import type { WaitResultConsistencyFeedback } from "../../ui/wait/WaitMiniGameOverlays";
 import { lessonToWaitPassage } from "../chart";
 import { lessonById } from "../curriculum";
 import type { LearnKit } from "../kit";
@@ -99,6 +101,8 @@ export function LearnScreen({
 
   void progressRev;
   const activePlayer = kit.progress.active();
+  const activeMode: ExperienceMode =
+    experienceMode ?? activePlayer?.experienceMode ?? (getThemeById(theme).category === "kids" ? "kids" : "adult");
   const name = profile.activeName() || activePlayer?.name || "";
   const streak = kit.progress.streak();
   const roadmap = buildRoadmapModel({
@@ -106,6 +110,7 @@ export function LearnScreen({
     cards: kit.progress.cards(),
     lessonProgress: activePlayer?.lessons ?? {},
     profileName: name,
+    experienceMode: activeMode,
     streak,
     practiceDays: activePlayer?.practiceDays ?? [],
     ownedStickers: kit.progress.stickers(),
@@ -171,10 +176,11 @@ export function LearnScreen({
           onNoteStyle={onNoteStyle}
           useUniversalStickingNotation={useUniversalStickingNotation}
           leftHanded={leftHanded}
-          experienceMode={experienceMode ?? "adult"}
+          experienceMode={activeMode}
           theme={theme}
           mascotChoice={mascotChoice ?? activePlayer?.mascotId ?? "random"}
           onBack={() => setPane({ kind: "roadmap" })}
+          onOpenLesson={openLesson}
           onSaved={(events, message, lessonId, stars) => {
             remember(events, lessonId, stars);
             setProgressRev((n) => n + 1);
@@ -197,7 +203,7 @@ export function LearnScreen({
         />
       ) : null}
       {pane.kind === "roadmap" ? (
-        (experienceMode ?? (getThemeById(theme).category === "kids" ? "kids" : "adult")) === "kids" ? (
+        activeMode === "kids" ? (
           <KidsRoadmapView
             model={roadmap}
             theme={theme}
@@ -254,6 +260,7 @@ function PlayLessonWaitMode({
   theme,
   mascotChoice,
   onBack,
+  onOpenLesson,
   onSaved,
 }: {
   kit: LearnKit;
@@ -271,6 +278,7 @@ function PlayLessonWaitMode({
   theme: ThemeId;
   mascotChoice?: MascotChoice;
   onBack: () => void;
+  onOpenLesson: (nextLessonId: string) => void;
   onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
 }) {
   const lesson = lessonById(kit.catalog, lessonId);
@@ -278,7 +286,14 @@ function PlayLessonWaitMode({
     () => (lesson ? lessonToWaitPassage(lesson, lesson.bpmMin) : null),
     [lesson],
   );
-  const targetCycles = lesson ? (lesson.bars <= 2 ? 4 : 2) : 4;
+  const targetCycles = lesson ? resolveTargetLaps(lesson, experienceMode) : 6;
+  const [lastFeedback, setLastFeedback] = useState<{
+    lessonId: string;
+    feedback: WaitResultConsistencyFeedback;
+    nextLessonId: string | null;
+  } | null>(null);
+
+  const activeFeedback = lastFeedback && lastFeedback.lessonId === lessonId ? lastFeedback : null;
 
   const handleChallengeComplete = useCallback(
     (result: WaitChallengeProgress, bpm: number) => {
@@ -287,14 +302,33 @@ function PlayLessonWaitMode({
       const summary = waitPassToSessionSummary(result);
       const saved = kit.progress.record(lesson.id, summary, bpm);
       if (!saved.ok) return;
-      const stars = saved.review.platinum
-        ? "★ PLATINA!"
-        : "★".repeat(saved.review.stars) + "☆".repeat(3 - saved.review.stars);
+
+      const idx = kit.catalog.lessons.findIndex((item) => item.id === lesson.id);
+      const candidateNext = idx >= 0 ? kit.catalog.lessons[idx + 1] ?? null : null;
+      const nextLesson =
+        candidateNext && kit.progress.unlocked(candidateNext.id) ? candidateNext : null;
+
+      setLastFeedback({
+        lessonId: lesson.id,
+        feedback: {
+          before: saved.previousConsistency,
+          after: saved.consistency,
+          isPerfectSession: saved.review.platinum,
+          nextLessonTitle: nextLesson?.title ?? null,
+        },
+        nextLessonId: nextLesson?.id ?? null,
+      });
+
+      const badge = saved.consistency.isSharp
+        ? "★ AFIADO!"
+        : saved.review.platinum
+          ? "★ SESSÃO PERFEITA!"
+          : "★".repeat(saved.review.stars) + "☆".repeat(3 - saved.review.stars);
       const rewards = rewardLines(saved.events);
       const suffix = rewards.length > 0 ? ` • ${rewards[0]}` : "";
       onSaved(
         saved.events,
-        `${stars} ${saved.review.accuracy}% • ${bpm} BPM${suffix}`,
+        `${badge} ${saved.review.accuracy}% • ${bpm} BPM${suffix}`,
         lesson.id,
         saved.review.stars,
       );
@@ -306,7 +340,7 @@ function PlayLessonWaitMode({
 
   return (
     <WaitModeScreen
-      key={lesson.id}
+      key={`${lesson.id}-${experienceMode}`}
       passage={passage}
       engine={engine}
       colors={colors}
@@ -321,6 +355,12 @@ function PlayLessonWaitMode({
       backLabel="← Trilha"
       useUniversalStickingNotation={useUniversalStickingNotation}
       leftHanded={leftHanded}
+      consistencyFeedback={activeFeedback?.feedback ?? null}
+      onNextLesson={
+        activeFeedback?.nextLessonId
+          ? () => onOpenLesson(activeFeedback.nextLessonId!)
+          : undefined
+      }
       onChallengeComplete={handleChallengeComplete}
       onNoteStyle={onNoteStyle}
       onBack={onBack}

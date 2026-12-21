@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import drumTrainerLogo from "../assets/drumtrainer-logo.webp";
 import { computeVisualizerBarLevels, VISUALIZER_BAR_COUNT } from "../audio/startScreenTheme";
 import type { MidiDevice } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
@@ -299,7 +300,16 @@ export function ProfilePicker({
       {/* Main Content */}
       <main className="start-main">
         <div className="start-hero">
-          <h1 className="start-brand">DRUMTRAINER</h1>
+          <h1 className="start-brand">
+            <img
+              src={drumTrainerLogo}
+              alt="DRUMTRAINER"
+              className="start-brand-logo"
+              width={1080}
+              height={519}
+              draggable={false}
+            />
+          </h1>
           <p className="start-question">Quem vai tocar hoje?</p>
           {editMode ? (
             <p className="start-edit-banner" role="status">

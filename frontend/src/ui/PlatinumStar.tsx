@@ -5,17 +5,19 @@ type Props = {
   size?: number;
   label?: string;
   showText?: boolean;
+  text?: string;
   className?: string;
 };
 
 /**
- * Single larger glowing pulsing star indicating a 100% Platinum clear
- * on a training drill or Learn lesson (works across Infantil, Escuro, and Claro themes).
+ * Single larger glowing pulsing star indicating mastery / Platinum status
+ * on a training drill or Learn lesson (works across all 4 themes).
  */
 export function PlatinumStar({
   size = 28,
   label = "Platina — 100% de acerto",
   showText = false,
+  text = "Platina",
   className = "",
 }: Props) {
   const uid = useId().replace(/:/g, "");
@@ -61,7 +63,7 @@ export function PlatinumStar({
           opacity="0.7"
         />
       </svg>
-      {showText ? <span className="platinum-star-text">Platina</span> : null}
+      {showText ? <span className="platinum-star-text">{text}</span> : null}
     </span>
   );
 }
