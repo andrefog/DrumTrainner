@@ -6,15 +6,30 @@ import { barWidthTicks } from "../editor/meter";
 import { sortNotes } from "../editor/notes";
 import { PIECE_ORDER } from "../pieces/mapping";
 import { laneToPiece } from "../song/lanes";
-import { roundSec, secondsAtTick } from "../song/time";
-import type { LaneId, Song, SongNote } from "../song/types";
+import { quartersPerBar, roundSec, secondsAtTick } from "../song/time";
+import type { LaneId, NoteFlags, Song, SongNote } from "../song/types";
 import { parseSong } from "../song/validate";
 import { songToScore } from "../song/toScore";
-import type { Hand, PieceId, Score } from "../types/score";
+import type { PieceId, Score } from "../types/score";
 import { COPY } from "./copy";
-import type { Lesson, PatternCell, PatternLayer } from "./types";
+import type { Lesson, LessonMeter, PatternCell, PatternLayer } from "./types";
 
-const QUARTERS_PER_BAR = 4;
+export const DEFAULT_METER: LessonMeter = [4, 4];
+
+export function lessonMeter(lesson: Pick<Lesson, "meter">): LessonMeter {
+  const meter = lesson.meter;
+  if (!meter || !(meter[0] > 0) || !(meter[1] > 0)) return DEFAULT_METER;
+  return meter;
+}
+
+export function lessonQuartersPerBar(lesson: Pick<Lesson, "meter">): number {
+  const meter = lessonMeter(lesson);
+  return quartersPerBar(meter[0], meter[1]);
+}
+
+export function meterLabel(meter: LessonMeter = DEFAULT_METER): string {
+  return `${meter[0]}/${meter[1]}`;
+}
 
 export function clampLessonBpm(lesson: Pick<Lesson, "bpmMin" | "bpmTarget">, bpm: number): number {
   const min = Math.round(lesson.bpmMin);
@@ -29,20 +44,23 @@ export function songFromPatterns(input: {
   bars: number;
   layers: readonly PatternLayer[];
   artist?: string;
+  meter?: LessonMeter;
 }): Song {
   const bars = Math.max(1, Math.round(input.bars));
+  const meter = input.meter ?? DEFAULT_METER;
   const song = emptySong({
     title: input.title,
     artist: input.artist ?? COPY.artist,
     bpm: input.bpm > 0 ? input.bpm : 60,
-    numerator: QUARTERS_PER_BAR,
-    denominator: 4,
+    numerator: meter[0],
+    denominator: meter[1],
   });
   const placed = new Map<string, SongNote>();
+  const span = quartersPerBar(meter[0], meter[1]);
   for (const layer of input.layers) {
     for (let bar = 0; bar < bars; bar++) {
       if (layer.onlyBars && !layer.onlyBars.includes(bar)) continue;
-      for (const cell of layer.cells) place(placed, song, bar, cell);
+      for (const cell of layer.cells) place(placed, song, bar, cell, span);
     }
   }
   return {
@@ -91,7 +109,7 @@ function fromTemplate(lesson: Lesson, bpm: number): Song {
     title: lesson.title,
     artist: COPY.artist,
     bpm,
-    numerator: QUARTERS_PER_BAR,
+    numerator: 4,
     denominator: 4,
     bars: lesson.bars,
     template: lesson.chart.template,
@@ -107,37 +125,59 @@ function fromPattern(lesson: Lesson, bpm: number): Song {
     bpm,
     bars: lesson.bars,
     layers,
+    meter: lessonMeter(lesson),
   });
 }
 
-function place(notes: Map<string, SongNote>, song: Song, bar: number, cell: PatternCell) {
-  if (!Number.isFinite(cell.quarter) || cell.quarter < 0 || cell.quarter >= QUARTERS_PER_BAR) return;
+function place(
+  notes: Map<string, SongNote>,
+  song: Song,
+  bar: number,
+  cell: PatternCell,
+  span: number,
+) {
+  if (!Number.isFinite(cell.quarter) || cell.quarter < 0 || cell.quarter >= span) return;
   const tick = bar * barWidthTicks(song) + Math.round(cell.quarter * song.resolution);
-  const velocity = velocityFor(cell.lane, cell.quarter, cell.velocity);
-  const key = `${tick}:${cell.lane}`;
+  const velocity = velocityFor(cell);
+  const key = `${tick}:${cell.lane}:${flagKey(cell.flags)}`;
   const existing = notes.get(key);
   if (existing && existing.velocity >= velocity) return;
-  notes.set(key, noteAt(song, tick, cell.lane, velocity, cell.hand));
+  notes.set(key, noteAt(song, tick, cell, velocity));
 }
 
-function noteAt(song: Song, tick: number, lane: LaneId, velocity: number, hand?: Hand): SongNote {
+function flagKey(flags?: NoteFlags): string {
+  if (!flags) return "";
+  return `${flags.open ? "o" : ""}${flags.pedal ? "p" : ""}${flags.ghost ? "g" : ""}${flags.accent ? "a" : ""}`;
+}
+
+function noteAt(song: Song, tick: number, cell: PatternCell, velocity: number): SongNote {
   const note: SongNote = {
     tick,
-    lane,
+    lane: cell.lane,
     velocity,
     time: roundSec(secondsAtTick(tick, song.resolution, song.tempo, song.offsetMs / 1000)),
   };
-  if (isCymbalLane(lane)) note.flags = { cymbal: true };
-  if (hand && lane !== "kick") note.hand = hand;
+  const flags = mergeFlags(cell.lane, cell.flags);
+  if (flags) note.flags = flags;
+  if (cell.hand && cell.lane !== "kick" && !cell.flags?.pedal) note.hand = cell.hand;
+  if (cell.graceHand && cell.lane !== "kick" && !cell.flags?.pedal) note.graceHand = cell.graceHand;
   return note;
 }
 
-function velocityFor(lane: LaneId, quarter: number, given?: number): number {
-  if (given != null && Number.isFinite(given)) return clampVelocity(given);
-  if (lane === "hihat") return Number.isInteger(quarter) ? 90 : 70;
-  if (lane === "snare") return 112;
-  if (lane === "kick") return 110;
-  if (lane === "crash") return 118;
+function mergeFlags(lane: LaneId, given?: NoteFlags): NoteFlags | undefined {
+  const flags: NoteFlags = { ...(given ?? {}) };
+  if (isCymbalLane(lane)) flags.cymbal = true;
+  return Object.keys(flags).length ? flags : undefined;
+}
+
+function velocityFor(cell: PatternCell): number {
+  if (cell.velocity != null && Number.isFinite(cell.velocity)) return clampVelocity(cell.velocity);
+  if (cell.flags?.ghost) return 46;
+  if (cell.flags?.accent) return 122;
+  if (cell.lane === "hihat") return Number.isInteger(cell.quarter) ? 90 : 70;
+  if (cell.lane === "snare") return 112;
+  if (cell.lane === "kick") return 110;
+  if (cell.lane === "crash") return 118;
   return 104;
 }
 

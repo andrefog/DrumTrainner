@@ -64,7 +64,7 @@ export function extractWaitPassage(input: {
   const sourceEndBar = Math.max(sourceStartBar, Math.min(totalBars - 1, Math.floor(rawEnd)));
   const barCount = sourceEndBar - sourceStartBar + 1;
 
-  const beatsPerBar = Math.max(1, Math.round(score.timeSignature[0] || 4));
+  const beatsPerBar = score.timeSignature[0] > 0 ? score.timeSignature[0] : 4;
   const beatUnit = Math.max(1, Math.round(score.timeSignature[1] || 4));
   const rawBpm = input.bpm ?? score.bpm;
   const bpm = Number.isFinite(rawBpm) && rawBpm > 0 ? Math.round(rawBpm) : 120;

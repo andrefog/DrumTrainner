@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createExercise } from "../editor/templates";
 import { inferBarCount } from "../editor/meter";
 import { COPY } from "./copy";
-import { lessonScore, lessonSong, songFromPatterns } from "./chart";
+import { lessonMeter, lessonScore, lessonSong, songFromPatterns } from "./chart";
+import { quartersPerBar } from "../song/time";
 import { STARTER_CURRICULUM } from "./content";
 import { curriculumIssues, isLessonUnlocked, isUnitUnlocked, lessonById, loadCurriculum } from "./curriculum";
 import type { Lesson } from "./types";
@@ -14,24 +15,30 @@ function ticks(lessonId: string, lane: string): number[] {
 }
 
 describe("starter curriculum", () => {
-  it("groups the path into snare achievements, then the kit grows", () => {
-    expect(STARTER_CURRICULUM.units.map((unit) => unit.title)).toEqual([
-      "A caixa marca o tempo",
-      "Caixa e bumbo",
-      "O chimbal entra",
-      "Viradas e crash",
+  it("groups the path into nine modules and keeps the original lesson ids", () => {
+    expect(STARTER_CURRICULUM.units).toHaveLength(9);
+    expect(STARTER_CURRICULUM.lessons).toHaveLength(98);
+    expect(STARTER_CURRICULUM.units.map((unit) => unit.id)).toEqual([
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7",
+      "m8",
     ]);
-    expect(STARTER_CURRICULUM.lessons.map((lesson) => lesson.title)).toEqual([
+    expect(STARTER_CURRICULUM.lessons.slice(0, 4).map((lesson) => lesson.title)).toEqual([
       "Sequência de caixa",
       "Colcheias na caixa",
       "Caixa e pausa",
       "Acentos na caixa",
-      "Caixa e bumbo",
-      "O chimbal entra",
-      "Meu primeiro groove de rock",
-      "Viradinha nos toms",
-      "Crash no tempo 1",
     ]);
+    for (const id of ["c1-pulso", "c1-colcheias", "c1-pausas", "c1-acentos", "c2-dupla", "c3-chimbal", "c3-groove", "c4-virada", "c4-crash"]) {
+      expect(lessonById(STARTER_CURRICULUM, id)?.id).toBe(id);
+    }
+    expect(STARTER_CURRICULUM.lessons.filter((lesson) => lesson.pegada)).toHaveLength(23);
     expect(STARTER_CURRICULUM.lessons.every((lesson) => lesson.callAndResponse)).toBe(true);
     expect(STARTER_CURRICULUM.lessons.every((lesson) => lesson.badge.trim().length > 0)).toBe(true);
   });
@@ -40,9 +47,8 @@ describe("starter curriculum", () => {
     const none = {};
     expect(isLessonUnlocked(STARTER_CURRICULUM, "c1-pulso", none)).toBe(true);
     expect(isLessonUnlocked(STARTER_CURRICULUM, "c1-colcheias", none)).toBe(false);
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c2", none)).toBe(false);
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c3", none)).toBe(false);
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c4", none)).toBe(false);
+    expect(isUnitUnlocked(STARTER_CURRICULUM, "m1", none)).toBe(false);
+    expect(isUnitUnlocked(STARTER_CURRICULUM, "m2", none)).toBe(false);
 
     const oneStar = { "c1-pulso": 1 };
     expect(isLessonUnlocked(STARTER_CURRICULUM, "c1-colcheias", oneStar)).toBe(false);
@@ -52,19 +58,9 @@ describe("starter curriculum", () => {
     expect(isLessonUnlocked(STARTER_CURRICULUM, "c1-pausas", pulse)).toBe(false);
 
     const snare = { "c1-pulso": 3, "c1-colcheias": 2, "c1-pausas": 2, "c1-acentos": 2 };
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c2", snare)).toBe(true);
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c2-dupla", snare)).toBe(true);
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c3", snare)).toBe(false);
-
-    const throughDuo = { ...snare, "c2-dupla": 2 };
-    expect(isUnitUnlocked(STARTER_CURRICULUM, "c3", throughDuo)).toBe(true);
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c3-chimbal", throughDuo)).toBe(true);
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c3-groove", throughDuo)).toBe(false);
-
-    const throughRock = { ...throughDuo, "c3-chimbal": 2, "c3-groove": 2 };
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c4-virada", throughRock)).toBe(true);
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c4-crash", throughRock)).toBe(false);
-    expect(isLessonUnlocked(STARTER_CURRICULUM, "c4-crash", { ...throughRock, "c4-virada": 2 })).toBe(true);
+    expect(isLessonUnlocked(STARTER_CURRICULUM, "m0-rlrl", snare)).toBe(true);
+    expect(isLessonUnlocked(STARTER_CURRICULUM, "c2-dupla", snare)).toBe(false);
+    expect(isUnitUnlocked(STARTER_CURRICULUM, "m1", snare)).toBe(false);
   });
 
   it("rejects a cycle and a missing requirement", () => {
@@ -91,10 +87,30 @@ describe("generated lesson charts", () => {
       expect(inferBarCount(song)).toBe(lesson.bars);
       expect(song.tempo[0]?.bpm).toBe(lesson.bpmMin);
       expect(score.bpm).toBe(lesson.bpmTarget);
-      expect(score.timeSignature).toEqual([4, 4]);
+      const meter = lessonMeter(lesson);
+      expect(song.timeSignatures[0]).toMatchObject({ numerator: meter[0], denominator: meter[1] });
+      expect(score.timeSignature).toEqual([quartersPerBar(meter[0], meter[1]), 4]);
       expect(score.notes.every((note) => lesson.pieces.includes(note.piece))).toBe(true);
       expect(new Set(score.notes.map((note) => note.piece))).toEqual(new Set(lesson.pieces));
+      expect(score.notes.every((note) => note.bar >= 0 && note.t >= 0)).toBe(true);
     }
+  });
+
+  it("keeps open hats, pedal chicks, ghost notes, flams, and odd meters playable", () => {
+    const open = lessonScore(lessonById(STARTER_CURRICULUM, "disco-medio")!);
+    expect(open.notes.some((note) => note.piece === "hihat_open")).toBe(true);
+    const pedal = lessonScore(lessonById(STARTER_CURRICULUM, "hat-pedal-facil")!);
+    expect(pedal.notes.some((note) => note.piece === "hihat_pedal")).toBe(true);
+    const ghosts = lessonScore(lessonById(STARTER_CURRICULUM, "m4-ghosts")!);
+    expect(ghosts.notes.some((note) => note.piece === "snare" && (note.vel ?? 100) <= 52)).toBe(true);
+    const flam = lessonScore(lessonById(STARTER_CURRICULUM, "flam-facil")!);
+    expect(flam.notes.some((note) => note.graceHand === "R" || note.graceHand === "L")).toBe(true);
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "valsa-facil")!).timeSignatures[0]).toMatchObject({ numerator: 3, denominator: 4 });
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "seis-facil")!).timeSignatures[0]).toMatchObject({ numerator: 6, denominator: 8 });
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "m5-blues-128")!).timeSignatures[0]).toMatchObject({ numerator: 12, denominator: 8 });
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "m8-five-four")!).timeSignatures[0]).toMatchObject({ numerator: 5, denominator: 4 });
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "m8-seven-eight")!).timeSignatures[0]).toMatchObject({ numerator: 7, denominator: 8 });
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "pegada-money")!).timeSignatures[0]).toMatchObject({ numerator: 7, denominator: 4 });
   });
 
   it("clamps the chart tempo to the lesson range", () => {

@@ -7,7 +7,9 @@ import { PIECES } from "../../../pieces/mapping";
 import { laneToPiece } from "../../../song/lanes";
 import type { ExperienceMode } from "../../../theme/types";
 import type { PieceId } from "../../../types/score";
-import { lessonSong } from "../../chart";
+import { lessonMeter, lessonSong, meterLabel } from "../../chart";
+import { barWidthTicks } from "../../../editor/meter";
+import { quartersPerBar } from "../../../song/time";
 import { STICKERS, stickerById } from "../../copy";
 import { isMastered, isoDay, type LessonProgress } from "../../progress";
 import type { Curriculum, Lesson, StarRating, UnitCard } from "../../types";
@@ -41,6 +43,8 @@ export type RoadmapLessonNode = {
   bpmMin: number;
   bpmTarget: number;
   bars: number;
+  meterLabel: string;
+  pegada: boolean;
   targetLaps: number;
   minStars: 1 | 2 | 3;
   minAccuracy: number;
@@ -286,9 +290,15 @@ const STICKER_TAGS: Record<string, string> = {
   [STICKERS.unitHats.id]: "Capítulo 3",
   [STICKERS.chimbal.id]: "Capítulo 3",
   [STICKERS.rock.id]: "Capítulo 3",
-  [STICKERS.unitFills.id]: "Capítulo 4",
-  [STICKERS.toms.id]: "Capítulo 4",
-  [STICKERS.crash.id]: "Capítulo 4",
+  [STICKERS.unitFills.id]: "Módulo 2",
+  [STICKERS.toms.id]: "Módulo 2",
+  [STICKERS.crash.id]: "Módulo 2",
+  [STICKERS.unitSixteenths.id]: "Módulo 3",
+  [STICKERS.unitDynamics.id]: "Módulo 4",
+  [STICKERS.unitStyles.id]: "Módulo 5",
+  [STICKERS.unitRudiments.id]: "Módulo 6",
+  [STICKERS.unitIndependence.id]: "Módulo 7",
+  [STICKERS.unitAdvanced.id]: "Módulo 8",
   [STICKERS.threeStars.id]: "Excelência",
   [STICKERS.streak3.id]: "Sequência",
   [STICKERS.streak7.id]: "Sequência",
@@ -305,7 +315,9 @@ export function extractLessonPreviewPattern(lesson: Lesson): {
     const song = lessonSong(lesson, lesson.bpmTarget);
     if (!song.notes.length) return { notes: [], stepsPerBar: 8 };
     const resolution = Math.max(1, song.resolution);
-    const barTicks = Math.max(1, resolution * 4);
+    const barTicks = Math.max(1, barWidthTicks(song));
+    const meter = song.timeSignatures[0] ?? { numerator: 4, denominator: 4 };
+    const quarters = quartersPerBar(meter.numerator, meter.denominator);
 
     // Group notes by 0-based bar index so we can pick the most musically informative bar
     // (for instance, bar 2 in c4-virada where the tom fill happens, or bar 0 otherwise).
@@ -342,7 +354,9 @@ export function extractLessonPreviewPattern(lesson: Lesson): {
         break;
       }
     }
-    const stepsPerBar = needsSixteenths ? 16 : 8;
+    const eighths = Math.max(1, Math.round(quarters * 2));
+    const sixteenths = Math.max(1, Math.round(quarters * 4));
+    const stepsPerBar = needsSixteenths ? sixteenths : eighths;
     const dedup = new Map<string, RoadmapPatternNote>();
 
     for (const note of chosenBar) {
@@ -509,6 +523,8 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
         bpmMin: lc.lesson.bpmMin,
         bpmTarget: lc.lesson.bpmTarget,
         bars: lc.lesson.bars,
+        meterLabel: meterLabel(lessonMeter(lc.lesson)),
+        pegada: Boolean(lc.lesson.pegada),
         targetLaps: resolveTargetLaps(lc.lesson, experienceMode),
         minStars: lc.lesson.goal.minStars,
         minAccuracy: lc.lesson.goal.minAccuracy,
@@ -757,18 +773,13 @@ function findActiveBoardIndex(items: readonly RoadmapBoardItem[], activeLessonId
 }
 
 function difficultyFor(unitOrder: number, pieceCount: number): RoadmapDifficultyLabel {
-  if (unitOrder <= 1 && pieceCount <= 1) return "Fundamental";
-  if (unitOrder >= 4 || pieceCount >= 4) return "Avançado";
+  if (unitOrder <= 2 && pieceCount <= 2) return "Fundamental";
+  if (unitOrder >= 8 || pieceCount >= 6) return "Avançado";
   return "Intermediário";
 }
 
 function shortUnitName(title: string): string {
-  const lower = title.toLowerCase();
-  if (lower.includes("virad")) return "Viradas & Crash";
-  if (lower.includes("chimbal")) return "Chimbal";
-  if (lower.includes("bumbo")) return "Bumbo";
-  if (lower.includes("caixa")) return "Caixa";
-  return title.length > 18 ? `${title.slice(0, 17).trim()}…` : title;
+  return title.length > 22 ? `${title.slice(0, 21).trim()}…` : title;
 }
 
 function levelTitleFor(completed: number, total: number): string {

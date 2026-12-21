@@ -87,14 +87,15 @@ describe("progress store", () => {
     if (!third.ok) throw new Error(third.error);
     expect(store.streak()).toMatchObject({ streak: 3, practicedToday: true, totalDays: 3 });
     expect(third.events.some((event) => event.kind === "streak")).toBe(true);
-    expect(store.unlocked("c2-dupla")).toBe(true);
-    expect(third.events.some((event) => event.kind === "unit-unlocked" && event.unitId === "c2")).toBe(true);
+    expect(store.unlocked("m0-rlrl")).toBe(true);
+    expect(store.unlocked("c2-dupla")).toBe(false);
+    expect(third.events.some((event) => event.kind === "unit-unlocked")).toBe(false);
 
     const reloaded = new ProgressStore({ storage, now: () => now });
     expect(reloaded.active()?.name).toBe("Liz");
     expect(reloaded.starsOf("c1-pulso")).toBe(3);
     expect(reloaded.active()?.lessons["c1-pulso"]?.platinum).toBe(true);
-    expect(reloaded.unlocked("c2-dupla")).toBe(true);
+    expect(reloaded.unlocked("m0-rlrl")).toBe(true);
     expect(reloaded.stickers()).toContain(STICKERS.streak3.id);
     expect(JSON.parse(storage.get(LEARN_STORAGE_KEY) ?? "{}").version).toBe(1);
   });

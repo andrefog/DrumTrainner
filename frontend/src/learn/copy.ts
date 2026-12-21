@@ -19,6 +19,12 @@ export const STICKERS = {
   streak7: { id: "sticker-semana", name: "Semana inteira", line: "Uma semana inteira. Que adesivo lindo!" },
   unitHats: { id: "sticker-unidade-chimbal", name: "Porta do chimbal", line: "Nova unidade aberta: o chimbal está te esperando." },
   unitFills: { id: "sticker-unidade-viradas", name: "Porta das viradas", line: "Nova unidade aberta: hora das viradas e do crash." },
+  unitSixteenths: { id: "sticker-unidade-16", name: "Porta das semicolcheias", line: "Nova unidade aberta: as semicolcheias chegaram." },
+  unitDynamics: { id: "sticker-unidade-dinamica", name: "Porta da dinâmica", line: "Nova unidade aberta: chimbal vivo e dinâmica." },
+  unitStyles: { id: "sticker-unidade-estilos", name: "Porta dos estilos", line: "Nova unidade aberta: grooves de vários estilos." },
+  unitRudiments: { id: "sticker-unidade-rudimentos", name: "Porta dos rudimentos", line: "Nova unidade aberta: rudimentos no kit." },
+  unitIndependence: { id: "sticker-unidade-independencia", name: "Porta da independência", line: "Nova unidade aberta: coordenação avançada." },
+  unitAdvanced: { id: "sticker-unidade-avancado", name: "Porta do avançado", line: "Nova unidade aberta: ímpares, linear e velocidade." },
 } as const;
 
 export type StickerDef = (typeof STICKERS)[keyof typeof STICKERS];
@@ -157,6 +163,9 @@ export const COPY = {
     hello: (name: string) => (name ? `Oi, ${name}!` : "Oi!"),
     pick: "Escolhe uma conquista!",
     path: "Trilha",
+    pegada: "Pegada de Música",
+    allLessons: "Todas",
+    pegadasOnly: "Pegadas",
     medals: "Medalhas",
     stickers: "Adesivos",
     play: "Tocar",

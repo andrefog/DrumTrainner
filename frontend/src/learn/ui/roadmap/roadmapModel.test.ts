@@ -42,10 +42,9 @@ describe("roadmap view-model", () => {
 
     expect(model.profileName).toBe("Liz");
     expect(model.profileInitials).toBe("LI");
-    expect(model.chapters).toHaveLength(4);
-    expect(model.lessons).toHaveLength(9);
-    // 9 lessons + 4 unit checkpoints = 13 ordered board items
-    expect(model.boardItems).toHaveLength(13);
+    expect(model.chapters).toHaveLength(9);
+    expect(model.lessons).toHaveLength(98);
+    expect(model.boardItems).toHaveLength(107);
 
     expect(model.activeLessonId).toBe("c1-pulso");
     expect(model.nextLesson?.id).toBe("c1-pulso");
@@ -61,22 +60,15 @@ describe("roadmap view-model", () => {
       status: "locked",
     });
 
-    // Chapter 1 starts open -> its checkpoint is "available"; chapters 2..4 are locked
-    expect(model.chapters.map((c) => c.checkpoint.status)).toEqual([
-      "available",
-      "locked",
-      "locked",
-      "locked",
-    ]);
-    expect(model.chapters.map((c) => c.checkpoint.code)).toEqual(["AV1", "AV2", "AV3", "CERT"]);
-    expect(model.chapters.map((c) => c.checkpoint.rewardKind)).toEqual([
-      "chest",
-      "medal",
-      "medal",
-      "trophy",
-    ]);
+    expect(model.chapters[0].checkpoint.status).toBe("available");
+    expect(model.chapters.slice(1).every((c) => c.checkpoint.status === "locked")).toBe(true);
+    expect(model.chapters[0].checkpoint.code).toBe("AV1");
+    expect(model.chapters[8].checkpoint.code).toBe("CERT");
+    expect(model.chapters[0].checkpoint.rewardKind).toBe("chest");
+    expect(model.chapters[8].checkpoint.rewardKind).toBe("trophy");
     expect(model.stats.completedLessons).toBe(0);
-    expect(model.stats.maxStars).toBe(27);
+    expect(model.stats.maxStars).toBe(294);
+    expect(model.lessons.filter((lesson) => lesson.pegada)).toHaveLength(23);
     expect(model.stats.practicedRows).toHaveLength(0);
   });
 
@@ -106,17 +98,12 @@ describe("roadmap view-model", () => {
     });
 
     expect(model.profileInitials).toBe("AF");
-    expect(model.chapters[0].complete).toBe(true);
-    expect(model.chapters[0].progressPct).toBe(100);
-    expect(model.chapters[0].checkpoint.status).toBe("completed");
-    expect(model.chapters[0].checkpoint.completed).toBe(true);
-    expect(model.chapters[0].checkpoint.stickerId).toBe(STICKERS.bumbo.id);
+    expect(model.chapters[0].complete).toBe(false);
+    expect(model.chapters[0].progressPct).toBeGreaterThan(0);
+    expect(model.chapters[0].checkpoint.status).toBe("available");
 
-    // Chapter 2 unlocked, next active lesson is c2-dupla
-    expect(model.chapters[1].unlocked).toBe(true);
-    expect(model.chapters[1].checkpoint.status).toBe("available");
-    expect(model.chapters[2].checkpoint.status).toBe("locked");
-    expect(model.activeLessonId).toBe("c2-dupla");
+    expect(model.chapters[0].complete).toBe(false);
+    expect(model.activeLessonId).toBe("m0-rlrl");
 
     expect(model.stats.completedLessons).toBe(4);
     expect(model.stats.totalStars).toBe(10);
@@ -129,10 +116,10 @@ describe("roadmap view-model", () => {
     // Achievements reflect real progress
     const firstStep = model.achievements.find((a) => a.id === "ach-first-lesson");
     const precision = model.achievements.find((a) => a.id === "ach-precision");
-    const mod1 = model.achievements.find((a) => a.id === "ach-chapter-c1");
+    const mod1 = model.achievements.find((a) => a.id === "ach-chapter-m0");
     expect(firstStep?.unlocked).toBe(true);
     expect(precision?.unlocked).toBe(true);
-    expect(mod1?.unlocked).toBe(true);
+    expect(mod1?.unlocked).toBe(false);
   });
 
   it("computes checkpoint status transitions deterministically", () => {
@@ -146,7 +133,7 @@ describe("roadmap view-model", () => {
     for (const lesson of STARTER_CURRICULUM.lessons) {
       const preview = extractLessonPreviewPattern(lesson);
       expect(preview.notes.length).toBeGreaterThan(0);
-      expect([8, 16]).toContain(preview.stepsPerBar);
+      expect(preview.stepsPerBar).toBeGreaterThanOrEqual(6);
     }
 
     // c4-virada should pick the tom fill bar so toms appear in its 1-bar preview

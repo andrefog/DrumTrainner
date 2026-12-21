@@ -156,7 +156,8 @@ describe("pedagogical sticking coverage in Drills and Learn", () => {
 
     for (const lesson of STARTER_CURRICULUM.lessons) {
       const score = lessonScore(lesson);
-      expect(hasExplicitSticking(score.notes), lesson.id).toBe(true);
+      const handNotes = score.notes.filter((note) => !isFootPiece(note.piece));
+      if (handNotes.length) expect(hasExplicitSticking(score.notes), lesson.id).toBe(true);
       for (const note of score.notes) {
         if (isFootPiece(note.piece)) {
           expect(note.hand, `${lesson.id} foot note`).toBeUndefined();

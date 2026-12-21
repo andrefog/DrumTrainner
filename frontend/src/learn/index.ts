@@ -19,7 +19,8 @@ export {
   unlockedUnitIds,
 } from "./curriculum";
 export type { Curriculum, GoalCriteria, Lesson, LessonCard, LessonChart, PatternCell, PatternLayer, StarRating, Unit, UnitCard } from "./types";
-export { clampLessonBpm, lessonScore, lessonSong, piecesInSong, songFromPatterns } from "./chart";
+export { clampLessonBpm, lessonMeter, lessonScore, lessonSong, meterLabel, piecesInSong, songFromPatterns } from "./chart";
+export { chartFromExercises } from "./fromExercise";
 export {
   accuracyOf,
   isPlatinumAccuracy,
