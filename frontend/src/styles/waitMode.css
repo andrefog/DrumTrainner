@@ -472,6 +472,18 @@
   color: #ffffff;
 }
 
+.wm-edit-studio {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--dt-ctrl-secondary-border, var(--line));
+  background: var(--dt-ctrl-secondary-bg, var(--control));
+  color: var(--dt-ctrl-secondary-text, var(--control-text));
+  touch-action: manipulation;
+  user-select: none;
+}
+
 .wm-style-wrap .note-style {
   position: static;
   margin: 0;

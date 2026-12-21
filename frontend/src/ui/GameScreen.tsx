@@ -60,6 +60,7 @@ export function GameScreen({
   onMenu,
   canForkCopy = false,
   onForkCopy,
+  onEditInStudio,
   experienceMode = "adult",
   theme,
   mascotChoice = "random",
@@ -91,6 +92,7 @@ export function GameScreen({
   onMenu: () => void;
   canForkCopy?: boolean;
   onForkCopy?: () => void;
+  onEditInStudio?: (passage: import("../engine/waitPassage").WaitPassage) => void;
   experienceMode?: ExperienceMode;
   theme: ThemeId;
   mascotChoice?: MascotChoice;
@@ -665,6 +667,7 @@ export function GameScreen({
         onToggleHands={handleToggleHands}
         onNoteStyle={onNoteStyle}
         onBack={handleCloseWaitMode}
+        onEditInStudio={onEditInStudio && waitPassage ? () => onEditInStudio(waitPassage) : undefined}
       />
     ) : null}
     <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />

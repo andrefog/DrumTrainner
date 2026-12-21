@@ -68,6 +68,7 @@ type Props = {
   onNextLesson?: () => void;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
+  onEditInStudio?: () => void;
 };
 
 /**
@@ -103,6 +104,7 @@ export function WaitModeScreen({
   onNextLesson,
   onNoteStyle,
   onBack,
+  onEditInStudio,
 }: Props) {
   const [startMode, setStartModeState] = useState<PracticeStartMode>(() =>
     readPracticeStartMode(browserPrefs),
@@ -468,6 +470,7 @@ export function WaitModeScreen({
         onChordMode={handleChordMode}
         onStartMode={handleStartMode}
         onNoteStyle={onNoteStyle}
+        onEditInStudio={onEditInStudio}
       />
 
       {/* Compact Mini-Game HUD strip (P1) */}

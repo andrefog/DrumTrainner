@@ -28,7 +28,38 @@ export type SongChartNote = {
   sectionId?: string;
   /** Canonical sticking. Present only on hand voices — never on `kick`. */
   hand?: Hand;
+  /** Grace-note hand for a flam. Never set on `kick`. */
+  graceHand?: Hand;
 };
+
+export type BarSubdivision = "sixteenth" | "triplet";
+
+export type BarMeterChange = {
+  bar: number;
+  numerator: number;
+  denominator: number;
+};
+
+export type BarTempoChange = {
+  bar: number;
+  bpm: number;
+};
+
+export type BarSubdivisionChange = {
+  bar: number;
+  subdivision: BarSubdivision;
+};
+
+export const METER_PRESETS: ReadonlyArray<readonly [number, number]> = [
+  [4, 4],
+  [3, 4],
+  [2, 4],
+  [5, 4],
+  [6, 8],
+  [7, 4],
+  [7, 8],
+  [12, 8],
+];
 
 export type SongChartSection = {
   id: string;
@@ -58,6 +89,12 @@ export type SongChart = {
   audio?: SongChartAudio;
   sections: SongChartSection[];
   notes: SongChartNote[];
+  /** Optional mid-song meter changes. Bar 0 falls back to `timeSignature`. */
+  meters?: BarMeterChange[];
+  /** Optional mid-song tempo changes. Bar 0 falls back to `bpm`. */
+  tempos?: BarTempoChange[];
+  /** Optional per-bar grid subdivision. Defaults to sixteenths. */
+  subdivisions?: BarSubdivisionChange[];
 };
 
 export type CustomSongRecord = {
@@ -193,6 +230,9 @@ export function cloneChart(chart: SongChart): SongChart {
       : undefined,
     sections: chart.sections.map((section) => ({ ...section })),
     notes: chart.notes.map((note) => ({ ...note })),
+    meters: chart.meters?.map((item) => ({ ...item })),
+    tempos: chart.tempos?.map((item) => ({ ...item })),
+    subdivisions: chart.subdivisions?.map((item) => ({ ...item })),
   };
 }
 

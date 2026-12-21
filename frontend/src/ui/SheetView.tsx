@@ -54,6 +54,9 @@ type Props = {
   onSelect: (start: number, end: number) => void;
   onSeek?: (bar: number, keepSelection?: boolean) => void;
   onCollapse: () => void;
+  /** Hide sheet chrome when the staff is embedded as an editor navigator. */
+  embedded?: boolean;
+  playingBar?: number | null;
 };
 
 export const SheetView = memo(function SheetView({
@@ -77,6 +80,8 @@ export const SheetView = memo(function SheetView({
   onSelect,
   onSeek,
   onCollapse,
+  embedded = false,
+  playingBar = null,
 }: Props) {
   const bars = useMemo(() => (score ? barsFromScore(score) : []), [score]);
   const enabled = useMemo(() => new Set(enabledPieces), [enabledPieces]);
@@ -167,7 +172,8 @@ export const SheetView = memo(function SheetView({
   }
 
   return (
-    <div className="sheet" data-sheet-form={form}>
+    <div className={`sheet${embedded ? " is-embedded" : ""}`} data-sheet-form={form} data-playing-bar={playingBar ?? ""}>
+      {embedded ? null : (
       <div className="sheet-form">
         <button type="button" className="sheet-collapse" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
           <CollapseIcon />
@@ -188,6 +194,7 @@ export const SheetView = memo(function SheetView({
           </div>
         </div>
       </div>
+      )}
       <div
         className="sheet-scroll"
         ref={scrollRef}
@@ -253,10 +260,11 @@ export const SheetView = memo(function SheetView({
                   selection != null &&
                   mEnd >= Math.min(selection.start, selection.end) &&
                   mStart <= Math.max(selection.start, selection.end);
+                const playing = playingBar != null && playingBar >= mStart && playingBar <= mEnd;
                 return (
                   <div
                     key={`${measure.source}-${index}`}
-                    className={selected ? "sheet-measure is-selected" : "sheet-measure"}
+                    className={`sheet-measure${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}`}
                     data-bar={mStart}
                     data-bar-end={mEnd}
                     data-repeat-start={measure.repeatStart ? "1" : undefined}

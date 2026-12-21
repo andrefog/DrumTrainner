@@ -197,6 +197,7 @@ function parseNotes(
     if (typeof item.id === "string" && item.id.trim()) note.id = item.id.trim();
     if (typeof item.sectionId === "string" && item.sectionId.trim()) note.sectionId = item.sectionId.trim();
     if (!isFootPiece(voice) && voice !== "kick" && isHand(item.hand)) note.hand = item.hand;
+    if (!isFootPiece(voice) && voice !== "kick" && isHand(item.graceHand)) note.graceHand = item.graceHand;
     notes.push(note);
   }
   notes.sort((a, b) => a.bar - b.bar || a.beat - b.beat || a.voice.localeCompare(b.voice));
@@ -212,6 +213,7 @@ function applyMissingHands(chart: SongChart): SongChart {
         if (note.voice === "kick" || isFootPiece(note.voice)) {
           const copy = { ...note };
           delete copy.hand;
+          delete copy.graceHand;
           return copy;
         }
         return note;
@@ -234,6 +236,7 @@ function applyMissingHands(chart: SongChart): SongChart {
       const next = { ...note };
       if (note.voice === "kick" || isFootPiece(note.voice)) {
         delete next.hand;
+        delete next.graceHand;
         return next;
       }
       const hand = solved[index]?.hand;
@@ -321,8 +324,84 @@ export function parseChartJson(input: unknown): ChartParseResult {
     audio,
     sections,
     notes,
+    meters: parseMeterChanges(input.meters, errors),
+    tempos: parseTempoChanges(input.tempos, errors),
+    subdivisions: parseSubdivisionChanges(input.subdivisions, errors),
   });
+  if (errors.length) return { ok: false, errors };
   return { ok: true, chart };
+}
+
+function parseMeterChanges(value: unknown, errors: string[]): SongChart["meters"] {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) {
+    errors.push("meters deve ser uma lista");
+    return undefined;
+  }
+  const meters: NonNullable<SongChart["meters"]> = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (!isRecord(item)) {
+      errors.push(`meters[${i}] inválido`);
+      continue;
+    }
+    const bar = asFiniteNumber(item.bar);
+    const numerator = asFiniteNumber(item.numerator);
+    const denominator = asFiniteNumber(item.denominator);
+    if (bar == null || bar < 0 || !numerator || !denominator) {
+      errors.push(`meters[${i}] precisa de bar, numerator e denominator`);
+      continue;
+    }
+    meters.push({ bar: Math.round(bar), numerator: Math.round(numerator), denominator: Math.round(denominator) });
+  }
+  return meters.length ? meters : undefined;
+}
+
+function parseTempoChanges(value: unknown, errors: string[]): SongChart["tempos"] {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) {
+    errors.push("tempos deve ser uma lista");
+    return undefined;
+  }
+  const tempos: NonNullable<SongChart["tempos"]> = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (!isRecord(item)) {
+      errors.push(`tempos[${i}] inválido`);
+      continue;
+    }
+    const bar = asFiniteNumber(item.bar);
+    const bpm = asFiniteNumber(item.bpm);
+    if (bar == null || bar < 0 || bpm == null || bpm < MIN_BPM || bpm > MAX_BPM) {
+      errors.push(`tempos[${i}] precisa de bar e bpm entre ${MIN_BPM} e ${MAX_BPM}`);
+      continue;
+    }
+    tempos.push({ bar: Math.round(bar), bpm });
+  }
+  return tempos.length ? tempos : undefined;
+}
+
+function parseSubdivisionChanges(value: unknown, errors: string[]): SongChart["subdivisions"] {
+  if (value == null) return undefined;
+  if (!Array.isArray(value)) {
+    errors.push("subdivisions deve ser uma lista");
+    return undefined;
+  }
+  const subdivisions: NonNullable<SongChart["subdivisions"]> = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (!isRecord(item)) {
+      errors.push(`subdivisions[${i}] inválido`);
+      continue;
+    }
+    const bar = asFiniteNumber(item.bar);
+    if (bar == null || bar < 0 || (item.subdivision !== "sixteenth" && item.subdivision !== "triplet")) {
+      errors.push(`subdivisions[${i}] precisa de bar e subdivision sixteenth|triplet`);
+      continue;
+    }
+    subdivisions.push({ bar: Math.round(bar), subdivision: item.subdivision });
+  }
+  return subdivisions.length ? subdivisions : undefined;
 }
 
 export function parseChartText(text: string): ChartParseResult {
@@ -399,6 +478,7 @@ export function applyAutoSticking(chart: SongChart): SongChart {
       t: note.beat,
       piece: note.voice as PieceId,
       vel: note.velocity,
+      hand: note.hand,
     })),
     { bpm: chart.bpm, beatsPerBar: beatsPerBar(chart.timeSignature) },
   );
@@ -408,6 +488,7 @@ export function applyAutoSticking(chart: SongChart): SongChart {
       const next = { ...note };
       if (note.voice === "kick" || isFootPiece(note.voice)) {
         delete next.hand;
+        delete next.graceHand;
         return next;
       }
       const hand = solved[index]?.hand;

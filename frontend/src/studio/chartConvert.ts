@@ -4,15 +4,18 @@ import { parseSong } from "../song/validate";
 import { songToScore } from "../song/toScore";
 import type { Note, PieceId, Score, ScoreAudio, Section, SectionKind } from "../types/score";
 import { resolveChartAudioUrl } from "./chartIo";
+import { bpmForBar, meterForBar, tickAt, timeSecAt } from "./timing";
 import {
   CHART_VERSION,
   beatsPerBar,
+  chartBarCount,
   isStudioVoice,
   type SongChart,
   type SongChartNote,
   type SongChartSection,
   type StudioVoiceId,
 } from "./types";
+import type { WaitPassage } from "../engine/waitPassage";
 
 const RESOLUTION = 480;
 
@@ -67,7 +70,6 @@ function sectionKind(type: string | undefined): SectionKind {
 export function chartToSong(chart: SongChart): Song {
   const num = chart.timeSignature[0] || 4;
   const den = chart.timeSignature[1] || 4;
-  const bpb = beatsPerBar(chart.timeSignature);
   const offsetSec = Number.isFinite(chart.audio?.offsetSec) ? (chart.audio?.offsetSec ?? 0) : 0;
   const offsetMs = Math.round(offsetSec * 1000);
   const drumlessUrl = resolveChartAudioUrl(chart.audio?.drumlessUrl);
@@ -76,9 +78,8 @@ export function chartToSong(chart: SongChart): Song {
   const notes: SongNote[] = chart.notes
     .map((note) => {
       const { lane, flags } = voiceToLaneAndFlags(note.voice);
-      const totalBeats = note.bar * bpb + note.beat;
-      const tick = Math.round(totalBeats * RESOLUTION);
-      const time = Math.round((note.timeSec + offsetSec) * 1000) / 1000;
+      const tick = tickAt(chart, note.bar, note.beat, RESOLUTION);
+      const time = Math.round((timeSecAt(chart, note.bar, note.beat) + offsetSec) * 1000) / 1000;
       const out: SongNote = {
         tick,
         time,
@@ -89,14 +90,31 @@ export function chartToSong(chart: SongChart): Song {
       if (!isFootPiece(note.voice) && note.voice !== "kick" && (note.hand === "R" || note.hand === "L")) {
         out.hand = note.hand;
       }
+      if (!isFootPiece(note.voice) && note.voice !== "kick" && (note.graceHand === "R" || note.graceHand === "L")) {
+        out.graceHand = note.graceHand;
+      }
       return out;
     })
     .sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0) || a.lane.localeCompare(b.lane));
 
   const sections: SongSection[] = chart.sections.map((section) => ({
-    tick: Math.max(0, Math.round(section.startBar * bpb * RESOLUTION)),
+    tick: Math.max(0, tickAt(chart, section.startBar, 0, RESOLUTION)),
     name: section.name,
   }));
+
+  const bars = chartBarCount(chart);
+  const tempo = [{ tick: 0, bpm: chart.bpm }];
+  const timeSignatures = [{ tick: 0, numerator: num, denominator: den }];
+  for (let bar = 0; bar < bars; bar++) {
+    const tick = tickAt(chart, bar, 0, RESOLUTION);
+    const bpm = bpmForBar(chart, bar);
+    if (tempo[tempo.length - 1]?.bpm !== bpm) tempo.push({ tick, bpm });
+    const meter = meterForBar(chart, bar);
+    const lastMeter = timeSignatures[timeSignatures.length - 1];
+    if (!lastMeter || lastMeter.numerator !== meter[0] || lastMeter.denominator !== meter[1]) {
+      timeSignatures.push({ tick, numerator: meter[0], denominator: meter[1] });
+    }
+  }
 
   const candidate: Song = {
     version: 1,
@@ -104,8 +122,8 @@ export function chartToSong(chart: SongChart): Song {
     artist: chart.artist,
     resolution: RESOLUTION,
     offsetMs,
-    tempo: [{ tick: 0, bpm: chart.bpm }],
-    timeSignatures: [{ tick: 0, numerator: num, denominator: den }],
+    tempo,
+    timeSignatures,
     notes,
   };
   if (drumlessUrl || fullMixUrl) {
@@ -165,6 +183,7 @@ export function scoreToChart(score: Score, artist = ""): SongChart {
       velocity: Math.max(1, Math.min(127, Math.round(note.vel ?? 100))),
     };
     if (voice !== "kick" && (note.hand === "R" || note.hand === "L")) out.hand = note.hand;
+    if (voice !== "kick" && (note.graceHand === "R" || note.graceHand === "L")) out.graceHand = note.graceHand;
     return out;
   });
   notes.sort((a, b) => a.bar - b.bar || a.beat - b.beat || a.voice.localeCompare(b.voice));
@@ -261,6 +280,33 @@ export function notesForBar(chart: SongChart, bar: number): Note[] {
         vel: note.velocity,
       };
       if (note.voice !== "kick" && note.hand) out.hand = note.hand;
+      if (note.voice !== "kick" && note.graceHand) out.graceHand = note.graceHand;
       return out;
     });
+}
+
+export function passageToChart(passage: WaitPassage): SongChart {
+  const notes: SongChartNote[] = passage.notes.map((note, index) => {
+    const voice = isStudioVoice(note.piece) ? note.piece : "hihat_closed";
+    const out: SongChartNote = {
+      id: `p${index}`,
+      timeSec: Math.round((((note.bar * passage.beatsPerBar + note.beatInBar) * 60) / passage.bpm) * 1000) / 1000,
+      bar: note.bar,
+      beat: note.beatInBar,
+      voice,
+      velocity: Math.max(1, Math.min(127, Math.round(note.vel || 100))),
+    };
+    if (voice !== "kick" && (note.hand === "R" || note.hand === "L")) out.hand = note.hand;
+    if (voice !== "kick" && (note.graceHand === "R" || note.graceHand === "L")) out.graceHand = note.graceHand;
+    return out;
+  });
+  return {
+    version: CHART_VERSION,
+    title: passage.title,
+    artist: "",
+    bpm: passage.bpm,
+    timeSignature: [passage.beatsPerBar || 4, passage.beatUnit || 4],
+    sections: [{ id: "sec_passage", name: passage.title, startBar: 0, endBar: Math.max(0, passage.barCount - 1) }],
+    notes,
+  };
 }

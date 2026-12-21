@@ -51,6 +51,7 @@ type Props = {
   onChordMode: (next: WaitChordMode) => void;
   onStartMode: (next: PracticeStartMode) => void;
   onNoteStyle: (next: NoteStyle) => void;
+  onEditInStudio?: () => void;
 };
 
 export function WaitModeHeader({
@@ -80,6 +81,7 @@ export function WaitModeHeader({
   onChordMode,
   onStartMode,
   onNoteStyle,
+  onEditInStudio,
 }: Props) {
   const running =
     status === "playing" ||
@@ -223,6 +225,11 @@ export function WaitModeHeader({
         <div className="wm-style-wrap">
           <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} />
         </div>
+        {onEditInStudio ? (
+          <button type="button" className="wm-edit-studio" onClick={onEditInStudio}>
+            Editar no Estúdio
+          </button>
+        ) : null}
       </div>
     </header>
   );

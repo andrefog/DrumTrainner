@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { GameEngine } from "../engine/GameEngine";
+import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
+import { SheetView } from "../ui/SheetView";
 import { ThemeBackdrop } from "../theme/ThemeBackdrop";
 import { useTheme } from "../theme/useTheme";
-import {
-  beatsPerBar,
-  chartBarCount,
-  SECTION_PRESETS,
-  stepsPerBar,
-  STUDIO_VOICES,
-  VOICE_LABELS,
-  type SongChart,
-  type SongVisibility,
-  type StudioVoiceId,
-} from "./types";
+import type { PieceId } from "../types/score";
+import { chartToScore } from "./chartConvert";
+import { downloadChart } from "./chartIo";
 import {
   addBar,
   autoStickChart,
@@ -19,33 +14,63 @@ import {
   canUndo,
   clearBar,
   commitChart,
+  cycleManualHand,
   cycleNoteVelocity,
   duplicateBar,
   findNote,
   redoChart,
   removeBar,
   seedEditorHistory,
+  setBarBpm,
+  setBarMeter,
+  setBarSubdivision,
   setChartMeta,
+  toggleFlam,
   toggleNote,
   undoChart,
   upsertSection,
   type EditorHistory,
 } from "./editorOps";
-import { downloadChart } from "./chartIo";
-import { notesForBar } from "./chartConvert";
-import { drawStudioStaff } from "./staffPreview";
 import { StudioPreview } from "./playback";
+import { quantizeRecordedHits, type RecordedHit } from "./recording";
 import { forkBannerText, type EditorSession } from "./session";
+import { barAtAbsoluteBeat, beatsForBar, meterForBar, stepsForBar, subdivisionForBar } from "./timing";
+import {
+  METER_PRESETS,
+  SECTION_PRESETS,
+  STUDIO_VOICES,
+  VOICE_LABELS,
+  chartBarCount,
+  type SongChart,
+  type SongVisibility,
+  type StudioVoiceId,
+} from "./types";
+
+type Tool = "note" | "hand" | "flam";
 
 type Props = {
   session: EditorSession;
   experienceMode?: "kids" | "adult";
+  engine?: GameEngine;
+  colors?: PieceColors;
+  colored?: boolean;
+  onColored?: (next: boolean) => void;
   onClose: () => void;
   onSave: (session: EditorSession) => Promise<void>;
   onPlayInGame: (chart: SongChart) => void;
 };
 
-export function SongEditor({ session, experienceMode = "adult", onClose, onSave, onPlayInGame }: Props) {
+export function SongEditor({
+  session,
+  experienceMode = "adult",
+  engine,
+  colors = DEFAULT_COLORS,
+  colored = true,
+  onColored,
+  onClose,
+  onSave,
+  onPlayInGame,
+}: Props) {
   const { theme } = useTheme();
   const isKids = experienceMode === "kids";
   const [history, setHistory] = useState<EditorHistory>(() => seedEditorHistory(session.chart));
@@ -53,23 +78,29 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
   const [visibility, setVisibility] = useState<SongVisibility>(session.visibility);
   const [sectionName, setSectionName] = useState(session.chart.sections[0]?.name ?? "Intro");
   const [dynamicsBrush, setDynamicsBrush] = useState(false);
+  const [tool, setTool] = useState<Tool>("note");
   const [loopBar, setLoopBar] = useState(false);
   const [metronome, setMetronome] = useState(true);
+  const [countIn, setCountIn] = useState(true);
   const [playing, setPlaying] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const previewRef = useRef<StudioPreview | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const staffWrapRef = useRef<HTMLDivElement | null>(null);
+  const [previewClock, setPreviewClock] = useState<StudioPreview["clock"] | null>(null);
+  const recordedRef = useRef<RecordedHit[]>([]);
   const longPressRef = useRef<number | null>(null);
   const skipClickRef = useRef(false);
   const chart = history.present;
   const bars = chartBarCount(chart);
-  const steps = stepsPerBar(chart.timeSignature);
-  const beats = beatsPerBar(chart.timeSignature);
-  const banner = forkBannerText(session);
   const activeBar = Math.min(bar, Math.max(0, bars - 1));
+  const steps = stepsForBar(chart, activeBar);
+  const beats = beatsForBar(chart, activeBar);
+  const meter = meterForBar(chart, activeBar);
+  const banner = forkBannerText(session);
+  const score = useMemo(() => chartToScore(chart), [chart]);
+  const playingBar = playing && playheadBeat != null ? barAtAbsoluteBeat(chart, playheadBeat) : null;
 
   const currentSession = useMemo<EditorSession>(
     () => ({ ...session, chart, visibility }),
@@ -87,9 +118,11 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
       setPlayheadBeat(null);
     };
     previewRef.current = preview;
+    setPreviewClock(preview.clock);
     return () => {
       preview.dispose();
       previewRef.current = null;
+      setPreviewClock(null);
     };
   }, []);
 
@@ -123,44 +156,40 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
       const preview = previewRef.current;
       if (preview && preview.clock.playing && !preview.clock.paused) {
         const beat = preview.beat();
-        setPlayheadBeat(beat - activeBar * beats);
+        setPlayheadBeat(beat);
         setPlaying(true);
+        const nextBar = barAtAbsoluteBeat(chart, beat);
+        setBar((current) => (current === nextBar ? current : nextBar));
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [activeBar, beats]);
+  }, [chart]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const wrap = staffWrapRef.current;
-    if (!canvas || !wrap) return;
-    const width = Math.max(280, wrap.clientWidth);
-    const height = Math.max(isKids ? 168 : 156, wrap.clientHeight || 0);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const localPlayhead =
-      playheadBeat != null && playheadBeat >= 0 && playheadBeat <= beats ? playheadBeat : null;
-    drawStudioStaff({
-      ctx,
-      width,
-      height,
-      notes: notesForBar(chart, activeBar),
-      beats,
-      theme,
-      playheadBeat: localPlayhead,
-      showSticking: true,
+    if (!recording || !engine) return;
+    const preview = previewRef.current;
+    engine.input.setHitInterceptor((piece: PieceId, velocity: number) => {
+      if (!preview) return;
+      recordedRef.current.push({
+        absBeat: preview.beat(),
+        piece,
+        velocity,
+      });
     });
-  }, [chart, activeBar, beats, theme, playheadBeat, isKids]);
+    return () => engine.input.setHitInterceptor(null);
+  }, [recording, engine]);
 
   function paintCell(voice: StudioVoiceId, step: number, dynamics: boolean) {
+    if (tool === "hand") {
+      commit(cycleManualHand(chart, activeBar, step, voice));
+      return;
+    }
+    if (tool === "flam") {
+      commit(toggleFlam(chart, activeBar, step, voice));
+      return;
+    }
     if (dynamics || dynamicsBrush) commit(cycleNoteVelocity(chart, activeBar, step, voice));
     else commit(toggleNote(chart, activeBar, step, voice));
   }
@@ -185,8 +214,30 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
     if (!next) setPlayheadBeat(null);
   }
 
+  async function toggleRecord() {
+    const preview = previewRef.current;
+    if (!preview) return;
+    if (recording) {
+      preview.stop();
+      setRecording(false);
+      setPlaying(false);
+      commit(quantizeRecordedHits(chart, recordedRef.current));
+      recordedRef.current = [];
+      return;
+    }
+    recordedRef.current = [];
+    preview.setMetronome(true);
+    if (countIn) {
+      preview.clock.pausedBeats = Math.max(0, preview.beat());
+    }
+    const started = await preview.toggle();
+    setRecording(started);
+    setPlaying(started);
+  }
+
+  const localBeat = playheadBeat != null ? playheadBeat - (playingBar != null ? scoreBeatStart(chart, playingBar) : 0) : null;
   const playheadStep =
-    playheadBeat != null && playheadBeat >= 0 ? Math.min(steps - 1, Math.floor(playheadBeat * 4)) : -1;
+    localBeat != null && playingBar === activeBar ? Math.min(steps - 1, Math.max(0, Math.round((localBeat * steps) / beats))) : -1;
 
   return (
     <div className="studio-screen studio-editor" data-screen="studio-editor" data-experience-mode={experienceMode}>
@@ -204,17 +255,11 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
       <section className="studio-meta" aria-label="Dados da música">
         <label>
           Título
-          <input
-            value={chart.title}
-            onChange={(event) => commit(setChartMeta(chart, { title: event.target.value }))}
-          />
+          <input value={chart.title} onChange={(event) => commit(setChartMeta(chart, { title: event.target.value }))} />
         </label>
         <label>
           Artista
-          <input
-            value={chart.artist}
-            onChange={(event) => commit(setChartMeta(chart, { artist: event.target.value }))}
-          />
+          <input value={chart.artist} onChange={(event) => commit(setChartMeta(chart, { artist: event.target.value }))} />
         </label>
         <label>
           BPM
@@ -222,26 +267,24 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
             type="number"
             min={30}
             max={260}
-            value={chart.bpm}
-            onChange={(event) => {
-              const bpm = Math.max(30, Math.min(260, Number(event.target.value) || 30));
-              commit(setChartMeta(chart, { bpm }));
-            }}
+            value={chart.tempos?.find((item) => item.bar === activeBar)?.bpm ?? chart.bpm}
+            onChange={(event) => commit(setBarBpm(chart, activeBar, Number(event.target.value) || 30))}
           />
         </label>
         <label>
           Compasso
           <select
-            value={`${chart.timeSignature[0]}/${chart.timeSignature[1]}`}
+            value={`${meter[0]}/${meter[1]}`}
             onChange={(event) => {
               const [num, den] = event.target.value.split("/").map(Number);
-              commit(setChartMeta(chart, { timeSignature: [num || 4, den || 4] }));
+              commit(setBarMeter(chart, activeBar, num || 4, den || 4));
             }}
           >
-            <option value="4/4">4/4</option>
-            <option value="3/4">3/4</option>
-            <option value="2/4">2/4</option>
-            <option value="6/8">6/8</option>
+            {METER_PRESETS.map(([num, den]) => (
+              <option key={`${num}/${den}`} value={`${num}/${den}`}>
+                {num}/{den}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -263,6 +306,12 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
         <button type="button" className="studio-btn" onClick={() => commit(autoStickChart(chart))}>
           Auto R/L
         </button>
+        <button type="button" className={`studio-btn${tool === "hand" ? " is-on" : ""}`} aria-pressed={tool === "hand"} onClick={() => setTool((value) => (value === "hand" ? "note" : "hand"))}>
+          Mão R/L
+        </button>
+        <button type="button" className={`studio-btn${tool === "flam" ? " is-on" : ""}`} aria-pressed={tool === "flam"} onClick={() => setTool((value) => (value === "flam" ? "note" : "flam"))}>
+          Flam
+        </button>
         <button type="button" className="studio-btn" onClick={() => downloadChart(chart)}>
           Exportar JSON
         </button>
@@ -272,14 +321,20 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
         <button type="button" className="studio-btn" onClick={() => onPlayInGame(chart)}>
           Tocar no Jogo
         </button>
-        <button type="button" className="studio-btn" disabled title="Em breve" aria-label="Gravar na Bateria (REC) — Em breve">
-          Gravar na Bateria (REC)
+        <button type="button" className={`studio-btn${recording ? " is-on" : ""}`} aria-pressed={recording} onClick={() => void toggleRecord()}>
+          {recording ? "Parar REC" : "Gravar (REC)"}
+        </button>
+        <button type="button" className={`studio-btn${countIn ? " is-on" : ""}`} aria-pressed={countIn} onClick={() => setCountIn((value) => !value)}>
+          Contagem
         </button>
         <button type="button" className={`studio-btn${dynamicsBrush ? " is-on" : ""}`} aria-pressed={dynamicsBrush} onClick={() => setDynamicsBrush((value) => !value)}>
           Dinâmica
         </button>
+        <button type="button" className={`studio-btn${colored ? " is-on" : ""}`} aria-pressed={colored} onClick={() => onColored?.(!colored)}>
+          Notas coloridas
+        </button>
         <button type="button" className="studio-btn" onClick={() => void togglePlay()}>
-          {playing ? "Pausar prévia" : "Ouvir prévia"}
+          {playing && !recording ? "Pausar prévia" : "Ouvir prévia"}
         </button>
         <button type="button" className={`studio-btn${metronome ? " is-on" : ""}`} aria-pressed={metronome} onClick={() => setMetronome((value) => !value)}>
           Metrônomo
@@ -287,27 +342,28 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
       </div>
 
       <section className="studio-bars" aria-label="Compassos e seções">
-        <button type="button" className="studio-btn" disabled={activeBar <= 0} onClick={() => setBar(Math.max(0, activeBar - 1))}>
-          ←
-        </button>
-        <strong>
-          Compasso {activeBar + 1} / {bars}
-        </strong>
-        <button type="button" className="studio-btn" disabled={activeBar >= bars - 1} onClick={() => setBar(Math.min(bars - 1, activeBar + 1))}>
-          →
-        </button>
         <button type="button" className="studio-btn" onClick={() => { commit(addBar(chart, activeBar)); setBar(activeBar + 1); }}>
           + Compasso
         </button>
         <button type="button" className="studio-btn" onClick={() => { commit(duplicateBar(chart, activeBar)); setBar(activeBar + 1); }}>
-          Duplicar compasso
+          Duplicar
         </button>
         <button type="button" className="studio-btn" onClick={() => commit(clearBar(chart, activeBar))}>
-          Limpar compasso
+          Limpar
         </button>
         <button type="button" className="studio-btn" onClick={() => { commit(removeBar(chart, activeBar)); setBar(Math.max(0, activeBar - (activeBar >= bars - 1 ? 1 : 0))); }}>
-          Remover compasso
+          Remover
         </button>
+        <label className="studio-section-pick">
+          Subdivisão
+          <select
+            value={subdivisionForBar(chart, activeBar)}
+            onChange={(event) => commit(setBarSubdivision(chart, activeBar, event.target.value === "triplet" ? "triplet" : "sixteenth"))}
+          >
+            <option value="sixteenth">Semicolcheias</option>
+            <option value="triplet">Tercinas</option>
+          </select>
+        </label>
         <label className="studio-section-pick">
           Seção
           <select
@@ -324,12 +380,7 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          className={`studio-btn${loopBar ? " is-on" : ""}`}
-          aria-pressed={loopBar}
-          onClick={() => setLoopBar((value) => !value)}
-        >
+        <button type="button" className={`studio-btn${loopBar ? " is-on" : ""}`} aria-pressed={loopBar} onClick={() => setLoopBar((value) => !value)}>
           {loopBar ? "Loop: este compasso" : "Loop: música toda"}
         </button>
       </section>
@@ -339,11 +390,10 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
           <div className="studio-grid" style={{ gridTemplateColumns: `minmax(92px, 120px) repeat(${steps}, minmax(28px, 1fr))` }}>
             <div className="studio-grid-corner" />
             {Array.from({ length: steps }, (_, step) => (
-              <div
-                key={`h-${step}`}
-                className={`studio-step-head${step % 4 === 0 ? " is-strong" : ""}${playheadStep === step ? " is-playhead" : ""}`}
-              >
-                {step % 4 === 0 ? step / 4 + 1 : ""}
+              <div key={`h-${step}`} className={`studio-step-head${playheadStep === step ? " is-playhead" : ""}`}>
+                {step % (subdivisionForBar(chart, activeBar) === "triplet" ? 3 : 4) === 0
+                  ? step / (subdivisionForBar(chart, activeBar) === "triplet" ? 3 : 4) + 1
+                  : ""}
               </div>
             ))}
             {STUDIO_VOICES.map((voice) => (
@@ -356,7 +406,7 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
                     <button
                       key={`${voice}-${step}`}
                       type="button"
-                      className={`studio-cell${note ? " is-on" : ""}${step % 4 === 0 ? " is-strong" : ""}${playheadStep === step ? " is-playhead" : ""}${dyn ? ` is-${dyn}` : ""}`}
+                      className={`studio-cell${note ? " is-on" : ""}${playheadStep === step ? " is-playhead" : ""}${dyn ? ` is-${dyn}` : ""}${note?.graceHand ? " is-flam" : ""}`}
                       aria-label={`${VOICE_LABELS[voice]} passo ${step + 1}`}
                       aria-pressed={Boolean(note)}
                       onClick={() => {
@@ -385,6 +435,7 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
                         longPressRef.current = null;
                       }}
                     >
+                      {note?.graceHand ? "f" : ""}
                       {note?.hand ?? ""}
                     </button>
                   );
@@ -393,10 +444,35 @@ export function SongEditor({ session, experienceMode = "adult", onClose, onSave,
             ))}
           </div>
         </div>
-        <div className="studio-staff" ref={staffWrapRef}>
-          <canvas ref={canvasRef} aria-label="Partitura do compasso atual" />
+        <div className="studio-staff">
+          <SheetView
+            score={score}
+            form="expanded"
+            colored={colored}
+            colors={colors}
+            enabledPieces={STUDIO_VOICES}
+            looping={loopBar}
+            clock={previewClock ?? { currentBeat: () => 0, beatsPerBar: beats }}
+            selection={{ start: activeBar, end: activeBar }}
+            collapseLabel="Partitura"
+            experienceMode={experienceMode}
+            theme={theme.id}
+            showSticking
+            embedded
+            playingBar={playingBar}
+            onForm={() => {}}
+            onSelect={(start) => setBar(start)}
+            onSeek={(next) => setBar(next)}
+            onCollapse={() => {}}
+          />
         </div>
       </div>
     </div>
   );
+}
+
+function scoreBeatStart(chart: SongChart, bar: number): number {
+  let abs = 0;
+  for (let index = 0; index < bar; index++) abs += beatsForBar(chart, index);
+  return abs;
 }

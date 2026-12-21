@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ExperienceMode } from "../theme/types";
-import { parseChartFile } from "./chartIo";
-import { EXTRA_STAGE_ID } from "../score/finalBoss";
-import { buildLibrarySongs, matchesLibraryFilter, officialLibrarySongs, recordToLibrarySong } from "./catalog";
+import type { GameEngine } from "../engine/GameEngine";
+import type { PieceColors } from "../pieces/colors";
+import { parseStudioImportFile } from "./importFile";
+import { buildLibrarySongs, matchesLibraryFilter, recordToLibrarySong } from "./catalog";
 import { getDefaultCustomSongsRepository, type CustomSongsRepository } from "./customSongsStorage";
 import { MySongsLibrary } from "./MySongsLibrary";
 import { canEditSongInPlace, canForkToAdjust, canManageSong } from "./permissions";
@@ -25,6 +26,10 @@ type Props = {
   extraStageUnlocked?: boolean;
   repository?: CustomSongsRepository;
   initialSession?: EditorSession | null;
+  engine?: GameEngine;
+  colors?: PieceColors;
+  colored?: boolean;
+  onColored?: (next: boolean) => void;
   onClose: () => void;
   onPlayChart: (chart: SongChart, loop: boolean, song: LibrarySong | null) => void;
 };
@@ -35,9 +40,14 @@ export function StudioScreen({
   extraStageUnlocked = false,
   repository,
   initialSession = null,
+  engine,
+  colors,
+  colored,
+  onColored,
   onClose,
   onPlayChart,
 }: Props) {
+  void extraStageUnlocked;
   const repo = repository ?? getDefaultCustomSongsRepository();
   const [records, setRecords] = useState<CustomSongRecord[]>([]);
   const [filter, setFilter] = useState<LibraryFilter>("all");
@@ -52,11 +62,6 @@ export function StudioScreen({
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  const officialSongs = useMemo(() => {
-    const songs = officialLibrarySongs(experienceMode);
-    return extraStageUnlocked ? songs : songs.filter((song) => song.id !== EXTRA_STAGE_ID);
-  }, [experienceMode, extraStageUnlocked]);
 
   const librarySongs = useMemo(() => {
     const built = buildLibrarySongs(records, profile, experienceMode, false);
@@ -76,7 +81,7 @@ export function StudioScreen({
   }
 
   async function handleImport(file: File, visibility: SongVisibility) {
-    const parsed = await parseChartFile(file);
+    const parsed = await parseStudioImportFile(file);
     if (!parsed.ok) {
       setError(parsed.errors.join(" "));
       return;
@@ -117,6 +122,10 @@ export function StudioScreen({
       <SongEditor
         session={session}
         experienceMode={experienceMode}
+        engine={engine}
+        colors={colors}
+        colored={colored}
+        onColored={onColored}
         onClose={() => void closeEditor()}
         onSave={handleSave}
         onPlayInGame={(chart) => onPlayChart(chart, false, session.recordId ? recordToLibrarySong({
@@ -138,7 +147,6 @@ export function StudioScreen({
       profile={profile}
       experienceMode={experienceMode}
       songs={librarySongs}
-      officialSongs={officialSongs}
       filter={filter}
       error={error}
       onFilter={setFilter}

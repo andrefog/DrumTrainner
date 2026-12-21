@@ -1390,6 +1390,8 @@ html, body, #root {
   border-color: var(--line);
 }
 .sheet-measure.is-selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.sheet-measure.is-playing { outline: 3px solid var(--dt-playhead, var(--playhead)); outline-offset: -3px; }
+.sheet.is-embedded .sheet-scroll { max-height: min(52vh, 420px); }
 .sheet-system .sheet-measure {
   display: flex;
   cursor: pointer;

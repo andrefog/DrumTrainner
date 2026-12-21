@@ -1,7 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import { ThemeBackdrop } from "../theme/ThemeBackdrop";
 import { useTheme } from "../theme/useTheme";
-import { downloadChart, parseChartFile } from "./chartIo";
+import { downloadChart } from "./chartIo";
+import { GeminiKeyModal } from "./GeminiKeyModal";
+import { hasGeminiApiKey } from "./geminiKeyStorage";
+import { isSheetImageFile } from "./importFile";
 import {
   canEditSongInPlace,
   canExportSong,
@@ -27,7 +30,6 @@ type Props = {
   profile: StudioProfile;
   experienceMode?: "kids" | "adult";
   songs: readonly LibrarySong[];
-  officialSongs: readonly LibrarySong[];
   filter: LibraryFilter;
   error: string;
   onFilter: (filter: LibraryFilter) => void;
@@ -45,7 +47,6 @@ export function MySongsLibrary({
   profile,
   experienceMode = "adult",
   songs,
-  officialSongs,
   filter,
   error,
   onFilter,
@@ -60,21 +61,30 @@ export function MySongsLibrary({
 }: Props) {
   const { theme } = useTheme();
   const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
   const [importVisibility, setImportVisibility] = useState<SongVisibility>("private");
   const [pendingDelete, setPendingDelete] = useState<LibrarySong | null>(null);
-  const [importError, setImportError] = useState("");
+  const [keyModalOpen, setKeyModalOpen] = useState(false);
+  const [pendingImage, setPendingImage] = useState<File | null>(null);
   const isKids = experienceMode === "kids";
 
   const visible = useMemo(() => songs, [songs]);
 
   async function handleFile(file: File) {
-    setImportError("");
-    const parsed = await parseChartFile(file);
-    if (!parsed.ok) {
-      setImportError(parsed.errors.join(" "));
+    if (isSheetImageFile(file) && !hasGeminiApiKey()) {
+      setPendingImage(file);
+      setKeyModalOpen(true);
       return;
     }
     await onImport(file, importVisibility);
+  }
+
+  function openImageImport() {
+    if (!hasGeminiApiKey()) {
+      setKeyModalOpen(true);
+      return;
+    }
+    imageRef.current?.click();
   }
 
   return (
@@ -92,7 +102,13 @@ export function MySongsLibrary({
           + Nova música
         </button>
         <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
-          Importar JSON
+          Importar
+        </button>
+        <button type="button" className="studio-btn" onClick={openImageImport}>
+          Importar imagem de partitura
+        </button>
+        <button type="button" className="studio-btn" onClick={() => setKeyModalOpen(true)}>
+          Configurar chave
         </button>
         <label className="studio-inline">
           Importar como
@@ -105,7 +121,18 @@ export function MySongsLibrary({
           ref={fileRef}
           type="file"
           hidden
-          accept=".json,application/json"
+          accept=".json,.mid,.midi,.musicxml,.xml,application/json,audio/midi"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void handleFile(file);
+          }}
+        />
+        <input
+          ref={imageRef}
+          type="file"
+          hidden
+          accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -129,14 +156,24 @@ export function MySongsLibrary({
         ))}
       </div>
 
-      {error || importError ? (
+      {error ? (
         <p className="studio-error" role="alert">
-          {error || importError}
+          {error}
         </p>
       ) : null}
 
       <div className="studio-cards">
-        {visible.length === 0 ? <p className="studio-empty">Nenhuma música neste filtro ainda.</p> : null}
+        {visible.length === 0 ? (
+          <div className="studio-empty-state">
+            <p>Nenhuma música sua ainda. Crie do zero, grave na bateria ou importe um arquivo.</p>
+            <button type="button" className="studio-btn is-primary" onClick={onCreate}>
+              + Nova música
+            </button>
+            <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
+              Importar
+            </button>
+          </div>
+        ) : null}
         {visible.map((song) => (
           <SongCard
             key={song.id}
@@ -151,23 +188,18 @@ export function MySongsLibrary({
         ))}
       </div>
 
-      <section className="studio-official" aria-label="Músicas oficiais">
-        <h2>Músicas oficiais</h2>
-        <div className="studio-cards">
-          {officialSongs.map((song) => (
-            <SongCard
-              key={song.id}
-              song={song}
-              profile={profile}
-              onPlay={onPlay}
-              onEdit={onEdit}
-              onFork={onFork}
-              onToggleVisibility={onToggleVisibility}
-              onDelete={() => setPendingDelete(song)}
-            />
-          ))}
-        </div>
-      </section>
+      {keyModalOpen ? (
+        <GeminiKeyModal
+          onClose={() => setKeyModalOpen(false)}
+          onSaved={() => {
+            if (pendingImage && hasGeminiApiKey()) {
+              const file = pendingImage;
+              setPendingImage(null);
+              void onImport(file, importVisibility);
+            }
+          }}
+        />
+      ) : null}
 
       {pendingDelete ? (
         <div className="studio-confirm" role="dialog" aria-label="Confirmar exclusão">

@@ -53,6 +53,7 @@ type Props = {
   extraStageUnlocked?: boolean;
   onExtraStage?: () => void;
   onBack: () => void;
+  onEditInStudio?: (passage: import("../engine/waitPassage").WaitPassage) => void;
 };
 
 /**
@@ -81,6 +82,7 @@ export function TrainingPage({
   extraStageUnlocked = false,
   onExtraStage,
   onBack,
+  onEditInStudio,
 }: Props) {
   const [todayIso] = useState(() => isoDay(new Date()));
   const [session, setSession] = useState<TrainerSession | null>(null);
@@ -191,6 +193,7 @@ export function TrainingPage({
           onPassComplete={handleDrillPassComplete}
           onNoteStyle={onNoteStyle}
           onBack={() => setSession(null)}
+          onEditInStudio={onEditInStudio && activePassage ? () => onEditInStudio(activePassage) : undefined}
         />
         <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
       </>

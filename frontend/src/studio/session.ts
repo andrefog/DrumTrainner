@@ -42,6 +42,21 @@ export function openOwnSongSession(record: CustomSongRecord): EditorSession {
   };
 }
 
+export function openPracticeForkSession(chart: ReturnType<typeof cloneChart>, title: string): EditorSession {
+  const next = cloneChart(chart);
+  next.title = `${title} (Minha versão)`;
+  return {
+    kind: "fork",
+    recordId: null,
+    chart: next,
+    visibility: "private",
+    origin: "adjusted",
+    sourceSongId: `practice:${title}`,
+    sourceTitle: title,
+    sourceAuthorLabel: "o treino atual",
+  };
+}
+
 export function openForkSession(source: LibrarySong, _profile: StudioProfile): EditorSession {
   const chart = cloneChart(source.chart);
   chart.title = `${source.title} (Minha versão)`;

@@ -49,9 +49,10 @@ import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
 import { GameScreen } from "./GameScreen";
-import { chartPlaybackAudio, chartToSong, scoreToChart, songToChart } from "../studio/chartConvert";
+import { chartPlaybackAudio, chartToSong, passageToChart, scoreToChart, songToChart } from "../studio/chartConvert";
 import { officialSongById } from "../studio/catalog";
-import { openForkSession, type EditorSession } from "../studio/session";
+import { openForkSession, openPracticeForkSession, type EditorSession } from "../studio/session";
+import type { WaitPassage } from "../engine/waitPassage";
 import { StudioScreen } from "../studio/StudioScreen";
 import type { LibrarySong, SongChart, StudioProfile } from "../studio/types";
 import { AppMenu } from "./AppMenu";
@@ -225,6 +226,10 @@ export function Shell() {
     }
     if (!source) return;
     openStudio(openForkSession(source, profile));
+  }
+
+  function editPracticeInStudio(passage: WaitPassage) {
+    openStudio(openPracticeForkSession(passageToChart(passage), passage.title));
   }
 
   async function playStudioChart(chart: SongChart, loop: boolean) {
@@ -586,6 +591,7 @@ export function Shell() {
           covered={drills || learning || studioOpen}
           canForkCopy={Boolean(player)}
           onForkCopy={() => forkCurrentSong()}
+          onEditInStudio={(passage) => editPracticeInStudio(passage)}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
@@ -660,6 +666,10 @@ export function Shell() {
             experienceMode={experienceMode}
             extraStageUnlocked={Boolean(player.extraStageUnlocked)}
             initialSession={studioSession}
+            engine={trainer.engine}
+            colors={colors}
+            colored={trainer.coloredNotes}
+            onColored={trainer.setColoredNotes}
             onClose={() => {
               setStudioOpen(false);
               setStudioSession(null);
@@ -707,6 +717,7 @@ export function Shell() {
             extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
             onExtraStage={() => void openExtraStage()}
             onBack={() => setDrills(false)}
+            onEditInStudio={(passage) => editPracticeInStudio(passage)}
           />
         ) : null}
         {mapping ? (
@@ -848,6 +859,7 @@ export function Shell() {
             extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
             onExtraStage={() => void openExtraStage()}
             accessory={accessory}
+            onEditInStudio={(passage) => editPracticeInStudio(passage)}
             onClose={() => {
               setLearning(false);
               profiles.refresh();

@@ -2,11 +2,12 @@ import { AudioClock } from "../audio/AudioClock";
 import { Synth } from "../audio/Synth";
 import { LOOKAHEAD_S } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
-import { chartToScore, chartPlaybackAudio } from "./chartConvert";
+import { chartPlaybackAudio } from "./chartConvert";
 import { resolveChartAudioUrl } from "./chartIo";
-import { beatsPerBar, chartBarCount, type SongChart } from "./types";
+import { absoluteBeatAt, beatsForBar, songDurationBeats } from "./timing";
+import type { SongChart } from "./types";
 
-type Hit = { beat: number; piece: PieceId; vel: number };
+type Hit = { beat: number; piece: PieceId; vel: number; grace?: boolean };
 
 /**
  * Studio audition. Musical time comes from AudioContext.currentTime.
@@ -44,28 +45,24 @@ export class StudioPreview {
   async loadChart(chart: SongChart) {
     const live = this.clock.playing && !this.clock.paused;
     const beat = live ? this.clock.currentBeat() : this.clock.pausedBeats;
-    const score = chartToScore(chart);
-    const beats = beatsPerBar(chart.timeSignature);
     this.clock.bpm = chart.bpm;
-    this.clock.beatsPerBar = beats;
+    this.clock.beatsPerBar = beatsForBar(chart, 0);
     this.clock.setTransport(null);
-    const bars = chartBarCount(chart);
+    const hits: Hit[] = [];
+    for (const note of chart.notes) {
+      if (this.loopBar != null && note.bar !== this.loopBar) continue;
+      const beat = absoluteBeatAt(chart, note.bar, note.beat);
+      hits.push({ beat, piece: note.voice, vel: note.velocity });
+      if (note.graceHand && note.voice !== "kick") {
+        hits.push({ beat: Math.max(0, beat - 0.06), piece: note.voice, vel: Math.max(1, note.velocity - 20), grace: true });
+      }
+    }
+    this.hits = hits.sort((a, b) => a.beat - b.beat);
     if (this.loopBar != null) {
-      const start = this.loopBar * beats;
-      this.endBeat = start + beats;
-      this.hits = score.notes
-        .filter((note) => note.bar === this.loopBar)
-        .map((note) => ({ beat: note.bar * beats + note.t, piece: note.piece, vel: note.vel ?? 100 }))
-        .sort((a, b) => a.beat - b.beat);
+      const start = absoluteBeatAt(chart, this.loopBar, 0);
+      this.endBeat = start + beatsForBar(chart, this.loopBar);
     } else {
-      this.endBeat = Math.max(1, bars) * beats;
-      this.hits = score.notes
-        .map((note) => ({
-          beat: note.bar * beats + note.t,
-          piece: note.piece,
-          vel: note.vel ?? 100,
-        }))
-        .sort((a, b) => a.beat - b.beat);
+      this.endBeat = songDurationBeats(chart);
     }
     this.pruneFired();
     if (live) this.clock.reanchor(beat);
@@ -114,7 +111,7 @@ export class StudioPreview {
     if (!this.clock.playing || this.clock.paused) return;
     if (this.clock.currentBeat() >= this.endBeat - 0.001) {
       if (this.loopBar != null) {
-        const start = this.loopBar * (this.clock.beatsPerBar || 4);
+        const start = this.hits[0]?.beat ?? 0;
         this.clock.stop();
         this.clock.pausedBeats = start;
         this.fired.clear();
