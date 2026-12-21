@@ -591,9 +591,6 @@ export function Shell() {
                 platinum: saved.review.platinum,
               };
             }}
-            onFinalBoss={() => void openFinalBoss()}
-            extraStageUnlocked={Boolean(player?.extraStageUnlocked)}
-            onExtraStage={() => void openExtraStage()}
             onBack={() => setDrills(false)}
           />
         ) : null}

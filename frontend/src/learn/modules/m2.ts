@@ -3,26 +3,19 @@ import { defineModule } from "../factory";
 import { cell, hatEighths, layer } from "../patterns";
 import { LEGACY_DRAFTS } from "./legacy";
 
-const teenIntroGroove = [
-  cell(0, "kick", { velocity: 118 }),
-  cell(0, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-  cell(0.5, "kick", { velocity: 100 }),
-  cell(1, "snare", { hand: "R", velocity: 108 }),
-  cell(1.5, "snare", { hand: "L", velocity: 104 }),
-];
-
+/**
+ * Teen Spirit intro fill: flam on the snare, kick, hat, kick — three times —
+ * then flam + kick on beat 4, crashing into the main groove.
+ */
 const teenIntroFill = [
-  cell(0, "snare", { hand: "R", velocity: 100 }),
-  cell(0.25, "snare", { hand: "L", velocity: 96 }),
-  cell(0.5, "tom_a", { hand: "R", velocity: 104 }),
-  cell(0.75, "tom_a", { hand: "L", velocity: 106 }),
-  cell(1, "tom_m", { hand: "R", velocity: 110 }),
-  cell(1.25, "tom_m", { hand: "L", velocity: 112 }),
-  cell(1.5, "surdo", { hand: "R", velocity: 116 }),
-  cell(1.75, "surdo", { hand: "L", velocity: 118 }),
-  cell(2, "crash", { hand: "R", velocity: 122 }),
-  cell(2, "kick", { velocity: 118 }),
-  cell(3, "snare", { hand: "L", velocity: 116 }),
+  ...[0, 1, 2].flatMap((beat) => [
+    cell(beat, "snare", { hand: "L", velocity: 122, graceHand: "R", flags: { accent: true } }),
+    cell(beat + 0.25, "kick", { velocity: 108 }),
+    cell(beat + 0.5, "hihat", { hand: "R", velocity: 92 }),
+    cell(beat + 0.75, "kick", { velocity: 104 }),
+  ]),
+  cell(3, "snare", { hand: "L", velocity: 124, graceHand: "R", flags: { accent: true } }),
+  cell(3.5, "kick", { velocity: 112 }),
 ];
 
 const unisonFill = [
@@ -50,63 +43,90 @@ const crescendoFill = [
   cell(3.5, "surdo", { hand: "L", velocity: 122 }),
 ];
 
+/** Chorus/main groove: sloshy eighth hats, kick on 1, 2&, 3 and 3&, heavy 2 and 4. */
 const teenMain = [
-  cell(0, "hihat", { hand: "R", velocity: 88 }),
-  cell(0.5, "hihat", { hand: "R", velocity: 70, flags: { open: true } }),
-  cell(1, "hihat", { hand: "R", velocity: 90 }),
-  cell(1.5, "hihat", { hand: "R", velocity: 72, flags: { open: true } }),
-  cell(2, "hihat", { hand: "R", velocity: 88 }),
-  cell(2.5, "hihat", { hand: "R", velocity: 70, flags: { open: true } }),
-  cell(3, "hihat", { hand: "R", velocity: 90 }),
-  cell(3.5, "hihat", { hand: "R", velocity: 72, flags: { open: true } }),
-  cell(0, "kick", { velocity: 116 }),
-  cell(1.5, "kick", { velocity: 104 }),
+  cell(0, "crash", { hand: "R", velocity: 124, flags: { accent: true } }),
+  ...[0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter) =>
+    cell(quarter, "hihat", {
+      hand: "R",
+      velocity: Number.isInteger(quarter) ? 92 : 78,
+      flags: { open: true },
+    }),
+  ),
+  cell(0, "kick", { velocity: 120 }),
+  cell(1.5, "kick", { velocity: 110 }),
+  cell(2, "kick", { velocity: 116 }),
   cell(2.5, "kick", { velocity: 108 }),
-  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
-  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(1, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
+  cell(3.75, "snare", { hand: "R", velocity: 108 }),
 ];
 
 const creepVerse = [
-  ...hatEighths().map((hit) => ({ ...hit, velocity: 68 })),
-  cell(0, "kick", { velocity: 92 }),
-  cell(2, "kick", { velocity: 88 }),
-  cell(1, "snare", { hand: "L", velocity: 86 }),
-  cell(3, "snare", { hand: "L", velocity: 86 }),
+  ...hatEighths().map((hit) => ({ ...hit, velocity: hit.quarter === 3.5 ? 68 : Number.isInteger(hit.quarter) ? 74 : 58 })),
+  cell(0, "kick", { velocity: 96 }),
+  cell(1.5, "kick", { velocity: 88 }),
+  cell(2, "kick", { velocity: 92 }),
+  cell(1, "snare", { hand: "L", velocity: 90 }),
+  cell(3, "snare", { hand: "L", velocity: 90 }),
+];
+
+const creepVerseLift = [
+  ...hatEighths()
+    .filter((hit) => hit.quarter !== 3.5)
+    .map((hit) => ({ ...hit, velocity: Number.isInteger(hit.quarter) ? 76 : 60 })),
+  cell(3.5, "hihat", { hand: "R", velocity: 86, flags: { open: true } }),
+  cell(0, "kick", { velocity: 98 }),
+  cell(1.5, "kick", { velocity: 90 }),
+  cell(2, "kick", { velocity: 94 }),
+  cell(1, "snare", { hand: "L", velocity: 92 }),
+  cell(3, "snare", { hand: "L", velocity: 92 }),
 ];
 
 const creepChorus = [
-  cell(0, "crash", { hand: "R", velocity: 122 }),
+  cell(0, "crash", { hand: "R", velocity: 124, flags: { accent: true } }),
   cell(0, "kick", { velocity: 118 }),
-  cell(0.5, "hihat", { hand: "R", velocity: 96, flags: { open: true } }),
-  cell(1, "hihat", { hand: "R", velocity: 100, flags: { open: true } }),
-  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
-  cell(1.5, "hihat", { hand: "R", velocity: 94, flags: { open: true } }),
+  ...[0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter) =>
+    cell(quarter, "hihat", {
+      hand: "R",
+      velocity: Number.isInteger(quarter) ? 100 : 88,
+      flags: { open: true },
+    }),
+  ),
+  cell(1.5, "kick", { velocity: 108 }),
   cell(2, "kick", { velocity: 114 }),
-  cell(2, "hihat", { hand: "R", velocity: 100, flags: { open: true } }),
-  cell(2.5, "hihat", { hand: "R", velocity: 94, flags: { open: true } }),
-  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
-  cell(3, "hihat", { hand: "R", velocity: 100, flags: { open: true } }),
-  cell(3.5, "hihat", { hand: "R", velocity: 94, flags: { open: true } }),
+  cell(1, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
 ];
 
+/** Enter Sandman intro: floor-tom eighths, quarter kicks, rack-tom backbeat. */
 const sandmanToms = [
-  cell(0, "tom_a", { hand: "R", velocity: 78 }),
-  cell(0.5, "tom_a", { hand: "L", velocity: 84 }),
-  cell(1, "tom_m", { hand: "R", velocity: 92 }),
-  cell(1.5, "tom_m", { hand: "L", velocity: 98 }),
-  cell(2, "surdo", { hand: "R", velocity: 106 }),
-  cell(2.5, "surdo", { hand: "L", velocity: 112 }),
-  cell(3, "surdo", { hand: "R", velocity: 118 }),
-  cell(3.5, "surdo", { hand: "L", velocity: 122 }),
+  ...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter, i) =>
+    cell(quarter, "surdo", { hand: i % 2 === 0 ? "R" : "L", velocity: i % 2 === 0 ? 108 : 96 }),
+  ),
+  cell(0, "kick", { velocity: 116 }),
+  cell(1, "kick", { velocity: 112 }),
+  cell(2, "kick", { velocity: 114 }),
+  cell(3, "kick", { velocity: 112 }),
+  cell(1, "tom_m", { hand: "L", velocity: 118, flags: { accent: true } }),
+  cell(3, "tom_a", { hand: "L", velocity: 116, flags: { accent: true } }),
+];
+
+const sandmanTurn = [
+  ...sandmanToms.filter((hit) => hit.quarter < 3),
+  cell(3, "snare", { hand: "L", velocity: 122, graceHand: "R", flags: { accent: true } }),
+  cell(3, "kick", { velocity: 116 }),
+  cell(3.5, "crash", { hand: "R", velocity: 120 }),
 ];
 
 const sandmanCrash = [
-  cell(0, "crash", { hand: "R", velocity: 124 }),
+  cell(0, "crash", { hand: "R", velocity: 124, flags: { accent: true } }),
   cell(0, "kick", { velocity: 118 }),
   ...hatEighths().slice(1),
-  cell(1, "snare", { hand: "L", velocity: 116 }),
-  cell(2, "kick", { velocity: 110 }),
-  cell(3, "snare", { hand: "L", velocity: 116 }),
+  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+  cell(2, "kick", { velocity: 114 }),
+  cell(2.5, "kick", { velocity: 104 }),
+  cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
 ];
 
 export const MODULE_2 = defineModule(
@@ -150,15 +170,15 @@ export const MODULE_2 = defineModule(
     {
       id: "pegada-teen-spirit-entrada",
       title: "Pegada de Música: Smells Like Teen Spirit — entrada",
-      description: "Caixa com bumbo dobrado e virada em semicolcheias abrindo no crash.",
+      description: "Flam na caixa, bumbo, chimbal e bumbo; o mesmo desenho três vezes e o crash no 1.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 112,
+      bpmMin: 114,
       bpmTarget: 117,
       bars: 4,
       chart: {
         kind: "pattern",
-        layers: [layer(teenIntroGroove, [0, 1]), layer(teenIntroFill, [2]), layer(teenMain, [3])],
+        layers: [layer(teenIntroFill, [0]), layer(teenMain, [1, 2, 3])],
       },
     },
     {
@@ -209,10 +229,10 @@ export const MODULE_2 = defineModule(
     {
       id: "pegada-teen-spirit-levada",
       title: "Pegada de Música: Smells Like Teen Spirit — levada principal",
-      description: "Bumbo sincopado, chimbal aberto no contratempo e caixa pesada.",
+      description: "Chimbal sloshy em colcheias, crash no 1, bumbo no 1, 2&, 3 e 3&, caixa pesada.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 112,
+      bpmMin: 114,
       bpmTarget: 117,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(teenMain)] },
@@ -220,24 +240,30 @@ export const MODULE_2 = defineModule(
     {
       id: "pegada-creep",
       title: "Pegada de Música: Creep — verso calmo, refrão explosivo",
-      description: "O mesmo groove em duas dinâmicas: chimbal fechado, depois aberto e crash.",
+      description: "Verso macio com bumbo no 1, 2& e 3; o refrão explode no crash e no chimbal aberto.",
       badge: "pegada",
       pegada: true,
       bpmMin: 88,
       bpmTarget: 92,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(creepVerse, [0, 1]), layer(creepChorus, [2, 3])] },
+      chart: {
+        kind: "pattern",
+        layers: [layer(creepVerse, [0]), layer(creepVerseLift, [1]), layer(creepChorus, [2, 3])],
+      },
     },
     {
       id: "pegada-enter-sandman",
       title: "Pegada de Música: Enter Sandman — entrada nos tons",
-      description: "Crescendo nos tons até o crash do tempo 1.",
+      description: "Surdo em colcheias, bumbo no tempo, tons no 2 e no 4, flam e crash na entrada.",
       badge: "pegada",
       pegada: true,
       bpmMin: 120,
-      bpmTarget: 124,
+      bpmTarget: 123,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(sandmanToms, [0, 1]), layer(sandmanCrash, [2, 3])] },
+      chart: {
+        kind: "pattern",
+        layers: [layer(sandmanToms, [0, 1]), layer(sandmanTurn, [2]), layer(sandmanCrash, [3])],
+      },
     },
   ],
 );

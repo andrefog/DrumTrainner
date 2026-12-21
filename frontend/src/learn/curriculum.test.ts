@@ -113,6 +113,74 @@ describe("generated lesson charts", () => {
     expect(lessonSong(lessonById(STARTER_CURRICULUM, "pegada-money")!).timeSignatures[0]).toMatchObject({ numerator: 7, denominator: 4 });
   });
 
+  it("keeps every Pegada de Música on its original id with a recognizable kit pattern", () => {
+    const pegadas = STARTER_CURRICULUM.lessons.filter((lesson) => lesson.pegada);
+    expect(pegadas.map((lesson) => lesson.id)).toEqual([
+      "pegada-we-will-rock-you",
+      "pegada-seven-nation-army",
+      "pegada-billie-jean",
+      "pegada-back-in-black",
+      "pegada-teen-spirit-entrada",
+      "pegada-teen-spirit-levada",
+      "pegada-creep",
+      "pegada-enter-sandman",
+      "pegada-walk-this-way",
+      "pegada-everlong",
+      "pegada-you-could-be-mine",
+      "pegada-come-together",
+      "pegada-sunday-bloody-sunday",
+      "pegada-superstition",
+      "pegada-rosanna",
+      "pegada-three-little-birds",
+      "pegada-chop-suey-entrada",
+      "pegada-chop-suey-verso",
+      "pegada-50-ways",
+      "pegada-take-five",
+      "pegada-money",
+      "pegada-painkiller",
+      "pegada-eagle-fly-free",
+    ]);
+
+    const quarters = (id: string, piece: string) =>
+      lessonScore(lessonById(STARTER_CURRICULUM, id)!)
+        .notes.filter((note) => note.bar === 0 && note.piece === piece)
+        .map((note) => note.t);
+
+    expect(quarters("pegada-we-will-rock-you", "kick")).toEqual([0, 0.5, 2, 2.5]);
+    expect(quarters("pegada-we-will-rock-you", "snare")).toEqual([1, 3]);
+    expect(quarters("pegada-billie-jean", "kick")).toEqual([0, 2]);
+    expect(quarters("pegada-billie-jean", "snare")).toEqual([1, 3]);
+    expect(quarters("pegada-back-in-black", "hihat_closed").length).toBeGreaterThan(0);
+    expect(lessonById(STARTER_CURRICULUM, "pegada-back-in-black")?.bpmTarget).toBe(94);
+    expect(quarters("pegada-seven-nation-army", "kick")).toEqual([0, 1, 2, 3]);
+    expect(quarters("pegada-seven-nation-army", "tom_floor")).toEqual([0, 1, 2, 3]);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada")!).notes.some((note) => note.graceHand)).toBe(true);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-levada")!).notes.some((note) => note.piece === "hihat_open")).toBe(
+      true,
+    );
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-creep")!).notes.some((note) => note.piece === "crash")).toBe(true);
+    expect(quarters("pegada-enter-sandman", "tom_floor").length).toBeGreaterThanOrEqual(8);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-walk-this-way")!).notes.some((note) => note.piece === "hihat_open")).toBe(true);
+    expect(quarters("pegada-everlong", "hihat_closed").length).toBeGreaterThanOrEqual(16);
+    expect(lessonById(STARTER_CURRICULUM, "pegada-you-could-be-mine")?.bpmTarget).toBe(152);
+    expect(quarters("pegada-come-together", "ride")).toEqual([0, 0.5]);
+    expect(quarters("pegada-sunday-bloody-sunday", "kick")).toEqual([0, 1, 2, 3]);
+    expect(quarters("pegada-superstition", "kick")).toEqual([0, 1, 2, 3]);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-rosanna")!).notes.some((note) => note.piece === "ride")).toBe(false);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-rosanna")!).notes.some((note) => note.piece === "hihat_closed")).toBe(true);
+    expect(quarters("pegada-three-little-birds", "kick")).toEqual([2]);
+    expect(quarters("pegada-three-little-birds", "snare")).toEqual([2]);
+    expect(quarters("pegada-chop-suey-entrada", "kick")).toEqual([0, 1, 2, 3]);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-chop-suey-verso")!).notes.some((note) => note.piece === "hihat_open")).toBe(
+      true,
+    );
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-50-ways")!).notes.some((note) => note.piece === "hihat_pedal")).toBe(true);
+    expect(lessonSong(lessonById(STARTER_CURRICULUM, "pegada-take-five")!).timeSignatures[0]).toMatchObject({ numerator: 5, denominator: 4 });
+    expect(quarters("pegada-money", "snare")).toEqual([1, 3, 5]);
+    expect(quarters("pegada-painkiller", "kick")).toHaveLength(16);
+    expect(quarters("pegada-eagle-fly-free", "kick")).toHaveLength(16);
+  });
+
   it("clamps the chart tempo to the lesson range", () => {
     const lesson = lessonById(STARTER_CURRICULUM, "c1-pulso");
     if (!lesson) throw new Error("missing");

@@ -13,17 +13,41 @@ const paradiddleGroove = [
   cell(2, "kick", { velocity: 106 }),
 ];
 
+/**
+ * Chop Suey intro: tribal toms, kick on every quarter,
+ * high tom + floor tom together on 1, left-hand lead around the kit.
+ */
 const chopIntro = [
-  cell(0, "crash", { hand: "R", velocity: 124, flags: { accent: true } }),
-  cell(0, "kick", { velocity: 118 }),
-  cell(1, "crash", { hand: "R", velocity: 120 }),
-  cell(1, "snare", { hand: "L", velocity: 118 }),
-  cell(2, "snare", { hand: "R", velocity: 100 }),
-  cell(2.25, "snare", { hand: "L", velocity: 100 }),
-  cell(2.5, "snare", { hand: "R", velocity: 108 }),
-  cell(2.75, "snare", { hand: "L", velocity: 112 }),
-  cell(3, "crash", { hand: "R", velocity: 122 }),
+  cell(0, "tom_a", { hand: "R", velocity: 118, flags: { accent: true } }),
+  cell(0, "surdo", { hand: "L", velocity: 116 }),
+  cell(0, "kick", { velocity: 116 }),
+  cell(0.25, "tom_a", { hand: "L", velocity: 100 }),
+  cell(0.5, "tom_a", { hand: "R", velocity: 104 }),
+  cell(0.75, "tom_m", { hand: "L", velocity: 108 }),
+  cell(1, "tom_m", { hand: "R", velocity: 112 }),
+  cell(1, "kick", { velocity: 114 }),
+  cell(1.25, "tom_m", { hand: "L", velocity: 106 }),
+  cell(1.5, "tom_a", { hand: "R", velocity: 110 }),
+  cell(1.75, "tom_m", { hand: "L", velocity: 108 }),
+  cell(2, "tom_a", { hand: "R", velocity: 114 }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(2.25, "tom_m", { hand: "L", velocity: 108 }),
+  cell(2.5, "surdo", { hand: "R", velocity: 116 }),
+  cell(2.75, "surdo", { hand: "L", velocity: 118 }),
+  cell(3, "surdo", { hand: "R", velocity: 120, flags: { accent: true } }),
   cell(3, "kick", { velocity: 116 }),
+  cell(3.25, "surdo", { hand: "L", velocity: 112 }),
+  cell(3.5, "tom_a", { hand: "R", velocity: 108 }),
+  cell(3.75, "surdo", { hand: "L", velocity: 96, flags: { ghost: true } }),
+];
+
+const chopIntroBuild = [
+  ...[0, 0.5, 1, 1.5, 2, 2.5, 3].flatMap((quarter) => [
+    cell(quarter, "tom_a", { hand: "R", velocity: 112 }),
+    cell(quarter, "surdo", { hand: "L", velocity: 112 }),
+    cell(quarter, "kick", { velocity: 114 }),
+  ]),
+  cell(3.5, "snare", { hand: "L", velocity: 122, graceHand: "R", flags: { accent: true } }),
 ];
 
 const paradiddleToms = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((quarter, i) => {
@@ -107,13 +131,13 @@ export const MODULE_6 = defineModule(
     {
       id: "pegada-chop-suey-entrada",
       title: "Pegada de Música: Chop Suey! — entrada e ataque",
-      description: "Ataques secos nos pratos, rolls rápidos na caixa e paradas bruscas.",
+      description: "Groove tribal nos tons, bumbo em cada tempo, tom alto com surdo no 1 e flam de caixa na entrada.",
       badge: "pegada",
       pegada: true,
       bpmMin: 124,
-      bpmTarget: 128,
+      bpmTarget: 127,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(chopIntro)] },
+      chart: { kind: "pattern", layers: [layer(chopIntro, [0, 1, 2]), layer(chopIntroBuild, [3])] },
     },
     {
       id: "m6-paradiddle-toms",

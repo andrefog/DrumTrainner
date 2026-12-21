@@ -49,9 +49,6 @@ type Props = {
     drill: DrillItem,
     report: WaitPassReport,
   ) => { stars: number; accuracy: number; platinum: boolean } | null;
-  onFinalBoss?: () => void;
-  extraStageUnlocked?: boolean;
-  onExtraStage?: () => void;
   onBack: () => void;
 };
 
@@ -77,9 +74,6 @@ export function TrainingPage({
   songsProgress,
   lessonsProgress,
   onDrillPassComplete,
-  onFinalBoss,
-  extraStageUnlocked = false,
-  onExtraStage,
   onBack,
 }: Props) {
   const [todayIso] = useState(() => isoDay(new Date()));
@@ -204,7 +198,6 @@ export function TrainingPage({
     <>
       {resolvedMode === "kids" ? (
         <KidsDrillsView
-          theme={theme}
           catalog={catalog}
           dailyChallenge={dailyChallenge}
           colors={colors}
@@ -214,28 +207,10 @@ export function TrainingPage({
           previewDrillId={previewDrill?.id ?? null}
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}
-          onFinalBoss={
-            onFinalBoss
-              ? () => {
-                  stop();
-                  onFinalBoss();
-                }
-              : undefined
-          }
-          extraStageUnlocked={extraStageUnlocked}
-          onExtraStage={
-            onExtraStage
-              ? () => {
-                  stop();
-                  onExtraStage();
-                }
-              : undefined
-          }
           onBack={handleBack}
         />
       ) : (
         <AdultDrillsView
-          theme={theme}
           catalog={catalog}
           warmupDrills={warmupDrills}
           colors={colors}
@@ -246,23 +221,6 @@ export function TrainingPage({
           onTogglePreview={handleTogglePreview}
           onOpenTrainer={(drill) => handleOpenTrainer(drill)}
           onStartWarmup={handleStartWarmup}
-          onFinalBoss={
-            onFinalBoss
-              ? () => {
-                  stop();
-                  onFinalBoss();
-                }
-              : undefined
-          }
-          extraStageUnlocked={extraStageUnlocked}
-          onExtraStage={
-            onExtraStage
-              ? () => {
-                  stop();
-                  onExtraStage();
-                }
-              : undefined
-          }
           onBack={handleBack}
         />
       )}

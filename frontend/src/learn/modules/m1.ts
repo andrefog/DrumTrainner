@@ -12,9 +12,13 @@ const arenaKick = [
   cell(3, "snare", { hand: "L", velocity: 114 }),
 ];
 
+/** Billie Jean: tight closed-hat eighths, kick on 1 and 3, dry snare on 2 and 4. */
 const billie = [
-  ...hatEighths(),
-  ...rockBackbeat(),
+  ...hatEighths().map((hit) => ({ ...hit, velocity: Number.isInteger(hit.quarter) ? 86 : 64 })),
+  cell(0, "kick", { velocity: 112 }),
+  cell(2, "kick", { velocity: 110 }),
+  cell(1, "snare", { hand: "L", velocity: 118, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 118, flags: { accent: true } }),
 ];
 
 const rideGroove = [
@@ -34,9 +38,17 @@ const popSync = [
 const hatThenRideHats = [...hatEighths(), ...rockBackbeat()];
 const hatThenRideRide = [...rideEighths(), ...rockBackbeat()];
 
+/** Intro count: Phil Rudd's tight closed-hat eighths before the riff. */
+const backInBlackCount = hatEighths().map((hit) => ({
+  ...hit,
+  velocity: Number.isInteger(hit.quarter) ? 96 : 78,
+}));
+
+/** Back in Black pocket: hats in eighths, kick on 1, 2& and 3, snare on 2 and 4. */
 const backInBlack = [
   ...hatEighths(),
-  cell(0, "kick", { velocity: 118 }),
+  cell(0, "kick", { velocity: 120 }),
+  cell(1.5, "kick", { velocity: 108 }),
   cell(2, "kick", { velocity: 116 }),
   cell(1, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
   cell(3, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
@@ -92,10 +104,10 @@ export const MODULE_1 = defineModule(
     {
       id: "pegada-billie-jean",
       title: "Pegada de Música: Billie Jean — groove principal",
-      description: "Chimbal em colcheias, bumbo no 1 e no 3, caixa seca no 2 e no 4.",
+      description: "Chimbal fechado em colcheias, bumbo no 1 e no 3, caixa seca no 2 e no 4.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 112,
+      bpmMin: 114,
       bpmTarget: 117,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(billie)] },
@@ -154,13 +166,16 @@ export const MODULE_1 = defineModule(
     {
       id: "pegada-back-in-black",
       title: "Pegada de Música: Back in Black — levada",
-      description: "Backbeat pesado e cravado, sem enfeite. Chimbal, bumbo e caixa no lugar.",
+      description: "Contagem no chimbal e levada cravada: bumbo no 1, no 'e' do 2 e no 3, caixa no 2 e no 4.",
       badge: "pegada",
       pegada: true,
       bpmMin: 90,
       bpmTarget: 94,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(backInBlack)] },
+      chart: {
+        kind: "pattern",
+        layers: [layer(backInBlackCount, [0]), layer(backInBlack, [1, 2, 3])],
+      },
     },
   ],
 );
