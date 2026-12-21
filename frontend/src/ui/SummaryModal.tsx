@@ -1,4 +1,5 @@
 import type { SessionSummary } from "../judge/scoring";
+import { CloseIcon, PlayIcon } from "./toolIcons";
 
 type Props = {
   summary: SessionSummary;
@@ -46,11 +47,11 @@ export function SummaryModal({ summary, onClose, onReplay }: Props) {
         Tendência: <strong>{tendency}</strong>
       </p>
       <div className="summary-actions">
-        <button type="button" className="btn primary" onClick={onReplay}>
-          Tocar novamente
+        <button type="button" className="btn primary icon-action-btn" aria-label="Tocar novamente" title="Tocar novamente" onClick={onReplay}>
+          <PlayIcon />
         </button>
-        <button type="button" className="btn" onClick={onClose}>
-          Fechar
+        <button type="button" className="btn icon-action-btn" aria-label="Fechar" title="Fechar" onClick={onClose}>
+          <CloseIcon />
         </button>
       </div>
     </div>

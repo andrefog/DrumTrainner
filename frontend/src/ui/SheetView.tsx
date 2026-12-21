@@ -23,7 +23,7 @@ import {
 import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
 import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
-import { CollapseIcon } from "./toolIcons";
+import { CollapsePanelIcon, CompactStaffIcon, ExpandedStaffIcon } from "./toolIcons";
 
 type Clock = {
   currentBeat(): number;
@@ -176,7 +176,7 @@ export const SheetView = memo(function SheetView({
       {embedded ? null : (
       <div className="sheet-form">
         <button type="button" className="sheet-collapse" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
-          <CollapseIcon />
+          <CollapsePanelIcon />
         </button>
         <div className="sheet-form-actions">
           {canTrain && onTrain ? (
@@ -185,11 +185,23 @@ export const SheetView = memo(function SheetView({
             </button>
           ) : null}
           <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
-            <button type="button" aria-pressed={form === "compact"} onClick={() => onForm("compact")}>
-              Compacta
+            <button
+              type="button"
+              aria-pressed={form === "compact"}
+              aria-label="Partitura compacta"
+              title="Partitura compacta"
+              onClick={() => onForm("compact")}
+            >
+              <CompactStaffIcon />
             </button>
-            <button type="button" aria-pressed={form === "expanded"} onClick={() => onForm("expanded")}>
-              Completa
+            <button
+              type="button"
+              aria-pressed={form === "expanded"}
+              aria-label="Partitura completa"
+              title="Partitura completa"
+              onClick={() => onForm("expanded")}
+            >
+              <ExpandedStaffIcon />
             </button>
           </div>
         </div>

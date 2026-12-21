@@ -6,6 +6,7 @@ import type { ThemeId } from "../../theme/themes";
 import { FinalBossCard } from "../FinalBossCard";
 import { PlatinumStar } from "../PlatinumStar";
 import { DrillStaffPreview } from "./DrillStaffPreview";
+import { BackIcon } from "../toolIcons";
 import {
   DRILL_CATEGORIES_META,
   DRILL_CATEGORY_ORDER,
@@ -92,9 +93,8 @@ export function AdultDrillsView({
       <header className="adult-drills-header">
         <div className="adult-drills-header-inner">
           <div className="adult-drills-header-left">
-            <button type="button" className="adult-drills-back" onClick={onBack}>
-              <span aria-hidden="true">←</span>
-              <span>Voltar</span>
+            <button type="button" className="adult-drills-back icon-action-btn" aria-label="Voltar" title="Voltar" onClick={onBack}>
+              <BackIcon />
             </button>
 
             <div className="adult-drills-heading">

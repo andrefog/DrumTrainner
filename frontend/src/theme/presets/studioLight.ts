@@ -114,6 +114,12 @@ export const STUDIO_LIGHT_THEME: ThemeDefinition = {
     particleColors: ["#2563eb", "#0ea5e9", "#f59e0b", "#10b981", "#6366f1"],
     mascotFrameStyle: "clean-circle",
   },
+  scrollbar: {
+    track: "#d5e0ec",
+    thumb: "#64748b",
+    thumbHover: "#334155",
+    size: "8px",
+  },
   legacyTokens: {
     bg: "#ffffff",
     text: "#1c1917",

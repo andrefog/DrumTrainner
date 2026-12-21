@@ -627,7 +627,7 @@ export function GameScreen({
             onForm={onSheetForm}
             onSelect={onBars}
             onSeek={onSeekBar}
-            collapseLabel={scoreOpen ? "Ocultar partitura" : "Mostrar partitura"}
+            collapseLabel="Recolher partitura"
             onCollapse={toggleScore}
           />
         </section>

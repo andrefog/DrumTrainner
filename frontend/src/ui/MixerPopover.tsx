@@ -97,7 +97,7 @@ export function MixerPopover({
                 Mix / Demucs
               </button>
             </div>
-            <button type="button" className="mixer-close" aria-label="Fechar" onClick={() => setOpen(false)}>
+            <button type="button" className="mixer-close" aria-label="Fechar" title="Fechar" onClick={() => setOpen(false)}>
               ×
             </button>
           </div>

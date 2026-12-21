@@ -4,6 +4,22 @@ import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
 import { SheetView } from "../ui/SheetView";
 import { ThemeBackdrop } from "../theme/ThemeBackdrop";
 import { useTheme } from "../theme/useTheme";
+import {
+  BackIcon,
+  ClearIcon,
+  DuplicateIcon,
+  ExportIcon,
+  PauseIcon,
+  PlayIcon,
+  PlusIcon,
+  RecordIcon,
+  RedoIcon,
+  SaveIcon,
+  StopIcon,
+  TrashIcon,
+  UndoIcon,
+} from "../ui/toolIcons";
+import { LoopIcon, MetronomeIcon } from "../ui/transportIcons";
 import type { PieceId } from "../types/score";
 import { chartToScore } from "./chartConvert";
 import { downloadChart } from "./chartIo";
@@ -249,8 +265,8 @@ export function SongEditor({
     <div className="studio-screen studio-editor" data-screen="studio-editor" data-experience-mode={experienceMode}>
       <ThemeBackdrop theme={theme} variant="gameplay" />
       <header className="studio-top">
-        <button type="button" className="studio-btn" onClick={onClose}>
-          ← Voltar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Voltar" title="Voltar" onClick={onClose}>
+          <BackIcon />
         </button>
         <h1>{isKids ? "Estúdio" : "Editor / Compositor"}</h1>
       </header>
@@ -303,11 +319,11 @@ export function SongEditor({
       </section>
 
       <div className="studio-actions" role="toolbar" aria-label="Ações do editor">
-        <button type="button" className="studio-btn" disabled={!canUndo(history)} onClick={() => setHistory((current) => undoChart(current))}>
-          Desfazer
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Desfazer" title="Desfazer" disabled={!canUndo(history)} onClick={() => setHistory((current) => undoChart(current))}>
+          <UndoIcon />
         </button>
-        <button type="button" className="studio-btn" disabled={!canRedo(history)} onClick={() => setHistory((current) => redoChart(current))}>
-          Refazer
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Refazer" title="Refazer" disabled={!canRedo(history)} onClick={() => setHistory((current) => redoChart(current))}>
+          <RedoIcon />
         </button>
         <button type="button" className="studio-btn" onClick={() => commit(autoStickChart(chart))}>
           Auto R/L
@@ -318,17 +334,24 @@ export function SongEditor({
         <button type="button" className={`studio-btn${tool === "flam" ? " is-on" : ""}`} aria-pressed={tool === "flam"} onClick={() => setTool((value) => (value === "flam" ? "note" : "flam"))}>
           Flam
         </button>
-        <button type="button" className="studio-btn" onClick={() => downloadChart(chart)}>
-          Exportar JSON
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Exportar JSON" title="Exportar JSON" onClick={() => downloadChart(chart)}>
+          <ExportIcon />
         </button>
-        <button type="button" className="studio-btn is-primary" disabled={saving} onClick={() => void handleSave()}>
-          Salvar
+        <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Salvar" title="Salvar" disabled={saving} onClick={() => void handleSave()}>
+          <SaveIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => onPlayInGame(chart)}>
-          Tocar no Jogo
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Tocar no Jogo" title="Tocar no Jogo" onClick={() => onPlayInGame(chart)}>
+          <PlayIcon />
         </button>
-        <button type="button" className={`studio-btn${recording ? " is-on" : ""}`} aria-pressed={recording} onClick={() => void toggleRecord()}>
-          {recording ? "Parar REC" : "Gravar (REC)"}
+        <button
+          type="button"
+          className={`studio-btn studio-icon-btn${recording ? " is-on" : ""}`}
+          aria-label={recording ? "Parar gravação" : "Gravar"}
+          title={recording ? "Parar gravação" : "Gravar"}
+          aria-pressed={recording}
+          onClick={() => void toggleRecord()}
+        >
+          {recording ? <StopIcon /> : <RecordIcon />}
         </button>
         <button type="button" className={`studio-btn${countIn ? " is-on" : ""}`} aria-pressed={countIn} onClick={() => setCountIn((value) => !value)}>
           Contagem
@@ -339,26 +362,39 @@ export function SongEditor({
         <button type="button" className={`studio-btn${colored ? " is-on" : ""}`} aria-pressed={colored} onClick={() => onColored?.(!colored)}>
           Notas coloridas
         </button>
-        <button type="button" className="studio-btn" onClick={() => void togglePlay()}>
-          {playing && !recording ? "Pausar prévia" : "Ouvir prévia"}
+        <button
+          type="button"
+          className="studio-btn studio-icon-btn"
+          aria-label={playing && !recording ? "Pausar prévia" : "Ouvir prévia"}
+          title={playing && !recording ? "Pausar prévia" : "Ouvir prévia"}
+          onClick={() => void togglePlay()}
+        >
+          {playing && !recording ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <button type="button" className={`studio-btn${metronome ? " is-on" : ""}`} aria-pressed={metronome} onClick={() => setMetronome((value) => !value)}>
-          Metrônomo
+        <button
+          type="button"
+          className={`studio-btn studio-icon-btn${metronome ? " is-on" : ""}`}
+          aria-label="Metrônomo"
+          title="Metrônomo"
+          aria-pressed={metronome}
+          onClick={() => setMetronome((value) => !value)}
+        >
+          <MetronomeIcon />
         </button>
       </div>
 
       <section className="studio-bars" aria-label="Compassos e seções">
-        <button type="button" className="studio-btn" onClick={() => { commit(addBar(chart, activeBar)); setBar(activeBar + 1); }}>
-          + Compasso
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Adicionar compasso" title="Adicionar compasso" onClick={() => { commit(addBar(chart, activeBar)); setBar(activeBar + 1); }}>
+          <PlusIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => { commit(duplicateBar(chart, activeBar)); setBar(activeBar + 1); }}>
-          Duplicar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Duplicar" title="Duplicar" onClick={() => { commit(duplicateBar(chart, activeBar)); setBar(activeBar + 1); }}>
+          <DuplicateIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => commit(clearBar(chart, activeBar))}>
-          Limpar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Limpar" title="Limpar" onClick={() => commit(clearBar(chart, activeBar))}>
+          <ClearIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => { commit(removeBar(chart, activeBar)); setBar(Math.max(0, activeBar - (activeBar >= bars - 1 ? 1 : 0))); }}>
-          Remover
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Excluir compasso" title="Excluir compasso" onClick={() => { commit(removeBar(chart, activeBar)); setBar(Math.max(0, activeBar - (activeBar >= bars - 1 ? 1 : 0))); }}>
+          <TrashIcon />
         </button>
         <label className="studio-section-pick">
           Subdivisão
@@ -386,8 +422,15 @@ export function SongEditor({
             ))}
           </select>
         </label>
-        <button type="button" className={`studio-btn${loopBar ? " is-on" : ""}`} aria-pressed={loopBar} onClick={() => setLoopBar((value) => !value)}>
-          {loopBar ? "Loop: este compasso" : "Loop: música toda"}
+        <button
+          type="button"
+          className={`studio-btn studio-icon-btn${loopBar ? " is-on" : ""}`}
+          aria-label={loopBar ? "Loop: este compasso" : "Loop: música toda"}
+          title={loopBar ? "Loop: este compasso" : "Loop: música toda"}
+          aria-pressed={loopBar}
+          onClick={() => setLoopBar((value) => !value)}
+        >
+          <LoopIcon size={18} />
         </button>
       </section>
 

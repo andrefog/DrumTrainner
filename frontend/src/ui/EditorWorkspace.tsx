@@ -25,6 +25,7 @@ import { ExportRow } from "./editor/ExportRow";
 import { NoteTools } from "./editor/NoteTools";
 import { DrumGrid } from "./DrumGrid";
 import { Modal } from "./Modal";
+import { ClearIcon, DuplicateIcon, ExportIcon, PlusIcon, RedoIcon, SaveIcon, TrashIcon, UndoIcon } from "./toolIcons";
 
 type Props = {
   initial: EditorDoc;
@@ -250,24 +251,26 @@ export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, co
             Ouvir áudio
           </label>
         )}
-        <button type="button" className="btn" disabled={!session.undoable} title="Ctrl+Z" onClick={session.undo}>
-          Desfazer
+        <button type="button" className="btn icon-action-btn" disabled={!session.undoable} aria-label="Desfazer" title="Desfazer" onClick={session.undo}>
+          <UndoIcon />
         </button>
-        <button type="button" className="btn" disabled={!session.redoable} title="Ctrl+Y" onClick={session.redo}>
-          Refazer
+        <button type="button" className="btn icon-action-btn" disabled={!session.redoable} aria-label="Refazer" title="Refazer" onClick={session.redo}>
+          <RedoIcon />
         </button>
-        <button type="button" className="btn" onClick={() => setExportOpen(true)}>
-          Exportar
+        <button type="button" className="btn icon-action-btn" aria-label="Exportar" title="Exportar" onClick={() => setExportOpen(true)}>
+          <ExportIcon />
         </button>
         <button
           type="button"
-          className="btn primary"
+          className="btn primary icon-action-btn"
+          aria-label="Salvar"
+          title="Salvar"
           onClick={() => {
             previewRef.current?.stop();
             onSave(doc.song, preserveAudio);
           }}
         >
-          Salvar
+          <SaveIcon />
         </button>
         <button
           type="button"
@@ -297,17 +300,17 @@ export function EditorWorkspace({ initial, backingUrl, preserveAudio, active, co
         >
           Colar compasso
         </button>
-        <button type="button" className="btn tiny" onClick={() => session.edit((current) => duplicateBar(current, session.bar))}>
-          Duplicar compasso
+        <button type="button" className="btn icon-action-btn" aria-label="Duplicar" title="Duplicar" onClick={() => session.edit((current) => duplicateBar(current, session.bar))}>
+          <DuplicateIcon />
         </button>
-        <button type="button" className="btn tiny" onClick={() => session.edit((current) => clearBar(current, session.bar))}>
-          Limpar compasso
+        <button type="button" className="btn icon-action-btn" aria-label="Limpar" title="Limpar" onClick={() => session.edit((current) => clearBar(current, session.bar))}>
+          <ClearIcon />
         </button>
-        <button type="button" className="btn tiny" onClick={() => session.edit((current) => addBar(current, session.bar + 1))}>
-          Adicionar compasso
+        <button type="button" className="btn icon-action-btn" aria-label="Adicionar" title="Adicionar" onClick={() => session.edit((current) => addBar(current, session.bar + 1))}>
+          <PlusIcon />
         </button>
-        <button type="button" className="btn tiny" onClick={() => session.edit((current) => removeBar(current, session.bar))}>
-          Remover compasso
+        <button type="button" className="btn icon-action-btn" aria-label="Excluir" title="Excluir" onClick={() => session.edit((current) => removeBar(current, session.bar))}>
+          <TrashIcon />
         </button>
       </div>
 

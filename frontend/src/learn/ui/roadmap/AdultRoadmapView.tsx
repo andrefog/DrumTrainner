@@ -200,9 +200,8 @@ export function AdultRoadmapView({
       {/* 1. Studio Header Bar */}
       <header className="adult-rm-header">
         <div className="adult-rm-header-left">
-          <button type="button" className="adult-rm-btn-subtle" onClick={onClose}>
-            <ArrowLeftIcon size={14} />
-            <span className="adult-rm-hide-xs">{COPY.trail.close}</span>
+          <button type="button" className="adult-rm-btn-subtle icon-action-btn" aria-label={COPY.trail.close} title={COPY.trail.close} onClick={onClose}>
+            <ArrowLeftIcon size={18} />
           </button>
 
           <span className="adult-rm-divider" aria-hidden="true" />
@@ -1026,6 +1025,7 @@ export function AdultRoadmapView({
                   type="button"
                   className="adult-rm-icon-btn"
                   aria-label="Fechar inspetor"
+                  title="Fechar inspetor"
                   onClick={() => setSelectedLessonId(null)}
                 >
                   <CloseIcon size={16} />

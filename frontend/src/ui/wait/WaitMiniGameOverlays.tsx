@@ -20,6 +20,7 @@ import type { ExperienceMode } from "../../theme/types";
 import { playMascotArt, playMascotLabel } from "../mascot/art";
 import type { MascotExpression, PlayMascotId } from "../mascot/mood";
 import { PlatinumStar } from "../PlatinumStar";
+import { BackIcon } from "../toolIcons";
 
 /**
  * Compact Mini-Game HUD bar rendered cleanly between the header and the dual rolling stage.
@@ -472,8 +473,14 @@ export function WaitResultCard({
               Próxima lição →
             </button>
           ) : null}
-          <button type="button" className="wm-result-secondary" onClick={onBack}>
-            {backLabel}
+          <button
+            type="button"
+            className="wm-result-secondary icon-action-btn"
+            aria-label={backLabel.replace(/^[←\s]+/, "").trim() || "Voltar"}
+            title={backLabel.replace(/^[←\s]+/, "").trim() || "Voltar"}
+            onClick={onBack}
+          >
+            <BackIcon />
           </button>
         </div>
       </div>

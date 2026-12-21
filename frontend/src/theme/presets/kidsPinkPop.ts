@@ -115,6 +115,12 @@ export const KIDS_PINK_POP_THEME: ThemeDefinition = {
     particleColors: ["#f472b6", "#fde047", "#c084fc", "#fb7185", "#f9a8d4", "#38bdf8"],
     mascotFrameStyle: "cloud-bubble",
   },
+  scrollbar: {
+    track: "#fbcfe8",
+    thumb: "#db2777",
+    thumbHover: "#9d174d",
+    size: "8px",
+  },
   legacyTokens: {
     bg: "#fff0f7",
     text: "#3b0764",

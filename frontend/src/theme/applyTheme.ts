@@ -86,6 +86,11 @@ export function themeCssVariables(theme: ThemeDefinition): Record<string, string
     "--dt-swatch-1": theme.previewSwatches[1],
     "--dt-swatch-2": theme.previewSwatches[2],
 
+    "--dt-scrollbar-track": theme.scrollbar.track,
+    "--dt-scrollbar-thumb": theme.scrollbar.thumb,
+    "--dt-scrollbar-thumb-hover": theme.scrollbar.thumbHover,
+    "--dt-scrollbar-size": theme.scrollbar.size,
+
     // Synchronized legacy CSS tokens
     "--bg": legacy.bg,
     "--text": legacy.text,
@@ -111,7 +116,10 @@ export function themeCssVariables(theme: ThemeDefinition): Record<string, string
 
 export type ThemeRootTarget = {
   dataset: Record<string, string | undefined>;
-  style: { setProperty(name: string, value: string): void };
+  style: {
+    setProperty(name: string, value: string): void;
+    colorScheme?: string;
+  };
 };
 
 /**
@@ -136,6 +144,9 @@ export function applyThemeToRoot(
   if (experienceMode) {
     root.dataset.experienceMode = experienceMode;
   }
+
+  root.style.colorScheme = theme.colorScheme;
+  root.style.setProperty("color-scheme", theme.colorScheme);
 
   const vars = themeCssVariables(theme);
   for (const [key, value] of Object.entries(vars)) {

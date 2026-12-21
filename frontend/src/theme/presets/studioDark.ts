@@ -116,6 +116,12 @@ export const STUDIO_DARK_THEME: ThemeDefinition = {
     particleColors: ["#38bdf8", "#fbbf24", "#818cf8", "#34d399", "#f472b6"],
     mascotFrameStyle: "neon-ring",
   },
+  scrollbar: {
+    track: "#2a2140",
+    thumb: "#8b7bb8",
+    thumbHover: "#c4b5fd",
+    size: "8px",
+  },
   legacyTokens: {
     bg: "#14121c",
     text: "#f7f4ec",

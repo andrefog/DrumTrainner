@@ -15,7 +15,7 @@ import {
 import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ExperienceMode, ThemeId } from "../../theme/themes";
 import { NoteStyleSwitch } from "../NoteStyleSwitch";
-import { PauseIcon, PlayIcon } from "../toolIcons";
+import { BackIcon, PauseIcon, PlayIcon } from "../toolIcons";
 import { HandsIcon, MetronomeIcon } from "../transportIcons";
 
 export type WaitWarmupControls = {
@@ -88,11 +88,12 @@ export function WaitModeHeader({
     status === "waiting" ||
     status === "counting_in" ||
     status === "armed";
+  const backAria = backLabel.replace(/^[←\s]+/, "").trim() || "Voltar";
   return (
     <header className="wm-header">
       <div className="wm-header-left">
-        <button type="button" className="wm-back-btn" onClick={onBack}>
-          {backLabel}
+        <button type="button" className="wm-back-btn icon-action-btn" aria-label={backAria} title={backAria} onClick={onBack}>
+          <BackIcon />
         </button>
         <div className="wm-title-group" title={`${title} • ${barRangeLabel}`}>
           <strong className="wm-title">{title}</strong>
