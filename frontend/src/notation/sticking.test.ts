@@ -145,7 +145,7 @@ describe("pedagogical sticking coverage in Drills and Learn", () => {
     expect(mainStrokes.map((n) => n.graceHand)).toEqual(["L", "R", "L", "R"]);
   });
 
-  it("never assigns hands to foot pieces across all 42 drills and all Learn lessons", () => {
+  it("never assigns hands to foot pieces across all drills and all Learn lessons", () => {
     for (const ex of EXERCISES) {
       for (const note of ex.score.notes) {
         if (isFootPiece(note.piece)) {

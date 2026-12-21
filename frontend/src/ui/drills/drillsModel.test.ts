@@ -28,16 +28,18 @@ function makeProgress(overrides: Partial<LessonProgress> = {}): LessonProgress {
 }
 
 describe("drillsModel", () => {
-  it("builds the real 42-drill catalog with category counts and dynamic meters", () => {
+  it("builds the expanded Treinos catalog with category counts and dynamic meters", () => {
     const catalog = buildDrillCatalog(EXERCISES);
-    expect(catalog.length).toBe(42);
+    expect(catalog.length).toBe(EXERCISES.length);
+    expect(catalog.length).toBeGreaterThan(42);
 
     const counts = countDrillsByCategory(catalog);
-    expect(counts.grooves + counts.fills + counts.rudiments + counts.feet).toBe(42);
+    expect(counts.grooves + counts.fills + counts.rudiments + counts.feet + counts.songs).toBe(catalog.length);
     expect(counts.grooves).toBeGreaterThan(0);
     expect(counts.fills).toBeGreaterThan(0);
     expect(counts.rudiments).toBeGreaterThan(0);
     expect(counts.feet).toBeGreaterThan(0);
+    expect(counts.songs).toBe(23);
 
     const meters = availableMeters(catalog);
     expect(meters).toContain("4/4");

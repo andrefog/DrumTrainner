@@ -367,6 +367,12 @@
   padding-bottom: 112px;
 }
 
+@media (max-width: 640px) {
+  .adult-drills.has-dock .adult-drills-main {
+    padding-bottom: 220px;
+  }
+}
+
 .adult-drills-container {
   width: 100%;
   display: flex;

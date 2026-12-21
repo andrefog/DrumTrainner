@@ -133,6 +133,12 @@
   padding-bottom: 114px;
 }
 
+@media (max-width: 640px) {
+  .kids-drills.has-dock .kids-drills-main {
+    padding-bottom: 220px;
+  }
+}
+
 .kids-drills-container {
   width: 100%;
   display: flex;
@@ -140,11 +146,11 @@
   gap: 16px;
 }
 
-/* 4 Equal-Width Balloon/Jelly Thematic Islands (100% Width) */
+/* Equal-Width Balloon/Jelly Thematic Islands (100% Width) */
 .kids-islands {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -821,7 +827,14 @@
   }
 }
 
-/* Narrow portrait: 4 islands switch cleanly to a large touch-friendly 2x2 grid */
+@media (max-width: 820px) {
+  .kids-islands {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+/* Narrow portrait: islands wrap into a large touch-friendly 2-column grid */
 @media (max-width: 600px) {
   .kids-islands {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -831,6 +844,9 @@
     min-height: 82px;
     padding: 10px 8px;
     border-radius: 20px;
+  }
+  .kids-island-btn:last-child {
+    grid-column: 1 / -1;
   }
   .kids-island-art svg {
     width: 36px;

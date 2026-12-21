@@ -23,5 +23,7 @@ describe("exercise library", () => {
     expect(EXERCISES.some((item) => item.id === "flam-facil")).toBe(true);
     expect(EXERCISES.some((item) => item.id === "hat-pedal-facil")).toBe(true);
     expect(filterExercises("feet", "Fácil").every((card) => card.category === "feet" && card.difficulty === "Fácil")).toBe(true);
+    expect(EXERCISES.some((item) => item.category === "songs" && item.id === "pegada-billie-jean")).toBe(true);
+    expect(filterExercises("songs", "all").every((card) => card.category === "songs")).toBe(true);
   });
 });
