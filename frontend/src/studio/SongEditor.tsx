@@ -90,6 +90,7 @@ export function SongEditor({
   const previewRef = useRef<StudioPreview | null>(null);
   const [previewClock, setPreviewClock] = useState<StudioPreview["clock"] | null>(null);
   const recordedRef = useRef<RecordedHit[]>([]);
+  const recordStartBarRef = useRef(0);
   const longPressRef = useRef<number | null>(null);
   const skipClickRef = useRef(false);
   const chart = history.present;
@@ -221,11 +222,16 @@ export function SongEditor({
       preview.stop();
       setRecording(false);
       setPlaying(false);
-      commit(quantizeRecordedHits(chart, recordedRef.current));
+      setPlayheadBeat(null);
+      const next = quantizeRecordedHits(chart, recordedRef.current);
+      commit(next);
+      const firstHit = recordedRef.current[0];
+      setBar(firstHit ? barAtAbsoluteBeat(next, firstHit.absBeat) : recordStartBarRef.current);
       recordedRef.current = [];
       return;
     }
     recordedRef.current = [];
+    recordStartBarRef.current = activeBar;
     preview.setMetronome(true);
     if (countIn) {
       preview.clock.pausedBeats = Math.max(0, preview.beat());
