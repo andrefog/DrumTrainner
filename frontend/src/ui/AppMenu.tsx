@@ -5,15 +5,8 @@ import type { NamedBytes } from "../import/bytes";
 import type { SavedSongEntry } from "../songs/shelf";
 import type { Song } from "../song/types";
 import { getThemeById, type ExperienceMode, type ThemeId } from "../theme/themes";
-import {
-  MenuArtDevice,
-  MenuArtFolder,
-  MenuArtHelp,
-  MenuArtLearn,
-  MenuArtPractice,
-  MenuArtSettings,
-  MenuArtSwitchProfile,
-} from "./MenuArt";
+import { MenuArchiveIcon, MenuCardIcon } from "./MenuArt";
+import type { MenuCardIconId } from "./menuCardIcons";
 import { SongSearch } from "./SongSearch";
 import { FavoriteStarIcon, SongShelfPanel, type ShelfTab } from "./SongShelfPanel";
 import { ThemePickerButton } from "./ThemePickerButton";
@@ -86,6 +79,41 @@ export function AppMenu({
   const subview = subviewState.theme === theme && isKidsMode ? subviewState.view : "root";
   const setSubview = (view: "root" | "settings") => setSubviewState({ theme, view });
 
+  const kidsHeroCards: ReadonlyArray<{
+    icon: MenuCardIconId;
+    label: string;
+    color: string;
+    onClick: () => void;
+  }> = [
+    { icon: "learn", label: learnLabel, color: "#F59E0B", onClick: onLearn },
+    { icon: "drills", label: "Treinos", color: "#EC4899", onClick: onDrills },
+  ];
+
+  const kidsCompactCards: ReadonlyArray<{
+    icon: MenuCardIconId;
+    label: string;
+    color: string;
+    onClick: () => void;
+  }> = [
+    { icon: "help", label: "Ajuda", color: "#0EA5E9", onClick: onHelp },
+    { icon: "switch-profile", label: "Trocar perfil", color: "#8B5CF6", onClick: onProfiles },
+    { icon: "settings", label: "Ajustes", color: "#64748B", onClick: () => setSubview("settings") },
+  ];
+
+  const adultCards: ReadonlyArray<{
+    icon: MenuCardIconId;
+    label: string;
+    color: string;
+    onClick: () => void;
+  }> = [
+    { icon: "learn", label: learnLabel, color: "#F59E0B", onClick: onLearn },
+    { icon: "drills", label: "Treinos", color: "#EC4899", onClick: onDrills },
+    { icon: "device", label: "Dispositivo", color: "#38BDF8", onClick: onMapping },
+    { icon: "settings", label: "Configurações", color: "#94A3B8", onClick: onSettings },
+    { icon: "help", label: "Ajuda", color: "#0EA5E9", onClick: onHelp },
+    { icon: "switch-profile", label: "Trocar perfil", color: "#8B5CF6", onClick: onProfiles },
+  ];
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -130,7 +158,7 @@ export function AppMenu({
                     title="Abrir arquivo"
                     onClick={() => fileRef.current?.click()}
                   >
-                    <MenuArtFolder size={20} />
+                    <MenuArchiveIcon />
                     <span>Arquivo</span>
                   </button>
                   <input
@@ -175,113 +203,50 @@ export function AppMenu({
             {isKidsMode ? (
               <div className="menu-infantil-stack">
                 <div className="menu-grid-infantil-hero">
-                  <button
-                    type="button"
-                    className="menu-card-infantil is-hero"
-                    style={{ "--menu-color": "#F59E0B" } as CSSProperties}
-                    onClick={onLearn}
-                  >
-                    <MenuArtLearn size={62} />
-                    <span className="menu-card-title label-stroke-sm">{learnLabel}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-infantil is-hero"
-                    style={{ "--menu-color": "#EC4899" } as CSSProperties}
-                    onClick={onDrills}
-                  >
-                    <MenuArtPractice size={62} />
-                    <span className="menu-card-title label-stroke-sm">Treinos</span>
-                  </button>
+                  {kidsHeroCards.map((card) => (
+                    <button
+                      key={card.icon}
+                      type="button"
+                      className="menu-card-infantil is-hero"
+                      style={{ "--menu-color": card.color } as CSSProperties}
+                      onClick={card.onClick}
+                    >
+                      <MenuCardIcon id={card.icon} variant="kids-hero" />
+                      <span className="menu-card-title label-stroke-sm">{card.label}</span>
+                    </button>
+                  ))}
                 </div>
 
                 <div className="menu-grid-infantil-row">
-                  <button
-                    type="button"
-                    className="menu-card-infantil is-compact"
-                    style={{ "--menu-color": "#0EA5E9" } as CSSProperties}
-                    onClick={onHelp}
-                  >
-                    <MenuArtHelp size={48} />
-                    <span className="menu-card-label label-stroke-sm">Ajuda</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-infantil is-compact"
-                    style={{ "--menu-color": "#8B5CF6" } as CSSProperties}
-                    onClick={onProfiles}
-                  >
-                    <MenuArtSwitchProfile size={48} />
-                    <span className="menu-card-label label-stroke-sm">Trocar perfil</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-infantil is-compact"
-                    style={{ "--menu-color": "#64748B" } as CSSProperties}
-                    onClick={() => setSubview("settings")}
-                  >
-                    <MenuArtSettings size={46} />
-                    <span className="menu-card-label label-stroke-sm">Ajustes</span>
-                  </button>
+                  {kidsCompactCards.map((card) => (
+                    <button
+                      key={card.icon}
+                      type="button"
+                      className="menu-card-infantil is-compact"
+                      style={{ "--menu-color": card.color } as CSSProperties}
+                      onClick={card.onClick}
+                    >
+                      <MenuCardIcon id={card.icon} variant="kids-compact" />
+                      <span className="menu-card-label label-stroke-sm">{card.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             ) : (
               <div className="menu-adult-stack">
                 <div className="menu-grid-adult">
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#F59E0B" } as CSSProperties}
-                    onClick={onLearn}
-                  >
-                    <MenuArtLearn size={46} />
-                    <span>{learnLabel}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#EC4899" } as CSSProperties}
-                    onClick={onDrills}
-                  >
-                    <MenuArtPractice size={46} />
-                    <span>Treinos</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#38BDF8" } as CSSProperties}
-                    onClick={onMapping}
-                  >
-                    <MenuArtDevice size={44} />
-                    <span>Dispositivo</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#94A3B8" } as CSSProperties}
-                    onClick={onSettings}
-                  >
-                    <MenuArtSettings size={44} />
-                    <span>Configurações</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#0EA5E9" } as CSSProperties}
-                    onClick={onHelp}
-                  >
-                    <MenuArtHelp size={44} />
-                    <span>Ajuda</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="menu-card-dark"
-                    style={{ "--menu-color": "#8B5CF6" } as CSSProperties}
-                    onClick={onProfiles}
-                  >
-                    <MenuArtSwitchProfile size={44} />
-                    <span>Trocar perfil</span>
-                  </button>
+                  {adultCards.map((card) => (
+                    <button
+                      key={card.icon}
+                      type="button"
+                      className="menu-card-dark"
+                      style={{ "--menu-color": card.color } as CSSProperties}
+                      onClick={card.onClick}
+                    >
+                      <MenuCardIcon id={card.icon} variant="adult" />
+                      <span className="menu-card-dark-label">{card.label}</span>
+                    </button>
+                  ))}
                 </div>
 
                 <div className="menu-theme" role="group" aria-label="Tema">
@@ -318,7 +283,7 @@ export function AppMenu({
               style={{ "--menu-color": "#38BDF8" } as CSSProperties}
               onClick={onMapping}
             >
-              <MenuArtDevice size={52} />
+              <MenuCardIcon id="device" variant="kids-wide" />
               <div className="menu-card-copy">
                 <div className="menu-card-title label-stroke-sm">Dispositivo / MIDI</div>
                 <div className="menu-card-sub label-stroke-sm">Mapear pads e restaurar cores</div>
@@ -331,7 +296,7 @@ export function AppMenu({
               style={{ "--menu-color": "#64748B" } as CSSProperties}
               onClick={onSettings}
             >
-              <MenuArtSettings size={48} />
+              <MenuCardIcon id="settings" variant="kids-wide" />
               <div className="menu-card-copy">
                 <div className="menu-card-title label-stroke-sm">Preferências &amp; Áudio</div>
                 <div className="menu-card-sub label-stroke-sm">Latência, cores e volume guia</div>
