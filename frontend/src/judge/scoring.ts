@@ -1,3 +1,4 @@
+import { computeTimingStats } from "../engine/consistency";
 import type { Judgment } from "../types/score";
 import {
   classifyHitDelta,
@@ -23,6 +24,10 @@ export type SessionSummary = {
   maxCombo: number;
   averageMs: number;
   tendency: TendencyLabel;
+  /** Timing stability (standard deviation in ms) across all matched hits in the session. */
+  jitterMs?: number;
+  /** Raw timing deltas (ms) for all matched hits (`perfect`, `good`, `poor`) in the session. */
+  hitDeltasMs?: readonly number[];
 };
 
 /** Real-time delta. Negative means the hit landed before the note (rushing). */
@@ -85,6 +90,7 @@ export class Scoreboard {
   poor = 0;
   miss = 0;
   samples: number[] = [];
+  allHitDeltasMs: number[] = [];
 
   reset() {
     this.combo = 0;
@@ -95,6 +101,7 @@ export class Scoreboard {
     this.poor = 0;
     this.miss = 0;
     this.samples = [];
+    this.allHitDeltasMs = [];
   }
 
   multiplier(): number {
@@ -119,6 +126,9 @@ export class Scoreboard {
     const basePoints = kind === "perfect" ? 100 : kind === "good" ? 50 : 25;
     this.score += basePoints * this.multiplier();
     this.samples = rememberTiming(this.samples, deltaMs);
+    if (Number.isFinite(deltaMs)) {
+      this.allHitDeltasMs.push(deltaMs);
+    }
   }
 
   markMiss() {
@@ -131,7 +141,8 @@ export class Scoreboard {
   }
 
   summary(): SessionSummary {
-    const averageMs = this.averageMs();
+    const timing = computeTimingStats(this.allHitDeltasMs);
+    const averageMs = timing.sampleCount > 0 ? timing.avgOffsetMs : this.averageMs();
     return {
       score: this.score,
       accuracy: this.accuracy(),
@@ -142,6 +153,8 @@ export class Scoreboard {
       maxCombo: this.maxCombo,
       averageMs,
       tendency: tendencyLabel(averageMs),
+      jitterMs: timing.jitterMs,
+      hitDeltasMs: [...this.allHitDeltasMs],
     };
   }
 }

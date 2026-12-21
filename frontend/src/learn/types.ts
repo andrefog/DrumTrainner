@@ -1,3 +1,4 @@
+import type { TargetLapsByMode } from "../engine/consistency";
 import type { TemplateId } from "../editor/templates";
 import type { LaneId, Song } from "../song/types";
 import type { Hand, PieceId } from "../types/score";
@@ -49,6 +50,8 @@ export type Lesson = {
   bpmMin: number;
   bpmTarget: number;
   bars: number;
+  /** Session endurance target laps differentiated by `experienceMode` (kids: 4–8, adult: 12–16). */
+  targetLaps?: TargetLapsByMode;
   chart: LessonChart;
   goal: GoalCriteria;
   /** When set, the UI can run ouvir → sua vez → resultado. */

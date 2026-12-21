@@ -537,11 +537,11 @@ export function KidsRoadmapView({
                     </button>
 
                     <div
-                      className={`kids-rm-stars-arc${item.platinum ? " is-platinum" : ""}`}
-                      aria-label={item.platinum ? "Platina — 100% de acerto" : COPY.debug.stars(item.stars)}
+                      className={`kids-rm-stars-arc${item.sharp ? " is-platinum" : ""}`}
+                      aria-label={item.sharp ? "Afiado — Maestria comprovada" : COPY.debug.stars(item.stars)}
                     >
-                      {item.platinum ? (
-                        <PlatinumStar size={28} />
+                      {item.sharp ? (
+                        <PlatinumStar size={28} label="Afiado — Maestria comprovada" />
                       ) : (
                         [1, 2, 3].map((s) => (
                           <StarIcon
@@ -558,6 +558,22 @@ export function KidsRoadmapView({
 
                     <div className="kids-rm-label-pill">
                       <div className="kids-rm-label-title">{item.title}</div>
+                      {item.consistency.completedRunsCount > 0 ? (
+                        <div
+                          className={`kids-rm-consistency-pill is-status-${item.consistency.status}`}
+                          data-consistency-status={item.consistency.status}
+                        >
+                          <span className="kids-rm-consistency-text">
+                            {item.consistency.cardPillLabel}
+                          </span>
+                          <span className="kids-rm-consistency-track" aria-hidden="true">
+                            <span
+                              className="kids-rm-consistency-fill"
+                              style={{ width: `${item.consistency.consistencyAvgPercent}%` }}
+                            />
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -663,10 +679,10 @@ export function KidsRoadmapView({
                   <p>{medal.description}</p>
                   <div
                     className={`kids-rm-medal-stars${medal.platinum ? " is-platinum" : ""}`}
-                    aria-label={medal.platinum ? "Platina — 100% de acerto" : COPY.debug.stars(medal.stars)}
+                    aria-label={medal.platinum ? "Afiado — Maestria comprovada" : COPY.debug.stars(medal.stars)}
                   >
                     {medal.platinum ? (
-                      <PlatinumStar size={26} showText />
+                      <PlatinumStar size={26} showText text="Afiado" label="Afiado — Maestria comprovada" />
                     ) : (
                       [1, 2, 3].map((s) => (
                         <StarIcon

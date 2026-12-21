@@ -4,7 +4,8 @@ import {
   getHitWindows,
   type HitWindowPresetId,
 } from "../judge/hitWindows";
-import { tendencyLabel, type SessionSummary } from "../judge/scoring";
+import { tendencyLabel, type SessionSummary, type TendencyLabel } from "../judge/scoring";
+import { computeTimingStats } from "./consistency";
 import { accuracyOf, isPlatinumAccuracy, starsFor } from "../learn/stars";
 import type { StarRating } from "../learn/types";
 import type { StickingOrigin } from "../notation/sticking";
@@ -68,6 +69,9 @@ export type WaitChallengeProgress = {
   readonly stars: StarRating;
   readonly platinum: boolean;
   readonly averageMs: number;
+  readonly jitterMs: number;
+  readonly tendency: TendencyLabel;
+  readonly hitDeltasMs: readonly number[];
 };
 
 export const WAIT_DIFFICULTY_IDS: readonly WaitDifficulty[] = ["beginner", "intermediate", "full"];
@@ -179,6 +183,7 @@ export type WaitPassReport = {
   stars: StarRating;
   platinum: boolean;
   averageMs: number;
+  jitterMs: number;
 };
 
 export type WaitSnapshot = {
@@ -253,6 +258,8 @@ export function waitPassToSessionSummary(
     maxCombo,
     averageMs: report.averageMs,
     tendency: tendencyLabel(report.averageMs),
+    jitterMs: report.jitterMs,
+    hitDeltasMs: "hitDeltasMs" in report ? report.hitDeltasMs : undefined,
   };
 }
 
@@ -297,6 +304,7 @@ type CycleStats = {
   wrongHits: number;
   deltaSumMs: number;
   deltaCount: number;
+  hitDeltasMs: number[];
   reported: boolean;
 };
 
@@ -310,6 +318,7 @@ function emptyCycleStats(): CycleStats {
     wrongHits: 0,
     deltaSumMs: 0,
     deltaCount: 0,
+    hitDeltasMs: [],
     reported: false,
   };
 }
@@ -415,6 +424,7 @@ export class WaitModeEngine {
   private _sessionWrongHits = 0;
   private _sessionDeltaSumMs = 0;
   private _sessionDeltaCount = 0;
+  private _sessionHitDeltasMs: number[] = [];
   private _combo = 0;
   private _maxCombo = 0;
   private _challengeResult: WaitChallengeProgress | null = null;
@@ -1563,6 +1573,7 @@ export class WaitModeEngine {
     this._sessionWrongHits = 0;
     this._sessionDeltaSumMs = 0;
     this._sessionDeltaCount = 0;
+    this._sessionHitDeltasMs = [];
     this._combo = 0;
     this._maxCombo = 0;
     this._challengeResult = null;
@@ -1583,10 +1594,13 @@ export class WaitModeEngine {
     });
     const stars = starsFor(accuracy, totalJudged);
     const platinum = isPlatinumAccuracy(accuracy, totalJudged, this._sessionMiss);
+    const timing = computeTimingStats(this._sessionHitDeltasMs);
     const averageMs =
-      this._sessionDeltaCount > 0
-        ? Math.round(this._sessionDeltaSumMs / this._sessionDeltaCount)
-        : 0;
+      timing.sampleCount > 0
+        ? timing.avgOffsetMs
+        : this._sessionDeltaCount > 0
+          ? Math.round(this._sessionDeltaSumMs / this._sessionDeltaCount)
+          : 0;
     return {
       targetCycles: this._targetCycles,
       completedCycles: this._completedPasses,
@@ -1603,6 +1617,9 @@ export class WaitModeEngine {
       stars,
       platinum,
       averageMs,
+      jitterMs: timing.jitterMs,
+      tendency: timing.tendency,
+      hitDeltasMs: [...this._sessionHitDeltasMs],
     };
   }
 
@@ -1627,6 +1644,7 @@ export class WaitModeEngine {
     if (judgment !== "miss" && Number.isFinite(deltaMs)) {
       stats.deltaSumMs += deltaMs;
       stats.deltaCount += 1;
+      stats.hitDeltasMs.push(deltaMs);
     }
 
     if (this._targetCycles == null || inst.cycle < this._targetCycles) {
@@ -1643,6 +1661,7 @@ export class WaitModeEngine {
         if (Number.isFinite(deltaMs)) {
           this._sessionDeltaSumMs += deltaMs;
           this._sessionDeltaCount += 1;
+          this._sessionHitDeltasMs.push(deltaMs);
         }
       }
     }
@@ -1692,7 +1711,13 @@ export class WaitModeEngine {
     const platinum = isPlatinumAccuracy(accuracy, totalSteps, stats.miss);
     const waitedSteps = Math.min(totalSteps, stats.waited);
     const fluentSteps = Math.max(0, totalSteps - waitedSteps);
-    const averageMs = stats.deltaCount > 0 ? Math.round(stats.deltaSumMs / stats.deltaCount) : 0;
+    const timing = computeTimingStats(stats.hitDeltasMs);
+    const averageMs =
+      timing.sampleCount > 0
+        ? timing.avgOffsetMs
+        : stats.deltaCount > 0
+          ? Math.round(stats.deltaSumMs / stats.deltaCount)
+          : 0;
 
     this._completedPasses += 1;
     this._lastPassReport = {
@@ -1712,6 +1737,7 @@ export class WaitModeEngine {
       stars,
       platinum,
       averageMs,
+      jitterMs: timing.jitterMs,
     };
 
     if (this._targetCycles != null && this._completedPasses >= this._targetCycles) {

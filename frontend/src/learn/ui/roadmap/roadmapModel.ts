@@ -1,5 +1,11 @@
+import {
+  evaluateLessonConsistency,
+  resolveTargetLaps,
+  type LessonConsistencyEvaluation,
+} from "../../../engine/consistency";
 import { PIECES } from "../../../pieces/mapping";
 import { laneToPiece } from "../../../song/lanes";
+import type { ExperienceMode } from "../../../theme/types";
 import type { PieceId } from "../../../types/score";
 import { lessonSong } from "../../chart";
 import { STICKERS, stickerById } from "../../copy";
@@ -35,6 +41,7 @@ export type RoadmapLessonNode = {
   bpmMin: number;
   bpmTarget: number;
   bars: number;
+  targetLaps: number;
   minStars: 1 | 2 | 3;
   minAccuracy: number;
   passesAtTarget: number;
@@ -42,7 +49,13 @@ export type RoadmapLessonNode = {
   passed: boolean;
   mastered: boolean;
   stars: StarRating;
+  /** True only when multi-session consistency criteria ("Afiado" / Platina) are met. */
   platinum: boolean;
+  /** Alias for `consistency.isSharp` (pulsing Afiado mastery badge). */
+  sharp: boolean;
+  /** True when the player dropped below mastery after reaching Afiado ("Enferrujou — revise!"). */
+  needsReview: boolean;
+  consistency: LessonConsistencyEvaluation;
   bestAccuracy: number;
   attempts: number;
   passes: number;
@@ -169,10 +182,16 @@ export type RoadmapLessonStatRow = {
   bestBpm: number;
   lastBpm: number;
   bestAccuracy: number;
+  consistencyAvgPercent: number;
+  avgJitterMs: number;
+  completedRunsCount: number;
+  minRunsForMastery: number;
   attempts: number;
   passes: number;
   stars: StarRating;
   platinum: boolean;
+  sharp: boolean;
+  needsReview: boolean;
   passed: boolean;
   mastered: boolean;
 };
@@ -223,6 +242,7 @@ export type BuildRoadmapInput = {
   cards: readonly UnitCard[];
   lessonProgress: Readonly<Record<string, LessonProgress>>;
   profileName: string;
+  experienceMode?: ExperienceMode;
   streak: { streak: number; practicedToday: boolean; totalDays: number };
   practiceDays: readonly string[];
   ownedStickers: readonly string[];
@@ -415,6 +435,7 @@ export function shortPieceLabel(pieceId: PieceId): string {
 
 export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
   const { catalog, cards, lessonProgress, profileName, streak, practiceDays, ownedStickers } = input;
+  const experienceMode: ExperienceMode = input.experienceMode ?? "adult";
   const todayIso = input.todayIso ?? isoDay(new Date());
   const ownedSet = new Set(ownedStickers);
 
@@ -451,7 +472,12 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
       const progress = lessonProgress[lc.lesson.id];
       const passed = lc.passed;
       const unlocked = lc.unlocked;
-      const mastered = isMastered(lc.lesson.id, catalog, progress ?? null);
+      const consistency = evaluateLessonConsistency(
+        progress?.recentRuns ?? [],
+        experienceMode,
+        Boolean(progress?.everSharp),
+      );
+      const mastered = isMastered(lc.lesson.id, catalog, progress ?? null, experienceMode);
       const status: RoadmapNodeStatus = passed
         ? "completed"
         : lc.lesson.id === activeLessonId || (unlocked && !passed)
@@ -483,6 +509,7 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
         bpmMin: lc.lesson.bpmMin,
         bpmTarget: lc.lesson.bpmTarget,
         bars: lc.lesson.bars,
+        targetLaps: resolveTargetLaps(lc.lesson, experienceMode),
         minStars: lc.lesson.goal.minStars,
         minAccuracy: lc.lesson.goal.minAccuracy,
         passesAtTarget: lc.lesson.goal.passesAtTarget,
@@ -490,7 +517,10 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
         passed,
         mastered,
         stars: lc.stars,
-        platinum: Boolean(progress?.platinum || (lc.stars === 3 && (progress?.bestAccuracy ?? 0) >= 100)),
+        platinum: consistency.isSharp,
+        sharp: consistency.isSharp,
+        needsReview: consistency.needsReview,
+        consistency,
         bestAccuracy: progress?.bestAccuracy ?? 0,
         attempts: progress?.attempts ?? 0,
         passes: progress?.passes ?? 0,
@@ -639,10 +669,16 @@ export function buildRoadmapModel(input: BuildRoadmapInput): RoadmapModel {
     bestBpm: l.bestBpm,
     lastBpm: l.lastBpm,
     bestAccuracy: l.bestAccuracy,
+    consistencyAvgPercent: l.consistency.consistencyAvgPercent,
+    avgJitterMs: l.consistency.avgJitterMs,
+    completedRunsCount: l.consistency.completedRunsCount,
+    minRunsForMastery: l.consistency.minRunsForMastery,
     attempts: l.attempts,
     passes: l.passes,
     stars: l.stars,
     platinum: l.platinum,
+    sharp: l.sharp,
+    needsReview: l.needsReview,
     passed: l.passed,
     mastered: l.mastered,
   }));

@@ -593,6 +593,91 @@
   color: var(--rm-muted);
 }
 
+/* Discreet Record Stars + Consistency Pill/Bar on Lesson Cards */
+.adult-rm-card-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 0.78rem;
+  line-height: 1;
+  color: rgba(148, 163, 184, 0.45);
+}
+.adult-rm-card-stars .is-lit,
+.adult-rm-card-stars.is-mini {
+  color: #f59e0b;
+}
+.adult-rm-card-stars.is-mini {
+  font-size: 0.66rem;
+}
+
+.adult-rm-card-consistency {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--rm-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.adult-rm-card-consistency-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.adult-rm-card-consistency-label {
+  font-family: var(--rm-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--rm-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adult-rm-card-consistency.is-status-sharp .adult-rm-card-consistency-label {
+  color: #38bdf8;
+}
+.adult-rm.is-light .adult-rm-card-consistency.is-status-sharp .adult-rm-card-consistency-label {
+  color: #0284c7;
+}
+.adult-rm-card-consistency.is-status-rusty .adult-rm-card-consistency-label {
+  color: #f59e0b;
+}
+.adult-rm.is-light .adult-rm-card-consistency.is-status-rusty .adult-rm-card-consistency-label {
+  color: #b45309;
+}
+.adult-rm-card-consistency-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.adult-rm-card-consistency-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dt-brand-primary, #38bdf8);
+  transition: width 220ms ease;
+}
+.adult-rm-card-consistency.is-status-sharp .adult-rm-card-consistency-fill {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+.adult-rm-card-consistency.is-status-rusty .adult-rm-card-consistency-fill {
+  background: #f59e0b;
+}
+.adult-rm-status-tag.is-rusty {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+.adult-rm.is-dark .adult-rm-status-tag.is-rusty {
+  color: #fbbf24;
+}
+.adult-rm-rusty-text {
+  color: #d97706;
+}
+.adult-rm.is-dark .adult-rm-rusty-text {
+  color: #fbbf24;
+}
+
 /* Diamond Checkpoint Nodes */
 .adult-rm-cp-btn {
   appearance: none;

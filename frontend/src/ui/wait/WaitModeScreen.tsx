@@ -11,7 +11,7 @@ import {
 } from "../../engine/waitMode";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
 import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
-import { hitWindowPresetForTheme } from "../../judge/hitWindows";
+import { hitWindowPresetForExperienceMode } from "../../judge/hitWindows";
 import { inferAutoSticking, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import { WAIT_GUTTER_PX } from "../../notation/waitLayout";
 import type { PieceColors } from "../../pieces/colors";
@@ -32,6 +32,7 @@ import {
   WaitBriefingCard,
   WaitMiniGameHud,
   WaitResultCard,
+  type WaitResultConsistencyFeedback,
 } from "./WaitMiniGameOverlays";
 
 const METRONOME_LOOKAHEAD_SEC = 0.1;
@@ -61,6 +62,10 @@ type Props = {
   onPassComplete?: (report: WaitPassReport) => void;
   /** Fired when a fixed-goal Learn mini-game finishes all target cycles. */
   onChallengeComplete?: (result: WaitChallengeProgress, bpm: number) => void;
+  /** Consistency evolution feedback displayed on the Learn result summary card. */
+  consistencyFeedback?: WaitResultConsistencyFeedback | null;
+  /** Optional direct navigation to the next unlocked Learn lesson. */
+  onNextLesson?: () => void;
   onNoteStyle: (next: NoteStyle) => void;
   onBack: () => void;
 };
@@ -94,6 +99,8 @@ export function WaitModeScreen({
   onToggleHands,
   onPassComplete,
   onChallengeComplete,
+  consistencyFeedback = null,
+  onNextLesson,
   onNoteStyle,
   onBack,
 }: Props) {
@@ -108,15 +115,15 @@ export function WaitModeScreen({
         metronome: initialMetronome,
         startMode: readPracticeStartMode(browserPrefs),
         countInStyle: "classic",
-        hitWindowPreset: hitWindowPresetForTheme(theme),
+        hitWindowPreset: hitWindowPresetForExperienceMode(experienceMode),
         initialBriefing: true,
         targetCycles,
       }),
   );
 
   useEffect(() => {
-    wait.setHitWindowPreset(hitWindowPresetForTheme(theme));
-  }, [theme, wait]);
+    wait.setHitWindowPreset(hitWindowPresetForExperienceMode(experienceMode));
+  }, [experienceMode, wait]);
 
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
   const [localHandsActive, setLocalHandsActive] = useState(true);
@@ -521,7 +528,9 @@ export function WaitModeScreen({
             result={snap.challengeResult}
             experienceMode={experienceMode}
             mascotId={mascotId}
+            consistency={consistencyFeedback}
             onReplay={() => void handleStartChallenge()}
+            onNextLesson={onNextLesson}
             onBack={onBack}
             backLabel={backLabel}
           />

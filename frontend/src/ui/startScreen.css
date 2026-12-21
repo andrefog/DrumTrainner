@@ -212,14 +212,21 @@
 
 .start-brand {
   margin: 0;
-  font-size: clamp(1.85rem, 4.2vw, 3.2rem);
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  line-height: 1;
-  background: linear-gradient(90deg, #f8fafc 0%, #67e8f9 52%, #fbbf24 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.start-brand-logo {
+  display: block;
+  width: clamp(220px, 34vw, 420px);
+  max-width: 86vw;
+  max-height: clamp(84px, 16vh, 184px);
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  filter: drop-shadow(0 10px 24px rgba(2, 6, 23, 0.55));
 }
 
 .start-question {

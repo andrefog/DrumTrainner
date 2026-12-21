@@ -1,4 +1,9 @@
 import {
+  classifyTimingStability,
+  formatConsistencyEvolution,
+  type LessonConsistencyEvaluation,
+} from "../../engine/consistency";
+import {
   PRACTICE_START_MODE_HINT,
   PRACTICE_START_MODE_IDS,
   PRACTICE_START_MODE_LABEL,
@@ -288,15 +293,26 @@ export function WaitBriefingCard({
   );
 }
 
+export type WaitResultConsistencyFeedback = {
+  readonly before: LessonConsistencyEvaluation;
+  readonly after: LessonConsistencyEvaluation;
+  readonly isPerfectSession: boolean;
+  readonly nextLessonTitle?: string | null;
+};
+
 /**
  * Mini-game completion / summary card (Learn goal reached or Free Loop ended).
+ * Shows session accuracy, timing stability (`jitterMs` + label), consistency evolution,
+ * and direct actions to repeat for consistency ("Repetir para firmar") or advance ("Próxima lição").
  */
 export function WaitResultCard({
   title,
   result,
   experienceMode,
   mascotId,
+  consistency = null,
   onReplay,
+  onNextLesson,
   onBack,
   backLabel,
 }: {
@@ -304,22 +320,44 @@ export function WaitResultCard({
   result: WaitChallengeProgress;
   experienceMode: ExperienceMode;
   mascotId: PlayMascotId;
+  consistency?: WaitResultConsistencyFeedback | null;
   onReplay: () => void;
+  onNextLesson?: () => void;
   onBack: () => void;
   backLabel: string;
 }) {
   const isKids = experienceMode === "kids";
-  const mascotExpr: MascotExpression = result.platinum
-    ? "rock"
-    : result.stars >= 2
-      ? "animated"
-      : result.stars === 1
-        ? "normal"
-        : "nervous";
+  const isSharp = Boolean(consistency?.after.isSharp);
+  const isPerfectSession = consistency ? consistency.isPerfectSession : result.platinum;
+  const stability = classifyTimingStability(result.jitterMs, experienceMode);
+  const evolutionText = consistency
+    ? formatConsistencyEvolution(consistency.before, consistency.after)
+    : null;
+  const mascotExpr: MascotExpression =
+    isSharp || isPerfectSession
+      ? "rock"
+      : result.stars >= 2
+        ? "animated"
+        : result.stars === 1
+          ? "normal"
+          : "nervous";
+
+  const offsetHint =
+    !isKids && result.judgedSteps > result.miss
+      ? result.tendency === "adiantado"
+        ? `Adiantando (${result.averageMs}ms)`
+        : result.tendency === "atrasado"
+          ? `Atrasando (+${result.averageMs}ms)`
+          : "No tempo"
+      : null;
 
   return (
     <div className="wm-overlay-backdrop" role="dialog" aria-modal="false" aria-label="Resultado do desafio">
-      <div className={`wm-result-card${result.platinum ? " is-platinum" : ""}`}>
+      <div
+        className={`wm-result-card${isSharp ? " is-platinum" : ""}${
+          consistency?.after.needsReview ? " is-rusty" : ""
+        }`}
+      >
         {isKids ? (
           <img
             className="wm-result-mascot"
@@ -333,8 +371,13 @@ export function WaitResultCard({
         <h2 className="wm-result-title">{title}</h2>
 
         <div className="wm-result-stars">
-          {result.platinum ? (
-            <PlatinumStar size={44} showText />
+          {isSharp ? (
+            <PlatinumStar
+              size={44}
+              showText
+              text="Afiado"
+              label="Afiado — Maestria comprovada por consistência"
+            />
           ) : (
             <span className="wm-pass-star-row wm-result-star-row" aria-label={`${result.stars} de 3 estrelas`}>
               {[1, 2, 3].map((n) => (
@@ -346,7 +389,46 @@ export function WaitResultCard({
           )}
         </div>
 
+        {isPerfectSession ? (
+          <span className="wm-result-perfect-badge" role="status">
+            ✨ Sessão Perfeita!
+          </span>
+        ) : null}
+
         <div className="wm-result-accuracy">{result.accuracy}%</div>
+
+        {/* Timing stability strip (`jitterMs` + PT-BR label) */}
+        <div
+          className={`wm-result-stability is-tier-${stability.tier}`}
+          aria-label={`Estabilidade do tempo: ${stability.label}, oscilação de ${Math.round(result.jitterMs)} milissegundos`}
+        >
+          <span className="wm-result-stability-label">{stability.label}</span>
+          <span className="wm-result-stability-jitter">
+            ±{Math.round(result.jitterMs)}ms
+            {offsetHint ? ` · ${offsetHint}` : ""}
+          </span>
+        </div>
+
+        {/* Multi-session consistency evolution box (Learn mode) */}
+        {consistency && evolutionText ? (
+          <div
+            className={`wm-result-consistency is-status-${consistency.after.status}`}
+            data-testid="wait-result-consistency"
+          >
+            <p className="wm-result-consistency-text">{evolutionText}</p>
+            <div className="wm-result-consistency-bar" aria-hidden="true">
+              <div
+                className="wm-result-consistency-fill"
+                style={{ width: `${consistency.after.consistencyAvgPercent}%` }}
+              />
+              <span
+                className="wm-result-consistency-goal"
+                style={{ left: `${consistency.after.masteryAccuracyAvg}%` }}
+                title={`Meta: ${consistency.after.masteryAccuracyAvg}%`}
+              />
+            </div>
+          </div>
+        ) : null}
 
         <div className="wm-result-grid">
           <div className="wm-result-stat is-perfect">
@@ -372,10 +454,24 @@ export function WaitResultCard({
           {result.targetCycles != null ? ` / ${result.targetCycles}` : ""} · Combo máx.: ×{result.maxCombo}
         </p>
 
-        <div className="wm-result-actions">
+        <div className={`wm-result-actions${onNextLesson ? " has-next" : ""}`}>
           <button type="button" className="wm-briefing-cta" onClick={onReplay}>
-            Tocar de novo
+            {consistency ? "Repetir para firmar" : "Tocar de novo"}
           </button>
+          {onNextLesson ? (
+            <button
+              type="button"
+              className="wm-result-next"
+              title={
+                consistency?.nextLessonTitle
+                  ? `Ir para ${consistency.nextLessonTitle}`
+                  : "Próxima lição"
+              }
+              onClick={onNextLesson}
+            >
+              Próxima lição →
+            </button>
+          ) : null}
           <button type="button" className="wm-result-secondary" onClick={onBack}>
             {backLabel}
           </button>

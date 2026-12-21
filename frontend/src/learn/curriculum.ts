@@ -1,3 +1,5 @@
+import { unlockMinStarsForMode } from "../engine/consistency";
+import type { ExperienceMode } from "../theme/types";
 import { lessonSong, piecesInSong } from "./chart";
 import { STAR_RULES } from "./stars";
 import type { Curriculum, Lesson, LessonCard, StarRating, Unit, UnitCard } from "./types";
@@ -61,58 +63,95 @@ export function unitById(catalog: Curriculum, id: string): Unit | undefined {
   return catalog.units.find((unit) => unit.id === id);
 }
 
-export function isPassed(lesson: Lesson, stars: number): boolean {
-  return stars >= lesson.goal.minStars;
+export function isPassed(
+  lesson: Lesson,
+  stars: number,
+  experienceMode?: ExperienceMode,
+): boolean {
+  const required = experienceMode ? unlockMinStarsForMode(experienceMode) : lesson.goal.minStars;
+  return stars >= required;
 }
 
-export function isUnitComplete(catalog: Curriculum, unit: Unit, stars: Readonly<Record<string, number>>): boolean {
+export function isUnitComplete(
+  catalog: Curriculum,
+  unit: Unit,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): boolean {
   return unit.lessonIds.every((id) => {
     const lesson = lessonById(catalog, id);
-    return lesson != null && isPassed(lesson, stars[id] ?? 0);
+    return lesson != null && isPassed(lesson, stars[id] ?? 0, experienceMode);
   });
 }
 
-export function isUnitUnlocked(catalog: Curriculum, unitId: string, stars: Readonly<Record<string, number>>): boolean {
+export function isUnitUnlocked(
+  catalog: Curriculum,
+  unitId: string,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): boolean {
   const index = catalog.units.findIndex((unit) => unit.id === unitId);
   if (index <= 0) return index === 0;
   const previous = catalog.units[index - 1];
-  return previous != null && isUnitComplete(catalog, previous, stars);
+  return previous != null && isUnitComplete(catalog, previous, stars, experienceMode);
 }
 
-export function isLessonUnlocked(catalog: Curriculum, lessonId: string, stars: Readonly<Record<string, number>>): boolean {
+export function isLessonUnlocked(
+  catalog: Curriculum,
+  lessonId: string,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): boolean {
   const lesson = lessonById(catalog, lessonId);
-  if (!lesson || !isUnitUnlocked(catalog, lesson.unitId, stars)) return false;
+  if (!lesson || !isUnitUnlocked(catalog, lesson.unitId, stars, experienceMode)) return false;
   return lesson.requires.every((id) => {
     const required = lessonById(catalog, id);
-    return required != null && isPassed(required, stars[id] ?? 0);
+    return required != null && isPassed(required, stars[id] ?? 0, experienceMode);
   });
 }
 
-export function unlockedUnitIds(catalog: Curriculum, stars: Readonly<Record<string, number>>): string[] {
-  return catalog.units.filter((unit) => isUnitUnlocked(catalog, unit.id, stars)).map((unit) => unit.id);
+export function unlockedUnitIds(
+  catalog: Curriculum,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): string[] {
+  return catalog.units
+    .filter((unit) => isUnitUnlocked(catalog, unit.id, stars, experienceMode))
+    .map((unit) => unit.id);
 }
 
-export function unitCards(catalog: Curriculum, stars: Readonly<Record<string, number>>): UnitCard[] {
+export function unitCards(
+  catalog: Curriculum,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): UnitCard[] {
   return catalog.units.map((unit) => {
-    const lessons = unit.lessonIds.map((id) => lessonCard(catalog, id, stars)).filter((card): card is LessonCard => card != null);
+    const lessons = unit.lessonIds
+      .map((id) => lessonCard(catalog, id, stars, experienceMode))
+      .filter((card): card is LessonCard => card != null);
     return {
       unit,
-      unlocked: isUnitUnlocked(catalog, unit.id, stars),
-      complete: isUnitComplete(catalog, unit, stars),
+      unlocked: isUnitUnlocked(catalog, unit.id, stars, experienceMode),
+      complete: isUnitComplete(catalog, unit, stars, experienceMode),
       lessons,
     };
   });
 }
 
-function lessonCard(catalog: Curriculum, id: string, stars: Readonly<Record<string, number>>): LessonCard | null {
+function lessonCard(
+  catalog: Curriculum,
+  id: string,
+  stars: Readonly<Record<string, number>>,
+  experienceMode?: ExperienceMode,
+): LessonCard | null {
   const lesson = lessonById(catalog, id);
   if (!lesson) return null;
   const earned = clampStars(stars[id] ?? 0);
   return {
     lesson,
-    unlocked: isLessonUnlocked(catalog, id, stars),
+    unlocked: isLessonUnlocked(catalog, id, stars, experienceMode),
     stars: earned,
-    passed: isPassed(lesson, earned),
+    passed: isPassed(lesson, earned, experienceMode),
   };
 }
 
