@@ -54,6 +54,7 @@ import { officialSongById } from "../studio/catalog";
 import { openForkSession, openPracticeForkSession, type EditorSession } from "../studio/session";
 import type { WaitPassage } from "../engine/waitPassage";
 import { StudioScreen } from "../studio/StudioScreen";
+import type { ReturnToEditor } from "../studio/editorReturn";
 import type { LibrarySong, SongChart, StudioProfile } from "../studio/types";
 import { AppMenu } from "./AppMenu";
 import { MappingDialog } from "./MappingDialog";
@@ -93,6 +94,7 @@ export function Shell() {
   const [learning, setLearning] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioSession, setStudioSession] = useState<EditorSession | null>(null);
+  const [returnToEditor, setReturnToEditor] = useState<ReturnToEditor | null>(null);
   const charts = useLocalCharts();
   const [activeSongHolder, setActiveSongHolder] = useState<{
     profileId: string | null;
@@ -232,11 +234,12 @@ export function Shell() {
     openStudio(openPracticeForkSession(passageToChart(passage), passage.title));
   }
 
-  async function playStudioChart(chart: SongChart, loop: boolean) {
+  async function playStudioChart(chart: SongChart, loop: boolean, _song: LibrarySong | null = null, editorReturn?: ReturnToEditor) {
     const song = chartToSong(chart);
     const audio = chartPlaybackAudio(chart);
     setStudioOpen(false);
-    setStudioSession(null);
+    setStudioSession(editorReturn?.session ?? null);
+    setReturnToEditor(editorReturn ?? null);
     setDrills(false);
     setLearning(false);
     await trainer.openImported(song, audio);
@@ -245,6 +248,14 @@ export function Shell() {
       const barSec = (60 / chart.bpm) * (chart.timeSignature[0] || 4);
       trainer.applyLoop({ aSec: 0, bSec: Math.max(0.5, last + barSec), enabled: true });
     }
+  }
+
+  function resumeEditorFromGame() {
+    if (!returnToEditor) return;
+    trainer.engine.clock.pause();
+    setStudioSession(returnToEditor.session);
+    setStudioOpen(true);
+    setReturnToEditor(null);
   }
 
   async function openLocalSong(song: Song, chartId?: string, opts?: { record?: boolean }) {
@@ -592,6 +603,7 @@ export function Shell() {
           canForkCopy={Boolean(player)}
           onForkCopy={() => forkCurrentSong()}
           onEditInStudio={(passage) => editPracticeInStudio(passage)}
+          onReturnToEditor={returnToEditor ? resumeEditorFromGame : undefined}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
           accessory={accessory}
@@ -673,8 +685,9 @@ export function Shell() {
             onClose={() => {
               setStudioOpen(false);
               setStudioSession(null);
+              setReturnToEditor(null);
             }}
-            onPlayChart={(chart, loop) => void playStudioChart(chart, loop)}
+            onPlayChart={(chart, loop, song, editorReturn) => void playStudioChart(chart, loop, song, editorReturn)}
           />
         ) : null}
         {drills ? (

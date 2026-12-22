@@ -12,6 +12,7 @@ import { PIECES } from "../pieces/mapping";
 import type { NoteStyle } from "../prefs/uiPrefs";
 import type { ExperienceMode, ThemeDefinition } from "../theme/types";
 import type { Hand, Judgment, PieceId } from "../types/score";
+import { drawFlamGraceNote } from "../notation/flamDraw";
 import { roundRect } from "./helpers";
 import { DISABLED_NOTE_ALPHA, isDimmed, type Paint } from "./paint";
 import {
@@ -515,6 +516,13 @@ function drawRollingStep(
 
     // Always render clean standard percussion notation on the 5-line staff (filled noteheads for drums, X for cymbals)
     void noteStyle;
+    if (note.graceHand && note.piece !== "kick") {
+      const cymbal =
+        note.piece === "ride" ||
+        note.piece === "crash" ||
+        note.piece.includes("hihat");
+      drawFlamGraceNote(ctx, x, y, 8.5 * scale, noteColor, { cymbal, stemHeight: gap * 1.7 });
+    }
     drawStaffNoteSymbol(ctx, note.piece, x, y, gap, scale, noteColor);
 
     // Crisp red X cross for missed notes gliding past Hit Line

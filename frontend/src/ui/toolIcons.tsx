@@ -341,3 +341,41 @@ export function SplitIcon() {
     </svg>
   );
 }
+
+export function EraserIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d="M4.8 15.2 13.6 6.4a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12.4 19.6H8.2L4.8 16.2a1.4 1.4 0 0 1 0-1z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M8.4 19.6h11.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function GamepadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="2.8" y="7.2" width="18.4" height="10.4" rx="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M8 10.4v4M6 12.4h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="15.2" cy="11.4" r="1.05" fill="currentColor" />
+      <circle cx="17.4" cy="13.6" r="1.05" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <rect x="5.5" y="10.5" width="13" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M8.2 10.5V8.2a3.8 3.8 0 0 1 7.6 0v2.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M4.4 12h15.2M12 4.2c2.4 2.4 3.6 5 3.6 7.8s-1.2 5.4-3.6 7.8c-2.4-2.4-3.6-5-3.6-7.8s1.2-5.4 3.6-7.8z" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}

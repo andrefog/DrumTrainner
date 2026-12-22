@@ -71,7 +71,7 @@ export function recordToLibrarySong(record: CustomSongRecord, sourceTitle?: stri
 
 export function matchesLibraryFilter(song: LibrarySong, profile: StudioProfile, filter: LibraryFilter): boolean {
   if (!canViewSong(profile, song)) return false;
-  if (filter === "all") return !song.official || song.ownerProfileId === profile.id;
+  if (filter === "all") return true;
   if (filter === "mine") {
     return !song.official && song.ownerProfileId === profile.id && song.origin !== "adjusted";
   }

@@ -4,10 +4,23 @@ import { LOOKAHEAD_S } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { chartPlaybackAudio } from "./chartConvert";
 import { resolveChartAudioUrl } from "./chartIo";
+import { flamGraceAudioTime, flamGraceVelocity, type PreviewHit } from "./flamPlayback";
 import { absoluteBeatAt, beatsForBar, songDurationBeats } from "./timing";
 import type { SongChart } from "./types";
 
-type Hit = { beat: number; piece: PieceId; vel: number; grace?: boolean };
+type Hit = PreviewHit & { piece: PieceId };
+
+export function buildPreviewHits(chart: SongChart, loopBar: number | null): Hit[] {
+  const hits: Hit[] = [];
+  for (const note of chart.notes) {
+    if (loopBar != null && note.bar !== loopBar) continue;
+    const beat = absoluteBeatAt(chart, note.bar, note.beat);
+    const hit: Hit = { beat, piece: note.voice, vel: note.velocity };
+    if (note.graceHand && note.voice !== "kick") hit.graceHand = note.graceHand;
+    hits.push(hit);
+  }
+  return hits.sort((a, b) => a.beat - b.beat);
+}
 
 /**
  * Studio audition. Musical time comes from AudioContext.currentTime.
@@ -48,16 +61,7 @@ export class StudioPreview {
     this.clock.bpm = chart.bpm;
     this.clock.beatsPerBar = beatsForBar(chart, 0);
     this.clock.setTransport(null);
-    const hits: Hit[] = [];
-    for (const note of chart.notes) {
-      if (this.loopBar != null && note.bar !== this.loopBar) continue;
-      const beat = absoluteBeatAt(chart, note.bar, note.beat);
-      hits.push({ beat, piece: note.voice, vel: note.velocity });
-      if (note.graceHand && note.voice !== "kick") {
-        hits.push({ beat: Math.max(0, beat - 0.06), piece: note.voice, vel: Math.max(1, note.velocity - 20), grace: true });
-      }
-    }
-    this.hits = hits.sort((a, b) => a.beat - b.beat);
+    this.hits = buildPreviewHits(chart, this.loopBar);
     if (this.loopBar != null) {
       const start = absoluteBeatAt(chart, this.loopBar, 0);
       this.endBeat = start + beatsForBar(chart, this.loopBar);
@@ -131,6 +135,12 @@ export class StudioPreview {
       if (when > horizon) break;
       const key = `${hit.beat.toFixed(5)}:${hit.piece}`;
       if (!this.fired.has(key) && when >= now - 0.03) {
+        if (hit.graceHand) {
+          const graceWhen = flamGraceAudioTime(when);
+          if (graceWhen >= now - 0.03) {
+            this.synth.hit(hit.piece, Math.max(now, graceWhen), flamGraceVelocity(hit.vel));
+          }
+        }
         this.synth.hit(hit.piece, when, hit.vel);
         this.fired.add(key);
       }

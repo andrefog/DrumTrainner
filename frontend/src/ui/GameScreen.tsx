@@ -61,6 +61,7 @@ export function GameScreen({
   canForkCopy = false,
   onForkCopy,
   onEditInStudio,
+  onReturnToEditor,
   experienceMode = "adult",
   theme,
   mascotChoice = "random",
@@ -93,6 +94,7 @@ export function GameScreen({
   canForkCopy?: boolean;
   onForkCopy?: () => void;
   onEditInStudio?: (passage: import("../engine/waitPassage").WaitPassage) => void;
+  onReturnToEditor?: () => void;
   experienceMode?: ExperienceMode;
   theme: ThemeId;
   mascotChoice?: MascotChoice;
@@ -441,6 +443,7 @@ export function GameScreen({
         canEdit={Boolean(trainer.chart)}
         canForkCopy={canForkCopy}
         onForkCopy={onForkCopy}
+        onReturnToEditor={onReturnToEditor}
         judgeDifficulty={judgeDifficulty}
         onJudgeDifficulty={onJudgeDifficulty}
         playing={hud.playing}

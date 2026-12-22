@@ -228,6 +228,7 @@ export function songToChart(song: Song): SongChart {
       velocity: note.velocity,
     };
     if (voice !== "kick" && (note.hand === "R" || note.hand === "L")) out.hand = note.hand;
+    if (voice !== "kick" && (note.graceHand === "R" || note.graceHand === "L")) out.graceHand = note.graceHand;
     return out;
   });
   notes.sort((a, b) => a.bar - b.bar || a.beat - b.beat || a.voice.localeCompare(b.voice));

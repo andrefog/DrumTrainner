@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ExperienceMode } from "../theme/types";
 import type { GameEngine } from "../engine/GameEngine";
 import type { PieceColors } from "../pieces/colors";
+import { createReturnToEditor, type ReturnToEditor } from "./editorReturn";
 import { parseStudioImportFile } from "./importFile";
 import { buildLibrarySongs, matchesLibraryFilter, recordToLibrarySong } from "./catalog";
 import { getDefaultCustomSongsRepository, type CustomSongsRepository } from "./customSongsStorage";
@@ -31,7 +32,7 @@ type Props = {
   colored?: boolean;
   onColored?: (next: boolean) => void;
   onClose: () => void;
-  onPlayChart: (chart: SongChart, loop: boolean, song: LibrarySong | null) => void;
+  onPlayChart: (chart: SongChart, loop: boolean, song: LibrarySong | null, editorReturn?: ReturnToEditor) => void;
 };
 
 export function StudioScreen({
@@ -64,7 +65,7 @@ export function StudioScreen({
   }, [reload]);
 
   const librarySongs = useMemo(() => {
-    const built = buildLibrarySongs(records, profile, experienceMode, false);
+    const built = buildLibrarySongs(records, profile, experienceMode, true);
     return built.filter((song) => matchesLibraryFilter(song, profile, filter));
   }, [records, profile, experienceMode, filter]);
 
@@ -128,16 +129,21 @@ export function StudioScreen({
         onColored={onColored}
         onClose={() => void closeEditor()}
         onSave={handleSave}
-        onPlayInGame={(chart) => onPlayChart(chart, false, session.recordId ? recordToLibrarySong({
-          id: session.recordId,
-          ownerProfileId: profile.id,
-          ownerNameSnapshot: profile.name,
-          visibility: session.visibility,
-          origin: session.origin,
-          createdAt: 0,
-          updatedAt: 0,
+        onPlayInGame={({ chart, session: liveSession, dirty }) => onPlayChart(
           chart,
-        }) : null)}
+          false,
+          liveSession.recordId ? recordToLibrarySong({
+            id: liveSession.recordId,
+            ownerProfileId: profile.id,
+            ownerNameSnapshot: profile.name,
+            visibility: liveSession.visibility,
+            origin: liveSession.origin,
+            createdAt: 0,
+            updatedAt: 0,
+            chart,
+          }) : null,
+          createReturnToEditor(liveSession, dirty || liveSession.recordId == null),
+        )}
       />
     );
   }

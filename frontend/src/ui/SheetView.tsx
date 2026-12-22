@@ -20,6 +20,8 @@ import {
   noteX,
   playheadBox,
 } from "../notation/geometry";
+import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
+import { computeFlamGraceGeometry } from "../notation/flamGeometry";
 import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
 import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
@@ -343,6 +345,21 @@ function Measure({
   const staffBot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   const stickingMarks = showSticking ? buildSheetStickingMarks(bar?.notes ?? [], beats) : [];
   const isKids = experienceMode === "kids";
+  const beamNotes: BeamableNote[] = (bar?.notes ?? []).map((note) => {
+    const step = SHEET_STEP[note.piece] ?? 2;
+    const x = noteX(note.t, beats);
+    const y = SHEET_STAFF_TOP + step * SHEET_GAP;
+    const stemDown = note.piece === "kick" || step < 2;
+    return {
+      t: note.t,
+      voice: note.piece,
+      x,
+      stemX: x + (stemDown ? -6 : 6),
+      stemTop: y + (stemDown ? SHEET_GAP * 2.2 : -SHEET_GAP * 2.2),
+      stemDown,
+    };
+  });
+  const beams = groupBeamsByBeat(beamNotes, beats);
   return (
     <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
       {caption ? (
@@ -384,13 +401,31 @@ function Measure({
           beats={beats}
           color={colored ? (colors[note.piece as PieceId] ?? DEFAULT_COLORS[note.piece as PieceId] ?? ink) : ink}
           dimmed={!enabled.has(note.piece)}
+          flam={Boolean(note.graceHand) && note.piece !== "kick"}
         />
       ))}
+      {beams.map((group) => {
+        const first = group.notes[0];
+        const last = group.notes[group.notes.length - 1];
+        if (!first || !last) return null;
+        const color = colored
+          ? (colors[group.voice as PieceId] ?? DEFAULT_COLORS[group.voice as PieceId] ?? ink)
+          : ink;
+        const offset = first.stemDown ? -3.4 : 3.4;
+        return (
+          <g key={`beam-${group.voice}-${group.beat}`} className="sheet-beam">
+            <line x1={first.stemX} y1={first.stemTop} x2={last.stemX} y2={last.stemTop} stroke={color} strokeWidth="3.1" strokeLinecap="butt" />
+            {group.levels === 2 ? (
+              <line x1={first.stemX} y1={first.stemTop + offset} x2={last.stemX} y2={last.stemTop + offset} stroke={color} strokeWidth="3.1" strokeLinecap="butt" />
+            ) : null}
+          </g>
+        );
+      })}
       {stickingMarks.map((mark, idx) => {
         const displayHand = resolveDisplayHand(mark.hand, leftHanded);
         const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded });
         const hc = HAND_VISUAL_COLORS[displayHand];
-        const y = mark.row === 0 ? 136 : 149;
+        const y = mark.row === 0 ? 28 : 40;
         return (
           <g
             key={`hand-${mark.x.toFixed(1)}-${mark.row}-${idx}`}
@@ -538,7 +573,21 @@ function RepeatEndBar({ label }: { label: string | null }) {
   );
 }
 
-function SheetNoteGlyph({ piece, t, beats, color, dimmed }: { piece: string; t: number; beats: number; color: string; dimmed: boolean }) {
+function SheetNoteGlyph({
+  piece,
+  t,
+  beats,
+  color,
+  dimmed,
+  flam = false,
+}: {
+  piece: string;
+  t: number;
+  beats: number;
+  color: string;
+  dimmed: boolean;
+  flam?: boolean;
+}) {
   const step = SHEET_STEP[piece] ?? 2;
   const x = noteX(t, beats);
   const y = SHEET_STAFF_TOP + step * SHEET_GAP;
@@ -546,9 +595,48 @@ function SheetNoteGlyph({ piece, t, beats, color, dimmed }: { piece: string; t: 
   const stemDown = piece === "kick" || step < 2;
   const stemX = x + (stemDown ? -6 : 6);
   const stemY = y + (stemDown ? SHEET_GAP * 2.2 : -SHEET_GAP * 2.2);
+  const flamGeom = flam ? computeFlamGraceGeometry(x, y, 6.2, { stemHeight: SHEET_GAP * 2.05 }) : null;
   return (
-    <g className={dimmed ? "sheet-note is-off" : "sheet-note"}>
+    <g className={dimmed ? "sheet-note is-off" : "sheet-note"} data-flam={flam ? "1" : undefined}>
       <Ledgers step={step} x={x} />
+      {flamGeom ? (
+        <g className="sheet-flam" data-flam-grace="1">
+          {cymbal ? (
+            <path
+              d={`M${flamGeom.graceX - flamGeom.graceRx} ${flamGeom.graceY - flamGeom.graceRx} L${flamGeom.graceX + flamGeom.graceRx} ${flamGeom.graceY + flamGeom.graceRx} M${flamGeom.graceX + flamGeom.graceRx} ${flamGeom.graceY - flamGeom.graceRx} L${flamGeom.graceX - flamGeom.graceRx} ${flamGeom.graceY + flamGeom.graceRx}`}
+              stroke={color}
+              strokeWidth="1.5"
+              fill="none"
+              strokeLinecap="round"
+            />
+          ) : (
+            <ellipse cx={flamGeom.graceX} cy={flamGeom.graceY} rx={flamGeom.graceRx} ry={flamGeom.graceRy} fill={color} />
+          )}
+          <line x1={flamGeom.stemX} y1={flamGeom.stemBottom} x2={flamGeom.stemX} y2={flamGeom.stemTop} stroke={color} strokeWidth="1.15" />
+          <path
+            d={`M${flamGeom.flag.x} ${flamGeom.flag.y} Q${flamGeom.flag.cx} ${flamGeom.flag.cy} ${flamGeom.flag.tipX} ${flamGeom.flag.tipY}`}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.15"
+          />
+          <line
+            className="sheet-flam-slash"
+            x1={flamGeom.slash.x1}
+            y1={flamGeom.slash.y1}
+            x2={flamGeom.slash.x2}
+            y2={flamGeom.slash.y2}
+            stroke={color}
+            strokeWidth="1.6"
+          />
+          <path
+            className="sheet-flam-slur"
+            d={`M${flamGeom.slur.x1} ${flamGeom.slur.y1} Q${flamGeom.slur.cx} ${flamGeom.slur.cy} ${flamGeom.slur.x2} ${flamGeom.slur.y2}`}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.15"
+          />
+        </g>
+      ) : null}
       {cymbal ? (
         <path d={`M${x - 5} ${y - 5} L${x + 5} ${y + 5} M${x + 5} ${y - 5} L${x - 5} ${y + 5}`} stroke={color} strokeWidth="2.2" fill="none" strokeLinecap="round" />
       ) : (
