@@ -1,6 +1,7 @@
-import { cloneChart, emptyChart, newSongId, type CustomSongRecord, type LibrarySong, type SongOrigin, type SongVisibility, type StudioProfile } from "./types";
+import { chartBarCount, cloneChart, emptyChart, newSongId, type CustomSongRecord, type LibrarySong, type SongChart, type SongOrigin, type SongVisibility, type StudioProfile } from "./types";
 import type { CustomSongsRepository } from "./customSongsStorage";
 import { canEditSongInPlace, canForkToAdjust } from "./permissions";
+import { sliceChartByBars, type ResolvedActiveSongSource } from "./sliceChart";
 
 export type EditorSessionKind = "create" | "edit-own" | "fork";
 
@@ -14,7 +15,15 @@ export type EditorSession = {
   sourceOwnerNameSnapshot?: string;
   sourceTitle: string;
   sourceAuthorLabel: string;
+  /** Optional 0-based bar cursor to focus when opening the Editor. */
+  initialBar?: number;
 };
+
+function clampInitialBar(chart: SongChart, initialBar = 0): number {
+  const maxBar = Math.max(0, chartBarCount(chart) - 1);
+  if (!Number.isFinite(initialBar)) return 0;
+  return Math.max(0, Math.min(maxBar, Math.floor(initialBar)));
+}
 
 export function createBlankSession(): EditorSession {
   return {
@@ -25,20 +34,23 @@ export function createBlankSession(): EditorSession {
     origin: "composed",
     sourceTitle: "Nova música",
     sourceAuthorLabel: "",
+    initialBar: 0,
   };
 }
 
-export function openOwnSongSession(record: CustomSongRecord): EditorSession {
+export function openOwnSongSession(record: CustomSongRecord, initialBar = 0): EditorSession {
+  const chart = cloneChart(record.chart);
   return {
     kind: "edit-own",
     recordId: record.id,
-    chart: cloneChart(record.chart),
+    chart,
     visibility: record.visibility,
     origin: record.origin,
     sourceSongId: record.sourceSongId,
     sourceOwnerNameSnapshot: record.sourceOwnerNameSnapshot,
     sourceTitle: record.chart.title,
     sourceAuthorLabel: record.ownerNameSnapshot,
+    initialBar: clampInitialBar(chart, initialBar),
   };
 }
 
@@ -54,10 +66,55 @@ export function openPracticeForkSession(chart: ReturnType<typeof cloneChart>, ti
     sourceSongId: `practice:${title}`,
     sourceTitle: title,
     sourceAuthorLabel: "o treino atual",
+    initialBar: 0,
   };
 }
 
-export function openForkSession(source: LibrarySong, _profile: StudioProfile): EditorSession {
+export function openExcerptForkSession(
+  source: ResolvedActiveSongSource,
+  startBar: number,
+  endBar: number,
+): EditorSession {
+  const sliced = sliceChartByBars(source.chart, startBar, endBar);
+  return {
+    kind: "fork",
+    recordId: null,
+    chart: sliced,
+    visibility: "private",
+    origin: "adjusted",
+    sourceSongId: source.sourceSongId,
+    sourceOwnerNameSnapshot: source.sourceOwnerNameSnapshot,
+    sourceTitle: source.displayTitle,
+    sourceAuthorLabel: source.sourceAuthorLabel,
+    initialBar: 0,
+  };
+}
+
+export function openFullSongEditorSession(
+  source: ResolvedActiveSongSource,
+  profile: StudioProfile,
+  initialBar = 0,
+): EditorSession {
+  if (source.ownedRecord && source.ownedRecord.ownerProfileId === profile.id) {
+    return openOwnSongSession(source.ownedRecord, initialBar);
+  }
+  const chart = cloneChart(source.chart);
+  chart.title = `${source.title} (Minha versão)`;
+  return {
+    kind: "fork",
+    recordId: null,
+    chart,
+    visibility: "private",
+    origin: "adjusted",
+    sourceSongId: source.sourceSongId,
+    sourceOwnerNameSnapshot: source.sourceOwnerNameSnapshot,
+    sourceTitle: source.displayTitle,
+    sourceAuthorLabel: source.sourceAuthorLabel,
+    initialBar: clampInitialBar(chart, initialBar),
+  };
+}
+
+export function openForkSession(source: LibrarySong, _profile: StudioProfile, initialBar = 0): EditorSession {
   const chart = cloneChart(source.chart);
   chart.title = `${source.title} (Minha versão)`;
   const author = source.official ? "a música oficial" : source.ownerName || "outro perfil";
@@ -71,6 +128,7 @@ export function openForkSession(source: LibrarySong, _profile: StudioProfile): E
     sourceOwnerNameSnapshot: source.official ? undefined : source.ownerName,
     sourceTitle: source.title,
     sourceAuthorLabel: author,
+    initialBar: clampInitialBar(chart, initialBar),
   };
 }
 

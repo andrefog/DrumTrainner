@@ -1,4 +1,5 @@
 import { isFootPiece } from "../notation/sticking";
+import { beatAtMusicalSeconds, normalizeTempoMap, quartersPerBar, splitQuarter } from "../song/time";
 import type { LaneId, NoteFlags, Song, SongNote, SongSection } from "../song/types";
 import { parseSong } from "../song/validate";
 import { songToScore } from "../song/toScore";
@@ -211,13 +212,23 @@ export function scoreToChart(score: Score, artist = ""): SongChart {
 }
 
 export function songToChart(song: Song): SongChart {
-  const bpm = song.tempo[0]?.bpm ?? 120;
+  const rawBpm = song.tempo[0]?.bpm ?? 120;
+  const bpm = Number.isFinite(rawBpm) && rawBpm > 0 ? Math.max(30, Math.min(260, Math.round(rawBpm))) : 120;
   const signature = song.timeSignatures[0] ?? { numerator: 4, denominator: 4 };
-  const bpb = beatsPerBar([signature.numerator, signature.denominator]);
-  const notes: SongChartNote[] = song.notes.map((note, index) => {
-    const quarter = note.tick != null ? note.tick / song.resolution : ((note.time ?? 0) - song.offsetMs / 1000) * (bpm / 60);
-    const bar = Math.max(0, Math.floor(quarter / bpb));
-    const beat = Math.round((quarter - bar * bpb) * 1000) / 1000;
+  const bpb = quartersPerBar(signature.numerator, signature.denominator);
+  const spans = normalizeTempoMap(song.tempo, song.resolution);
+  const offsetSec = song.offsetMs / 1000;
+  const notes: SongChartNote[] = [];
+  for (let index = 0; index < song.notes.length; index++) {
+    const note = song.notes[index]!;
+    const quarter =
+      note.tick != null
+        ? note.tick / song.resolution
+        : beatAtMusicalSeconds((note.time ?? 0) - offsetSec, spans);
+    if (!Number.isFinite(quarter)) continue;
+    const { bar, t } = splitQuarter(quarter, bpb);
+    if (bar < 0) continue;
+    const beat = Math.round(t * 1000) / 1000;
     const voice = laneToVoice(note.lane, note.flags);
     const out: SongChartNote = {
       id: `n${index}`,
@@ -225,26 +236,28 @@ export function songToChart(song: Song): SongChart {
       bar,
       beat,
       voice,
-      velocity: note.velocity,
+      velocity: Math.max(1, Math.min(127, Math.round(note.velocity || 100))),
     };
     if (voice !== "kick" && (note.hand === "R" || note.hand === "L")) out.hand = note.hand;
     if (voice !== "kick" && (note.graceHand === "R" || note.graceHand === "L")) out.graceHand = note.graceHand;
-    return out;
-  });
+    notes.push(out);
+  }
   notes.sort((a, b) => a.bar - b.bar || a.beat - b.beat || a.voice.localeCompare(b.voice));
   const lastBar = notes.reduce((max, note) => Math.max(max, note.bar), 0);
   const sections: SongChartSection[] = (song.sections ?? []).map((section, index) => {
-    const startBar = Math.max(0, Math.floor(section.tick / song.resolution / bpb));
+    const startBar = Math.max(0, splitQuarter(section.tick / song.resolution, bpb).bar);
     return {
       id: `sec_${index}`,
-      name: section.name,
+      name: section.name.replace(/^section\s+/i, "").trim() || "Seção",
       startBar,
       endBar: startBar,
     };
   });
   for (let i = 0; i < sections.length; i++) {
     const next = sections[i + 1];
-    sections[i].endBar = next ? Math.max(sections[i].startBar, next.startBar - 1) : lastBar;
+    sections[i].endBar = next
+      ? Math.max(sections[i].startBar, next.startBar - 1)
+      : Math.max(sections[i].startBar, lastBar);
   }
   if (!sections.length) {
     sections.push({ id: "sec_main", name: song.title || "Música", startBar: 0, endBar: lastBar });
@@ -253,10 +266,10 @@ export function songToChart(song: Song): SongChart {
   const mix = song.audio?.mix ?? null;
   return {
     version: CHART_VERSION,
-    title: song.title,
-    artist: song.artist,
+    title: (song.title || "Sem título").trim(),
+    artist: (song.artist || "").trim(),
     bpm,
-    timeSignature: [signature.numerator, signature.denominator],
+    timeSignature: [signature.numerator || 4, signature.denominator || 4],
     audio:
       drumless || mix
         ? {

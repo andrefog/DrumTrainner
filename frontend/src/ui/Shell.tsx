@@ -48,10 +48,15 @@ import { activeFestivity } from "../seasonal/registry";
 import { SeasonalLayer } from "../seasonal/SeasonalLayer";
 import { pickCountCharacter, resolveCountCharacter } from "./countIn/cast";
 import { ChartEditor } from "./ChartEditor";
-import { GameScreen } from "./GameScreen";
-import { chartPlaybackAudio, chartToSong, passageToChart, scoreToChart, songToChart } from "../studio/chartConvert";
-import { officialSongById } from "../studio/catalog";
-import { openForkSession, openPracticeForkSession, type EditorSession } from "../studio/session";
+import { GameScreen, type EditInStudioRequest, type EditInStudioResult } from "./GameScreen";
+import { chartPlaybackAudio, chartToSong, passageToChart } from "../studio/chartConvert";
+import {
+  openExcerptForkSession,
+  openFullSongEditorSession,
+  openPracticeForkSession,
+  type EditorSession,
+} from "../studio/session";
+import { resolveActiveStudioSource } from "../studio/sliceChart";
 import type { WaitPassage } from "../engine/waitPassage";
 import { StudioScreen } from "../studio/StudioScreen";
 import type { ReturnToEditor } from "../studio/editorReturn";
@@ -94,7 +99,9 @@ export function Shell() {
   const [learning, setLearning] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioSession, setStudioSession] = useState<EditorSession | null>(null);
+  const [studioSessionNonce, setStudioSessionNonce] = useState(0);
   const [returnToEditor, setReturnToEditor] = useState<ReturnToEditor | null>(null);
+  const activeStudioSongRef = useRef<LibrarySong | null>(null);
   const charts = useLocalCharts();
   const [activeSongHolder, setActiveSongHolder] = useState<{
     profileId: string | null;
@@ -174,6 +181,7 @@ export function Shell() {
     setDrills(false);
     setLearning(false);
     setStudioSession(session);
+    setStudioSessionNonce((n) => n + 1);
     setStudioOpen(true);
   }
 
@@ -187,62 +195,71 @@ export function Shell() {
     };
   }
 
-  function forkCurrentSong() {
+  function openSongInStudio(request: EditInStudioRequest): EditInStudioResult {
     const profile = currentStudioProfile();
-    if (!profile) return;
-    let source: LibrarySong | null = null;
-    if (trainer.chart) {
-      const chart = songToChart(trainer.chart);
-      source = {
-        id: `chart:${trainer.chart.title}`,
-        official: true,
-        ownerProfileId: null,
-        visibility: "public",
-        title: trainer.chart.title,
-        artist: trainer.chart.artist ?? "",
-        bpm: chart.bpm,
-        barCount: Math.max(1, chart.notes.reduce((max, note) => Math.max(max, note.bar), 0) + 1),
-        ownerName: "oficial",
-        chart,
-      };
-    } else if (trainer.presetId) {
-      source = officialSongById(`preset:${trainer.presetId}`, experienceMode) ?? null;
-      if (!source) {
-        const score = scoreById(trainer.presetId);
-        if (score) {
-          const chart = scoreToChart(score);
-          source = {
-            id: `preset:${trainer.presetId}`,
-            official: true,
-            ownerProfileId: null,
-            visibility: "public",
-            title: score.title,
-            artist: "",
-            bpm: chart.bpm,
-            barCount: Math.max(1, chart.notes.reduce((max, note) => Math.max(max, note.bar), 0) + 1),
-            ownerName: "oficial",
-            chart,
-          };
-        }
-      }
+    if (!profile) {
+      setMenu(false);
+      setPicking(true);
+      const error = "Selecione um perfil para abrir o Estúdio.";
+      shellToast.show(error);
+      return { ok: false, error };
     }
-    if (!source) return;
-    openStudio(openForkSession(source, profile));
+    try {
+      const source = resolveActiveStudioSource({
+        studioSong: activeStudioSongRef.current,
+        song: trainer.chart,
+        score: trainer.engine.loop.score,
+        presetId: trainer.presetId,
+        fallbackPassage: request.passage ?? null,
+        experienceMode,
+        extraStageUnlocked: Boolean(player?.extraStageUnlocked),
+        sourceSongId: activeSongEntry?.id,
+      });
+      if (!source) {
+        const error = "Nenhuma música carregada para abrir no Estúdio.";
+        shellToast.show(error);
+        return { ok: false, error };
+      }
+      if (request.scope === "excerpt" && request.selection) {
+        openStudio(
+          openExcerptForkSession(source, request.selection.startBar, request.selection.endBar),
+        );
+        return { ok: true };
+      }
+      const focusBar = request.selection?.startBar ?? 0;
+      openStudio(openFullSongEditorSession(source, profile, focusBar));
+      return { ok: true };
+    } catch (caught) {
+      const detail = caught instanceof Error ? caught.message : "tente novamente.";
+      const error = `Não foi possível abrir esta música no Estúdio: ${detail}`;
+      shellToast.show(error);
+      return { ok: false, error };
+    }
   }
 
   function editPracticeInStudio(passage: WaitPassage) {
-    openStudio(openPracticeForkSession(passageToChart(passage), passage.title));
+    try {
+      if (!passage) {
+        shellToast.show("Nenhum treino carregado para abrir no Estúdio.");
+        return;
+      }
+      openStudio(openPracticeForkSession(passageToChart(passage), passage.title));
+    } catch (caught) {
+      const detail = caught instanceof Error ? caught.message : "tente novamente.";
+      shellToast.show(`Não foi possível abrir o treino no Estúdio: ${detail}`);
+    }
   }
 
-  async function playStudioChart(chart: SongChart, loop: boolean, _song: LibrarySong | null = null, editorReturn?: ReturnToEditor) {
-    const song = chartToSong(chart);
+  async function playStudioChart(chart: SongChart, loop: boolean, song: LibrarySong | null = null, editorReturn?: ReturnToEditor) {
+    const playable = chartToSong(chart);
     const audio = chartPlaybackAudio(chart);
+    activeStudioSongRef.current = song;
     setStudioOpen(false);
     setStudioSession(editorReturn?.session ?? null);
     setReturnToEditor(editorReturn ?? null);
     setDrills(false);
     setLearning(false);
-    await trainer.openImported(song, audio);
+    await trainer.openImported(playable, audio);
     if (loop) {
       const last = chart.notes.reduce((max, note) => Math.max(max, note.timeSec), 0);
       const barSec = (60 / chart.bpm) * (chart.timeSignature[0] || 4);
@@ -254,11 +271,13 @@ export function Shell() {
     if (!returnToEditor) return;
     trainer.engine.clock.pause();
     setStudioSession(returnToEditor.session);
+    setStudioSessionNonce((n) => n + 1);
     setStudioOpen(true);
     setReturnToEditor(null);
   }
 
   async function openLocalSong(song: Song, chartId?: string, opts?: { record?: boolean }) {
+    activeStudioSongRef.current = null;
     setMenu(false);
     setMenuError("");
     const id = localChartSongId(chartId ?? songIdentity(song.artist ?? "", song.title));
@@ -279,6 +298,7 @@ export function Shell() {
 
   function openPresetSong(id: string, opts?: { record?: boolean }) {
     if (!scoreById(id)) return;
+    activeStudioSongRef.current = null;
     const songId = presetSongId(id);
     const savedPrefs = shelf.entryById(songId)?.prefs;
     trainer.selectPreset(id, savedPrefs);
@@ -316,6 +336,7 @@ export function Shell() {
     setMenuError("");
     setMenu(false);
     setDrills(false);
+    activeStudioSongRef.current = null;
 
     const firstFile = named[0];
     const totalBytes = named.reduce((sum, item) => sum + item.data.byteLength, 0);
@@ -496,6 +517,7 @@ export function Shell() {
   }, [trainer.engine]);
 
   const openFinalBoss = useCallback(async () => {
+    activeStudioSongRef.current = null;
     startTheme.fadeOut();
     setMenu(false);
     setDrills(false);
@@ -518,6 +540,7 @@ export function Shell() {
 
   const openExtraStage = useCallback(async () => {
     if (!player?.extraStageUnlocked) return;
+    activeStudioSongRef.current = null;
     startTheme.fadeOut();
     setMenu(false);
     setDrills(false);
@@ -601,8 +624,8 @@ export function Shell() {
           colors={colors}
           covered={drills || learning || studioOpen}
           canForkCopy={Boolean(player)}
-          onForkCopy={() => forkCurrentSong()}
-          onEditInStudio={(passage) => editPracticeInStudio(passage)}
+          onForkCopy={() => openSongInStudio({ scope: "full", selection: null })}
+          onEditInStudio={(request) => openSongInStudio(request)}
           onReturnToEditor={returnToEditor ? resumeEditorFromGame : undefined}
           countAnimation={player?.prefs.countInAnimation ?? true}
           character={character}
@@ -668,7 +691,7 @@ export function Shell() {
         ) : null}
         {studioOpen && player ? (
           <StudioScreen
-            key={studioSession ? `${studioSession.kind}:${studioSession.sourceSongId ?? studioSession.recordId ?? "new"}` : "library"}
+            key={studioSession ? `session-${studioSessionNonce}` : "library"}
             profile={{
               id: player.id,
               name: player.name,

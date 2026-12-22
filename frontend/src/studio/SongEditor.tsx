@@ -99,10 +99,19 @@ export function SongEditor({
 }: Props) {
   const { theme } = useTheme();
   const isKids = experienceMode === "kids";
+  const initialBar = Math.max(
+    0,
+    Math.min(chartBarCount(session.chart) - 1, Math.floor(session.initialBar ?? 0)),
+  );
   const [history, setHistory] = useState<EditorHistory>(() => seedEditorHistory(session.chart));
-  const [bar, setBar] = useState(0);
+  const [bar, setBar] = useState(initialBar);
   const [visibility, setVisibility] = useState<SongVisibility>(session.visibility);
-  const [sectionName, setSectionName] = useState(session.chart.sections[0]?.name ?? "Intro");
+  const [sectionName, setSectionName] = useState(
+    () =>
+      session.chart.sections.find((sec) => initialBar >= sec.startBar && initialBar <= sec.endBar)?.name ??
+      session.chart.sections[0]?.name ??
+      "Intro",
+  );
   const [dynamicsBrush, setDynamicsBrush] = useState(false);
   const [tool, setTool] = useState<Tool>("note");
   const [loopBar, setLoopBar] = useState(false);
@@ -114,6 +123,7 @@ export function SongEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const previewRef = useRef<StudioPreview | null>(null);
+  const staffRef = useRef<HTMLDivElement | null>(null);
   const [previewClock, setPreviewClock] = useState<StudioPreview["clock"] | null>(null);
   const recordedRef = useRef<RecordedHit[]>([]);
   const recordStartBarRef = useRef(0);
@@ -283,8 +293,25 @@ export function SongEditor({
     localBeat != null && playingBar === activeBar ? Math.min(steps - 1, Math.max(0, Math.round((localBeat * steps) / beats))) : -1;
   const previewPlaying = playing && !recording;
 
+  const activeSectionName =
+    chart.sections.find((sec) => activeBar >= sec.startBar && activeBar <= sec.endBar)?.name ??
+    sectionName;
+
+  useEffect(() => {
+    if (initialBar <= 0) return;
+    const container = staffRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`[data-bar="${initialBar}"]`);
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [initialBar]);
+
   return (
-    <div className="studio-screen studio-editor" data-screen="studio-editor" data-experience-mode={experienceMode}>
+    <div
+      className="studio-screen studio-editor"
+      data-screen="studio-editor"
+      data-experience-mode={experienceMode}
+      data-active-bar={activeBar}
+    >
       <ThemeBackdrop theme={theme} variant="gameplay" />
       <header className="studio-top studio-editor-head">
         <button type="button" className="studio-btn studio-icon-btn" aria-label="Voltar" title="Voltar" onClick={onClose}>
@@ -441,7 +468,7 @@ export function SongEditor({
           <select
             title="Seção"
             aria-label="Seção"
-            value={sectionName}
+            value={activeSectionName}
             onChange={(event) => {
               setSectionName(event.target.value);
               commit(upsertSection(chart, activeBar, event.target.value));
@@ -539,7 +566,7 @@ export function SongEditor({
             ))}
           </div>
         </div>
-        <div className="studio-staff">
+        <div className="studio-staff" ref={staffRef}>
           <div className="studio-staff-head">
             <span>Partitura</span>
             <button

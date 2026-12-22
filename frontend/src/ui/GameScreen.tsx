@@ -45,8 +45,18 @@ import { PlayTopBar } from "./PlayTopBar";
 import { SheetView } from "./SheetView";
 import { ToastMessage } from "./ToastMessage";
 import { useToastNotice } from "./useToastNotice";
+import { EditScopeModal, type EditScopeChoice } from "../studio/EditScopeModal";
+import { decideEditInStudioEntry } from "../studio/sliceChart";
 import { WaitModeScreen } from "./wait/WaitModeScreen";
 import type { Trainer } from "./useTrainer";
+
+export type EditInStudioRequest = {
+  scope: EditScopeChoice;
+  selection?: { startBar: number; endBar: number } | null;
+  passage?: WaitPassage | null;
+};
+
+export type EditInStudioResult = { ok: true } | { ok: false; error: string };
 
 export function GameScreen({
   trainer,
@@ -93,7 +103,7 @@ export function GameScreen({
   onMenu: () => void;
   canForkCopy?: boolean;
   onForkCopy?: () => void;
-  onEditInStudio?: (passage: import("../engine/waitPassage").WaitPassage) => void;
+  onEditInStudio?: (request: EditInStudioRequest) => EditInStudioResult | void;
   onReturnToEditor?: () => void;
   experienceMode?: ExperienceMode;
   theme: ThemeId;
@@ -417,15 +427,97 @@ export function GameScreen({
     );
   }, [activeSelection, beats, engine, hasAudio, songBpm, title]);
 
+  const [pendingScope, setPendingScope] = useState<{
+    startBar: number;
+    endBar: number;
+    passage: WaitPassage | null;
+  } | null>(null);
+
+  const activeWaitPassage = covered ? null : waitPassage;
+  const activePendingScope = covered ? null : pendingScope;
+
   const handleCloseWaitMode = useCallback(() => {
     setWaitPassage(null);
+    setPendingScope(null);
   }, []);
+
+  const dispatchEditInStudio = useCallback(
+    (request: EditInStudioRequest) => {
+      if (!onEditInStudio) {
+        if (request.scope === "full" && onForkCopy) {
+          onForkCopy();
+          return;
+        }
+        toast.show("Não foi possível abrir o Estúdio agora.");
+        return;
+      }
+      try {
+        const result = onEditInStudio(request);
+        if (result && !result.ok) {
+          toast.show(result.error);
+          return;
+        }
+        setPendingScope(null);
+        setWaitPassage(null);
+      } catch (err) {
+        toast.show(
+          err instanceof Error
+            ? `Erro ao abrir no Estúdio: ${err.message}`
+            : "Erro inesperado ao abrir esta música no Estúdio.",
+        );
+      }
+    },
+    [onEditInStudio, onForkCopy, toast],
+  );
+
+  const handleTopBarForkCopy = useCallback(() => {
+    const decision = decideEditInStudioEntry(activeSelection);
+    if (decision.action === "prompt-scope") {
+      setPendingScope({ startBar: decision.startBar, endBar: decision.endBar, passage: null });
+      return;
+    }
+    dispatchEditInStudio({ scope: "full", selection: null });
+  }, [activeSelection, dispatchEditInStudio]);
+
+  const handleWaitEditInStudio = useCallback(() => {
+    if (!waitPassage) {
+      toast.show("Nenhum trecho carregado para editar no Estúdio.");
+      return;
+    }
+    const decision = decideEditInStudioEntry({
+      start: waitPassage.sourceStartBar,
+      end: waitPassage.sourceEndBar,
+    });
+    if (decision.action === "prompt-scope") {
+      setPendingScope({
+        startBar: decision.startBar,
+        endBar: decision.endBar,
+        passage: waitPassage,
+      });
+      return;
+    }
+    dispatchEditInStudio({ scope: "full", selection: null, passage: waitPassage });
+  }, [dispatchEditInStudio, toast, waitPassage]);
+
+  const handleConfirmEditScope = useCallback(
+    (choice: EditScopeChoice) => {
+      if (!pendingScope) return;
+      const { startBar, endBar, passage } = pendingScope;
+      setPendingScope(null);
+      dispatchEditInStudio({
+        scope: choice,
+        selection: { startBar, endBar },
+        passage,
+      });
+    },
+    [dispatchEditInStudio, pendingScope],
+  );
 
   return (
     <>
     <div
       ref={shellRef}
-      className={`play-shell${covered || waitPassage != null ? " is-covered" : ""}`}
+      className={`play-shell${covered || activeWaitPassage != null ? " is-covered" : ""}`}
       data-view={trainer.mode}
       data-compact={budget.compactHeader ? "1" : "0"}
       data-orientation={budget.orientation}
@@ -434,7 +526,7 @@ export function GameScreen({
       data-separate-backend={trainer.desk.backend}
       data-separate-hint={trainer.separateHint}
       data-audio-error={trainer.audioError}
-      inert={covered || waitPassage != null ? true : undefined}
+      inert={covered || activeWaitPassage != null ? true : undefined}
     >
       <PlayTopBar
         title={title}
@@ -442,7 +534,7 @@ export function GameScreen({
         onToggleFavorite={onToggleFavorite}
         canEdit={Boolean(trainer.chart)}
         canForkCopy={canForkCopy}
-        onForkCopy={onForkCopy}
+        onForkCopy={onEditInStudio || onForkCopy ? handleTopBarForkCopy : undefined}
         onReturnToEditor={onReturnToEditor}
         judgeDifficulty={judgeDifficulty}
         onJudgeDifficulty={onJudgeDifficulty}
@@ -651,9 +743,9 @@ export function GameScreen({
         </div>
       )}
     </div>
-    {waitPassage ? (
+    {activeWaitPassage ? (
       <WaitModeScreen
-        passage={waitPassage}
+        passage={activeWaitPassage}
         engine={engine}
         colors={colors}
         colored={trainer.coloredNotes}
@@ -670,7 +762,16 @@ export function GameScreen({
         onToggleHands={handleToggleHands}
         onNoteStyle={onNoteStyle}
         onBack={handleCloseWaitMode}
-        onEditInStudio={onEditInStudio && waitPassage ? () => onEditInStudio(waitPassage) : undefined}
+        onEditInStudio={onEditInStudio && activeWaitPassage ? handleWaitEditInStudio : undefined}
+      />
+    ) : null}
+    {activePendingScope ? (
+      <EditScopeModal
+        songLabel={title}
+        startBar={activePendingScope.startBar}
+        endBar={activePendingScope.endBar}
+        onSelect={handleConfirmEditScope}
+        onClose={() => setPendingScope(null)}
       />
     ) : null}
     <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
