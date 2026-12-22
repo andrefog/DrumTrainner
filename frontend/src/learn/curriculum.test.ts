@@ -154,7 +154,7 @@ describe("generated lesson charts", () => {
     expect(lessonById(STARTER_CURRICULUM, "pegada-back-in-black")?.bpmTarget).toBe(94);
     expect(quarters("pegada-seven-nation-army", "kick")).toEqual([0, 1, 2, 3]);
     expect(quarters("pegada-seven-nation-army", "tom_floor")).toEqual([0, 1, 2, 3]);
-    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada")!).notes.some((note) => note.graceHand)).toBe(true);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada")!).notes.filter((note) => note.graceHand === "R")).toHaveLength(4);
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-levada")!).notes.some((note) => note.piece === "hihat_open")).toBe(
       true,
     );
@@ -179,6 +179,56 @@ describe("generated lesson charts", () => {
     expect(quarters("pegada-money", "snare")).toEqual([1, 3, 5]);
     expect(quarters("pegada-painkiller", "kick")).toHaveLength(16);
     expect(quarters("pegada-eagle-fly-free", "kick")).toHaveLength(16);
+  });
+
+  it("keeps Smells Like Teen Spirit entrada on the author's two-bar chart", () => {
+    const lesson = lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada");
+    if (!lesson) throw new Error("missing pegada-teen-spirit-entrada");
+    expect(lesson.bars).toBe(2);
+    expect(lesson.title).toBe("Pegada de Música: Smells Like Teen Spirit — entrada");
+
+    const expected = [
+      { bar: 0, t: 0, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 0 },
+      { bar: 0, t: 0.25, piece: "kick", vel: 100, timeSec: 0.128 },
+      { bar: 0, t: 0.75, piece: "kick", vel: 100, timeSec: 0.385 },
+      { bar: 0, t: 1, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 0.513 },
+      { bar: 0, t: 1.25, piece: "kick", vel: 100, timeSec: 0.641 },
+      { bar: 0, t: 1.75, piece: "kick", vel: 100, timeSec: 0.897 },
+      { bar: 0, t: 2, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 1.026 },
+      { bar: 0, t: 2.25, piece: "kick", vel: 100, timeSec: 1.154 },
+      { bar: 0, t: 2.75, piece: "kick", vel: 100, timeSec: 1.41 },
+      { bar: 0, t: 3, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 1.538 },
+      { bar: 0, t: 3.5, piece: "kick", vel: 100, timeSec: 1.795 },
+      { bar: 1, t: 0, piece: "kick", vel: 100, timeSec: 2.051 },
+      { bar: 1, t: 0.75, piece: "kick", vel: 100, timeSec: 2.436 },
+      { bar: 1, t: 1, piece: "snare", vel: 100, timeSec: 2.564 },
+      { bar: 1, t: 1.75, piece: "snare", vel: 100, timeSec: 2.949 },
+      { bar: 1, t: 2, piece: "kick", vel: 100, timeSec: 3.077 },
+      { bar: 1, t: 2.25, piece: "snare", vel: 100, timeSec: 3.205 },
+      { bar: 1, t: 2.5, piece: "kick", vel: 100, timeSec: 3.333 },
+      { bar: 1, t: 2.75, piece: "kick", vel: 100, timeSec: 3.462 },
+      { bar: 1, t: 3, piece: "snare", vel: 100, timeSec: 3.59 },
+      { bar: 1, t: 3.5, piece: "kick", vel: 100, timeSec: 3.846 },
+    ] as const;
+
+    const score = lessonScore(lesson, 117);
+    const song = lessonSong(lesson, 117);
+    expect(score.notes).toHaveLength(21);
+    expect(song.notes).toHaveLength(21);
+    expect(Math.max(...score.notes.map((note) => note.bar))).toBe(1);
+    expect(score.notes.filter((note) => note.graceHand === "R" && note.hand === "R")).toHaveLength(4);
+
+    const scoreNotes = [...score.notes].sort((a, b) => a.bar - b.bar || a.t - b.t || a.piece.localeCompare(b.piece));
+    const songNotes = [...song.notes].sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0) || a.lane.localeCompare(b.lane));
+    expected.forEach((want, index) => {
+      const got = scoreNotes[index];
+      const sung = songNotes[index];
+      expect(got).toMatchObject({ bar: want.bar, t: want.t, piece: want.piece, vel: want.vel });
+      expect(got?.hand).toBe("hand" in want ? want.hand : undefined);
+      expect(got?.graceHand).toBe("graceHand" in want ? want.graceHand : undefined);
+      expect(sung?.velocity).toBe(100);
+      expect(sung?.time).toBeCloseTo(want.timeSec, 3);
+    });
   });
 
   it("clamps the chart tempo to the lesson range", () => {

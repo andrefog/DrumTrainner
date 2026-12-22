@@ -4,18 +4,34 @@ import { cell, hatEighths, layer } from "../patterns";
 import { LEGACY_DRAFTS } from "./legacy";
 
 /**
- * Teen Spirit intro fill: flam on the snare, kick, hat, kick — three times —
- * then flam + kick on beat 4, crashing into the main groove.
+ * Author chart for pegada-teen-spirit-entrada: two bars, kick and snare only.
+ * Bar 0 flams keep hand R and graceHand R, matching the exported Chart JSON.
  */
-const teenIntroFill = [
-  ...[0, 1, 2].flatMap((beat) => [
-    cell(beat, "snare", { hand: "L", velocity: 122, graceHand: "R", flags: { accent: true } }),
-    cell(beat + 0.25, "kick", { velocity: 108 }),
-    cell(beat + 0.5, "hihat", { hand: "R", velocity: 92 }),
-    cell(beat + 0.75, "kick", { velocity: 104 }),
-  ]),
-  cell(3, "snare", { hand: "L", velocity: 124, graceHand: "R", flags: { accent: true } }),
-  cell(3.5, "kick", { velocity: 112 }),
+const teenSpiritEntradaBar0 = [
+  cell(0, "snare", { hand: "R", velocity: 100, graceHand: "R" }),
+  cell(0.25, "kick", { velocity: 100 }),
+  cell(0.75, "kick", { velocity: 100 }),
+  cell(1, "snare", { hand: "R", velocity: 100, graceHand: "R" }),
+  cell(1.25, "kick", { velocity: 100 }),
+  cell(1.75, "kick", { velocity: 100 }),
+  cell(2, "snare", { hand: "R", velocity: 100, graceHand: "R" }),
+  cell(2.25, "kick", { velocity: 100 }),
+  cell(2.75, "kick", { velocity: 100 }),
+  cell(3, "snare", { hand: "R", velocity: 100, graceHand: "R" }),
+  cell(3.5, "kick", { velocity: 100 }),
+];
+
+const teenSpiritEntradaBar1 = [
+  cell(0, "kick", { velocity: 100 }),
+  cell(0.75, "kick", { velocity: 100 }),
+  cell(1, "snare", { velocity: 100 }),
+  cell(1.75, "snare", { velocity: 100 }),
+  cell(2, "kick", { velocity: 100 }),
+  cell(2.25, "snare", { velocity: 100 }),
+  cell(2.5, "kick", { velocity: 100 }),
+  cell(2.75, "kick", { velocity: 100 }),
+  cell(3, "snare", { velocity: 100 }),
+  cell(3.5, "kick", { velocity: 100 }),
 ];
 
 const unisonFill = [
@@ -170,15 +186,15 @@ export const MODULE_2 = defineModule(
     {
       id: "pegada-teen-spirit-entrada",
       title: "Pegada de Música: Smells Like Teen Spirit — entrada",
-      description: "Flam na caixa, bumbo, chimbal e bumbo; o mesmo desenho três vezes e o crash no 1.",
+      description: "Dois compassos: flams na caixa com bumbo no primeiro; bumbo e caixa no desenho da entrada no segundo.",
       badge: "pegada",
       pegada: true,
       bpmMin: 114,
       bpmTarget: 117,
-      bars: 4,
+      bars: 2,
       chart: {
         kind: "pattern",
-        layers: [layer(teenIntroFill, [0]), layer(teenMain, [1, 2, 3])],
+        layers: [layer(teenSpiritEntradaBar0, [0]), layer(teenSpiritEntradaBar1, [1])],
       },
     },
     {
