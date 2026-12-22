@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWakeLock } from "../hooks/useWakeLock";
 import { extractWaitPassage, type WaitPassage } from "../engine/waitPassage";
 import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "../notation/sheetSeek";
 import {
@@ -42,6 +43,7 @@ import { PerspectiveArcadePadsSvg } from "./PerspectiveArcadePadsSvg";
 import { PieceFooter } from "./PieceFooter";
 import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
+import { SeparationProgressBalloon } from "./SeparationProgressBalloon";
 import { SheetView } from "./SheetView";
 import { ToastMessage } from "./ToastMessage";
 import { useToastNotice } from "./useToastNotice";
@@ -87,7 +89,6 @@ export function GameScreen({
   onProfile,
   onSheetForm,
   onMetronome,
-  onGuide,
   onMode,
   isFavorite,
   onToggleFavorite,
@@ -120,7 +121,7 @@ export function GameScreen({
   onProfile: (profile: KitProfileId) => void;
   onSheetForm: (form: SheetFormPref) => void;
   onMetronome: (on: boolean) => void;
-  onGuide: (on: boolean) => void;
+  onGuide?: (on: boolean) => void;
   onMode: (mode: VisualMode) => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
@@ -436,6 +437,30 @@ export function GameScreen({
   const activeWaitPassage = covered ? null : waitPassage;
   const activePendingScope = covered ? null : pendingScope;
 
+  const gameplayWakeLockActive =
+    separating || (!covered && activeWaitPassage == null && (hud.playing || Boolean(hud.countIn)));
+  useWakeLock(gameplayWakeLockActive);
+
+  // Protect in-progress stem separation from accidental tab reload/close.
+  useEffect(() => {
+    if (!separating) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [separating]);
+
+  // Surface on-demand separation start/done/cancel/error notices via the central non-blocking toast.
+  const seenSepNoticeRef = useRef(0);
+  useEffect(() => {
+    const notice = trainer.separationNotice;
+    if (!notice || notice.id === seenSepNoticeRef.current) return;
+    seenSepNoticeRef.current = notice.id;
+    toast.show(notice.message, notice.tone === "info" ? 6500 : 5000, notice.tone);
+  }, [toast, trainer.separationNotice]);
+
   const handleCloseWaitMode = useCallback(() => {
     setWaitPassage(null);
     setPendingScope(null);
@@ -577,17 +602,25 @@ export function GameScreen({
         onToggleScore={toggleScore}
         mixer={
           <MixerPopover
-            rows={trainer.mixRows}
+            dynamicMix={trainer.dynamicMix}
             mix={trainer.trackMix}
-            guide={trainer.guide}
-            notice={trainer.guideNotice}
+            volumes={trainer.trackVolumes}
+            midiDrumMix={trainer.midiDrumMix}
+            pieceColors={colors}
+            separating={separating}
             progress={separating ? trainer.separateDetail : ""}
             blocked={trainer.separateBlocked || trainer.separateHint}
             iconTheme={bandIconTheme(theme, experienceMode)}
+            onSourceChange={trainer.setPlaySource}
             onMute={trainer.toggleTrackMute}
             onSolo={trainer.toggleTrackSolo}
-            onGuide={onGuide}
+            onVolume={trainer.setTrackVolume}
+            onToggleMidiDrumGroup={trainer.toggleMidiDrumGroup}
+            onMidiDrumGroupVolume={trainer.setMidiDrumGroupVolume}
+            onToggleAllMidiDrums={trainer.toggleAllMidiDrums}
+            onMidiDrumMasterVolume={trainer.setMidiDrumMasterVolume}
             onSeparate={trainer.canSeparate ? () => void trainer.separateSong() : undefined}
+            onCancelSeparate={separating ? trainer.cancelSeparation : undefined}
           >
             <MixerPanel
               difficulties={trainer.difficulties}
@@ -610,6 +643,7 @@ export function GameScreen({
               onTrack={trainer.chooseTrack}
               onListen={trainer.chooseListen}
               onSeparate={() => void trainer.separateSong()}
+              onCancelSeparate={trainer.cancelSeparation}
               onLoad={(file) => void trainer.loadBacking(file)}
               onShift={trainer.shiftOffset}
               onOffset={(ms) => trainer.noteOffset(ms)}
@@ -676,9 +710,6 @@ export function GameScreen({
             ) : null}
           </div>
           <canvas ref={upperRef} className="upper-canvas" hidden />
-          {trainer.mode === "melodics" && (trainer.separatePhase === "download" || trainer.separatePhase === "separate") ? (
-            <p className="sep-pill lane-sep" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
-          ) : null}
           {visible !== "sheet" ? <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} /> : null}
           {trainer.mode !== "rockband" ? (
             <PlayOverlay
@@ -730,9 +761,6 @@ export function GameScreen({
 
       {trainer.mode === "melodics" ? null : (
         <div className="dock-anchor">
-          {trainer.separatePhase === "download" || trainer.separatePhase === "separate" ? (
-            <p className="sep-pill" role="status" data-screen="separate-progress">{trainer.separateDetail || "Separando a bateria…"}</p>
-          ) : null}
           <PieceFooter
             flashPiece={hud.flashPiece}
             colors={colors}
@@ -742,6 +770,15 @@ export function GameScreen({
           />
         </div>
       )}
+      {separating ? (
+        <SeparationProgressBalloon
+          detail={trainer.separateDetail}
+          progress={trainer.separateProgress}
+          inMidiMode={trainer.listenMode === "none"}
+          onPlayMidiNow={() => trainer.setPlaySource("midi")}
+          onCancel={trainer.cancelSeparation}
+        />
+      ) : null}
     </div>
     {activeWaitPassage ? (
       <WaitModeScreen
@@ -774,7 +811,7 @@ export function GameScreen({
         onClose={() => setPendingScope(null)}
       />
     ) : null}
-    <ToastMessage message={toast.message} theme={theme} onDismiss={toast.dismiss} />
+    <ToastMessage message={toast.message} tone={toast.tone} theme={theme} onDismiss={toast.dismiss} />
     </>
   );
 }

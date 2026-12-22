@@ -11,6 +11,14 @@ import {
 } from "../prefs/globalSettings";
 import type { PieceId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
+import {
+  MIDI_DRUM_GROUPS,
+  drumGroupForPiece,
+  effectiveDrumGroupGain,
+  rampAudioParam,
+  type MidiDrumGroupId,
+  type MidiDrumMixState,
+} from "./midiMix";
 
 type HitSpec = {
   type: "sine" | "square" | "sawtooth" | "triangle" | "highpass";
@@ -92,6 +100,15 @@ export class Synth {
   private noiseCtx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private openHatGains: Array<{ gain: GainNode; endsAt: number }> = [];
+  private guideGroupCtx: AudioContext | null = null;
+  private guideGroupGains = new Map<MidiDrumGroupId, GainNode>();
+  private guideGroupTargets: Record<MidiDrumGroupId, number> = {
+    kick: 1,
+    snare: 1,
+    hihat: 1,
+    toms: 1,
+    cymbals: 1,
+  };
   private mix: SynthMix = {
     masterVolume: 0.85,
     metronomeVolume: 0.8,
@@ -110,8 +127,8 @@ export class Synth {
       new DrumSampleEngine({
         mode: this.mix.drumKitMode,
         roomAmbience: this.mix.roomAmbience,
-        fallback: (pieceId, when, velocity, gainScale) =>
-          this.synthesizeVoice(this.clock.ensure(), pieceId, when, velocity, gainScale),
+        fallback: (pieceId, when, velocity, gainScale, destination) =>
+          this.synthesizeVoice(this.clock.ensure(), pieceId, when, velocity, gainScale, destination),
         onChokeOpenHat: (when) => this.chokeOpenHat(when),
       });
   }
@@ -148,7 +165,52 @@ export class Synth {
 
   dispose() {
     this.cancelSticks();
+    this.clearGuideGroupGains();
     this.sampleEngine.dispose();
+  }
+
+  /**
+   * Apply per-drum-group mute/volume state for MIDI guide playback,
+   * ramping each group's GainNode over ~15 ms to prevent clicks/pops.
+   * Pass `null` to restore unity gain for all groups.
+   */
+  applyGuideDrumMix(state: MidiDrumMixState | null) {
+    const ctx = this.clock.ctx;
+    const now = ctx?.currentTime ?? 0;
+    for (const group of MIDI_DRUM_GROUPS) {
+      const target = state ? effectiveDrumGroupGain(state, group.id) : 1;
+      this.guideGroupTargets[group.id] = target;
+      const gain = this.guideGroupGains.get(group.id);
+      if (gain && ctx) {
+        rampAudioParam(gain.gain, target, now);
+      }
+    }
+  }
+
+  private clearGuideGroupGains() {
+    for (const gain of this.guideGroupGains.values()) {
+      try {
+        gain.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.guideGroupGains.clear();
+    this.guideGroupCtx = null;
+  }
+
+  private ensureGuideGroupGain(ctx: AudioContext, groupId: MidiDrumGroupId): GainNode {
+    if (this.guideGroupCtx !== ctx) {
+      this.clearGuideGroupGains();
+      this.guideGroupCtx = ctx;
+    }
+    const existing = this.guideGroupGains.get(groupId);
+    if (existing) return existing;
+    const gain = ctx.createGain();
+    gain.gain.value = this.guideGroupTargets[groupId] ?? 1;
+    gain.connect(this.sampleEngine.ensureMasterInput(ctx));
+    this.guideGroupGains.set(groupId, gain);
+    return gain;
   }
 
   private metronomeGain(): number {
@@ -288,6 +350,30 @@ export class Synth {
     });
   }
 
+  /**
+   * Schedule a MIDI guide drum hit routed through its per-drum-group GainNode
+   * so muting or adjusting a drum piece volume applies an instant click-free ~15 ms fade
+   * without affecting the player's own live pad/MIDI strikes.
+   */
+  guideHit(
+    pieceId: PieceId,
+    when: number | null,
+    vel: number,
+    options?: DrumHitOptions,
+  ): boolean {
+    const groupId = drumGroupForPiece(pieceId);
+    if ((this.guideGroupTargets[groupId] ?? 1) <= 1e-4) return false;
+    const scale = this.padGain(true);
+    if (scale <= 0.001) return false;
+    const ctx = this.clock.ensure();
+    const destination = this.ensureGuideGroupGain(ctx, groupId);
+    return this.sampleEngine.playHit(ctx, pieceId, when, vel, {
+      ...options,
+      gainScale: scale,
+      destination,
+    });
+  }
+
   /** Pure Web Audio oscillator/noise drum synthesizer (used directly in synth mode and as fallback). */
   private synthesizeVoice(
     ctx: AudioContext,
@@ -295,6 +381,7 @@ export class Synth {
     when: number,
     vel: number,
     scale: number,
+    destination?: AudioNode,
   ): boolean {
     if (scale <= 0.001) return false;
     const v = Math.max(0.05, Math.min(1, (vel || 100) / 127));
@@ -307,7 +394,7 @@ export class Synth {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, s.gain * v * scale), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
-    g.connect(ctx.destination);
+    g.connect(destination ?? ctx.destination);
     if (pieceId === "hihat_open") {
       this.openHatGains = this.openHatGains.filter((entry) => entry.endsAt > t);
       this.openHatGains.push({ gain: g, endsAt: t + s.dur });

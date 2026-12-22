@@ -26,6 +26,7 @@ export function MixerPanel({
   onTrack,
   onListen,
   onSeparate,
+  onCancelSeparate,
   onLoad,
   onShift,
   onOffset,
@@ -51,13 +52,14 @@ export function MixerPanel({
   onTrack: (index: number) => void;
   onListen: (mode: ListenMode) => void;
   onSeparate: () => void;
+  onCancelSeparate?: () => void;
   onLoad: (file: File) => void;
   onShift: (delta: number) => void;
   onOffset: (ms: number) => void;
   onTest: () => void;
 }) {
   const separating = separatePhase === "download" || separatePhase === "separate";
-  const progress = separating ? separateDetail || "Separando a bateria…" : "";
+  const progress = separating ? separateDetail || "Separando trilhas…" : "";
   return (
     <div className="drawer-body" data-screen="mixer" aria-label="Mix / Demucs">
       {difficulties.length > 0 ? (
@@ -108,8 +110,13 @@ export function MixerPanel({
           />
         </label>
         <button type="button" className="btn primary" disabled={!canSeparate || separating} onClick={onSeparate}>
-          Separar bateria
+          {separating ? "Separando trilhas…" : "Separar trilhas"}
         </button>
+        {separating && onCancelSeparate ? (
+          <button type="button" className="btn" onClick={onCancelSeparate}>
+            Cancelar
+          </button>
+        ) : null}
       </div>
       {backingName ? <p className="drawer-hint">{backingName}</p> : null}
       {separateBlocked ? <p className="drawer-hint" role="status">{separateBlocked}</p> : null}

@@ -14,6 +14,7 @@ import {
   type StemMuteState,
 } from "./stemCatalog";
 import { StemRouter } from "./stemRouting";
+import { rampAudioParam } from "./midiMix";
 import { prerollDelay } from "./transport";
 import { planStemStart } from "./stemSync";
 
@@ -141,6 +142,11 @@ export class StemMixer {
     this.applyGains();
   }
 
+  setFullMixVolume(volume: number) {
+    this.router.setFullMixVolume(volume);
+    this.applyGains();
+  }
+
   setMaster(volume: number) {
     this.router.setMaster(volume);
     this.applyMaster();
@@ -148,12 +154,19 @@ export class StemMixer {
 
   setSuspended(on: boolean) {
     this.router.setSuspended(on);
+    if (on) this.stopSources();
     this.applyMaster();
   }
 
   setSilenced(on: boolean) {
+    const prev = this.router.silenced;
     this.router.setSilenced(on);
     this.applyMaster();
+    if (on) {
+      this.stopSources();
+    } else if (prev && this.clock.playing && !this.clock.paused) {
+      this.syncToTransport();
+    }
   }
 
   private effectiveMasterGain(): number {
@@ -163,9 +176,7 @@ export class StemMixer {
 
   private applyMaster() {
     if (!this.master || !this.clock.ctx) return;
-    const now = this.clock.ctx.currentTime;
-    this.master.gain.cancelScheduledValues(now);
-    this.master.gain.setValueAtTime(this.effectiveMasterGain(), now);
+    rampAudioParam(this.master.gain, this.effectiveMasterGain(), this.clock.ctx.currentTime);
   }
 
   /** The chosen file replaces every stem. It is the new full mix on the accompaniment bus. */
@@ -319,12 +330,20 @@ export class StemMixer {
     if (!ctx) return;
     const now = ctx.currentTime;
     for (const [id, gain] of this.gains) {
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(this.router.gainFor(id), now);
+      rampAudioParam(gain.gain, this.router.gainFor(id), now);
+    }
+    if (this.fullMixNode) {
+      rampAudioParam(
+        this.fullMixNode.gain,
+        this.router.fullMixEnabled ? this.router.fullMixVolume : 0,
+        now,
+      );
     }
     // When playing through the summed-bus time-stretcher, refresh the summed buffer if stem mix changed.
     if (
       refreshStretch &&
+      !this.router.silenced &&
+      !this.router.suspended &&
       this.clock.playing &&
       !this.clock.paused &&
       needsPitchStretch(clampSpeed(this.clock.playbackRate)) &&
@@ -360,6 +379,10 @@ export class StemMixer {
   }
 
   private startFromBeat(beat: number) {
+    if (this.router.silenced || this.router.suspended) {
+      this.stopSources();
+      return;
+    }
     this.ensureGraph();
     const ctx = this.clock.ctx;
     if (!ctx || ctx.state !== "running") {
@@ -499,14 +522,19 @@ export class StemMixer {
       this.fullMixNode.connect(this.master!);
     }
     const now = ctx.currentTime;
-    this.fullMixNode.gain.cancelScheduledValues(now);
-    this.fullMixNode.gain.setValueAtTime(this.router.fullMixEnabled ? 1 : 0, now);
+    rampAudioParam(
+      this.fullMixNode.gain,
+      this.router.fullMixEnabled ? this.router.fullMixVolume : 0,
+      now,
+    );
     return this.fullMixNode;
   }
 
   private activeMixInputs(): StemBufferInput[] {
     if (this.router.fullMixEnabled && this.fullMixBuffer) {
-      return [{ buffer: this.fullMixBuffer, gain: 1 }];
+      return this.router.fullMixVolume > 1e-4
+        ? [{ buffer: this.fullMixBuffer, gain: this.router.fullMixVolume }]
+        : [];
     }
     const inputs: StemBufferInput[] = [];
     for (const id of MIXER_STEM_IDS) {
@@ -524,7 +552,7 @@ export class StemMixer {
 
   private currentMixKey(): string {
     if (this.router.fullMixEnabled && this.fullMixBuffer) {
-      return `g${this.loadGeneration}:full:${this.fullMixBuffer.length}:${this.fullMixBuffer.sampleRate}`;
+      return `g${this.loadGeneration}:full:${this.router.fullMixVolume.toFixed(3)}:${this.fullMixBuffer.length}:${this.fullMixBuffer.sampleRate}`;
     }
     const parts = MIXER_STEM_IDS.map((id) => {
       const buf = this.buffers.get(id);

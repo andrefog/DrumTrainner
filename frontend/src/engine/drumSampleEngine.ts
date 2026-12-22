@@ -71,6 +71,7 @@ export type DrumSynthFallback = (
   when: number,
   velocity: number,
   gainScale: number,
+  destination?: AudioNode,
 ) => boolean;
 
 export type PlayHitOptions = {
@@ -82,6 +83,8 @@ export type PlayHitOptions = {
   microVariation?: boolean;
   /** External linear volume multiplier (e.g. masterVolume * padVolume). Defaults to 1. */
   gainScale?: number;
+  /** Optional downstream AudioNode (e.g. per-drum-group GainNode feeding the master bus). */
+  destination?: AudioNode;
 };
 
 export type DrumSampleEngineOptions = {
@@ -133,6 +136,7 @@ type SingleStrikeParams = {
   readonly isPreview: boolean;
   readonly microVariation?: boolean;
   readonly trackRepeat: boolean;
+  readonly destination?: AudioNode;
 };
 
 /** Clamp a MIDI velocity into the canonical [1..127] range. */
@@ -313,6 +317,11 @@ export class DrumSampleEngine {
     return this.bus.nodes();
   }
 
+  /** Ensure and return the Master Bus input node (allows per-group guide GainNodes to inherit FX). */
+  ensureMasterInput(ctx: AudioContext): AudioNode {
+    return this.bus.ensure(ctx);
+  }
+
   /**
    * Lazily load and decode the manifest and all available sample files for `ctx`.
    * Safe against 404, Cloudflare Pages SPA 200 HTML fallback, malformed JSON,
@@ -372,6 +381,7 @@ export class DrumSampleEngine {
         isPreview,
         microVariation: options.microVariation,
         trackRepeat: false,
+        destination: options.destination,
       });
       const mainOk = this.playSingleStrike(ctx, voice, plan.mainWhen, vel, {
         layerOverride: plan.mainLayer,
@@ -380,6 +390,7 @@ export class DrumSampleEngine {
         isPreview,
         microVariation: options.microVariation,
         trackRepeat: true,
+        destination: options.destination,
       });
       return graceOk || mainOk;
     }
@@ -389,6 +400,7 @@ export class DrumSampleEngine {
       isPreview,
       microVariation: options.microVariation,
       trackRepeat: true,
+      destination: options.destination,
     });
   }
 
@@ -460,7 +472,9 @@ export class DrumSampleEngine {
     }
 
     if (this.fallback) {
-      return this.fallback(voice, when, velocity, params.gainScale);
+      return params.destination !== undefined
+        ? this.fallback(voice, when, velocity, params.gainScale, params.destination)
+        : this.fallback(voice, when, velocity, params.gainScale);
     }
     return false;
   }
@@ -521,7 +535,7 @@ export class DrumSampleEngine {
     const baseGain = params.gainOverride ?? computeVelocityGain(velocity) * params.gainScale;
     const peakGain = Math.max(0.0001, baseGain * sample.gain * gainFactor);
 
-    const masterInput = this.bus.ensure(ctx);
+    const targetInput = params.destination ?? this.bus.ensure(ctx);
     const source = ctx.createBufferSource();
     source.buffer = sample.buffer;
     if (detuneCents !== 0 && source.detune) {
@@ -558,7 +572,7 @@ export class DrumSampleEngine {
       source.connect(voiceGain);
     }
 
-    voiceGain.connect(masterInput);
+    voiceGain.connect(targetInput);
 
     const safeOffset = clampSampleOffset(sample.startOffsetSec, sample.buffer.duration);
     source.start(when, safeOffset);
