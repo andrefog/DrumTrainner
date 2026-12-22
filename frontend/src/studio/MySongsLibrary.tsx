@@ -11,7 +11,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "../ui/toolIcons";
-import { LoopIcon } from "../ui/transportIcons";
+import { LoopIcon, NoteIcon } from "../ui/transportIcons";
 import { downloadChart } from "./chartIo";
 import { GeminiKeyModal } from "./GeminiKeyModal";
 import { hasGeminiApiKey } from "./geminiKeyStorage";
@@ -147,8 +147,8 @@ export function MySongsLibrary({
         <button type="button" className="studio-btn" onClick={() => setKeyModalOpen(true)}>
           Configurar chave
         </button>
-        <label className="studio-inline">
-          Importar como
+        <label className="studio-inline studio-import-visibility">
+          <span>Importar como</span>
           <select value={importVisibility} onChange={(event) => setImportVisibility(event.target.value as SongVisibility)}>
             <option value="private">Privada</option>
             <option value="public">Pública</option>
@@ -201,14 +201,23 @@ export function MySongsLibrary({
 
       <div className="studio-cards">
         {visible.length === 0 ? (
-          <div className="studio-empty-state">
-            <p>Nenhuma música sua ainda. Crie do zero, grave na bateria ou importe um arquivo.</p>
-            <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Adicionar música" title="Adicionar música" onClick={onCreate}>
-              <PlusIcon />
-            </button>
-            <button type="button" className="studio-btn studio-icon-btn" aria-label="Importar" title="Importar" onClick={() => fileRef.current?.click()}>
-              <ImportIcon />
-            </button>
+          <div className="studio-empty-state" role="status">
+            <span className="studio-empty-icon" aria-hidden="true">
+              <NoteIcon size={28} />
+            </span>
+            <p className="studio-empty-copy">
+              Nenhuma música salva ainda. Crie do zero, edite uma música do jogo ou importe um arquivo.
+            </p>
+            <div className="studio-empty-actions">
+              <button type="button" className="studio-btn is-primary" onClick={onCreate}>
+                <PlusIcon />
+                <span>Nova música</span>
+              </button>
+              <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
+                <ImportIcon />
+                <span>Importar JSON</span>
+              </button>
+            </div>
           </div>
         ) : null}
         {visible.map((song) => (

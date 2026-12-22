@@ -36,17 +36,34 @@ function officialSong(
   };
 }
 
-export function officialLibrarySongs(experienceMode: ExperienceMode = "adult"): LibrarySong[] {
+export function officialLibrarySongs(
+  experienceMode: ExperienceMode = "adult",
+  extraStageUnlocked = false,
+): LibrarySong[] {
   const presets = Object.entries(PRESETS).map(([id, score]) =>
     officialSong(`preset:${id}`, score.title, "", scoreToChart(score)),
   );
   const bossSong = experienceMode === "kids" ? FINAL_BOSS_KIDS_SONG : FINAL_BOSS_ADULT_SONG;
-  const extraSong = experienceMode === "kids" ? EXTRA_STAGE_KIDS_SONG : EXTRA_STAGE_ADULT_SONG;
-  return [
+  const list: LibrarySong[] = [
     ...presets,
     officialSong(FINAL_BOSS_ID, FINAL_BOSS_TITLE, "Final Boss", songToChart(bossSong)),
-    officialSong(EXTRA_STAGE_ID, EXTRA_STAGE_TITLE, "Extra Stage", songToChart(extraSong)),
   ];
+  if (extraStageUnlocked) {
+    const extraSong = experienceMode === "kids" ? EXTRA_STAGE_KIDS_SONG : EXTRA_STAGE_ADULT_SONG;
+    list.push(officialSong(EXTRA_STAGE_ID, EXTRA_STAGE_TITLE, "Extra Stage", songToChart(extraSong)));
+  }
+  return list;
+}
+
+function officialTitleLookup(experienceMode: ExperienceMode): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const [id, score] of Object.entries(PRESETS)) {
+    map.set(`preset:${id}`, score.title);
+  }
+  map.set(FINAL_BOSS_ID, FINAL_BOSS_TITLE);
+  map.set(EXTRA_STAGE_ID, EXTRA_STAGE_TITLE);
+  void experienceMode;
+  return map;
 }
 
 export function recordToLibrarySong(record: CustomSongRecord, sourceTitle?: string): LibrarySong {
@@ -71,14 +88,15 @@ export function recordToLibrarySong(record: CustomSongRecord, sourceTitle?: stri
 
 export function matchesLibraryFilter(song: LibrarySong, profile: StudioProfile, filter: LibraryFilter): boolean {
   if (!canViewSong(profile, song)) return false;
+  if (song.official) return false;
   if (filter === "all") return true;
   if (filter === "mine") {
-    return !song.official && song.ownerProfileId === profile.id && song.origin !== "adjusted";
+    return song.ownerProfileId === profile.id && song.origin !== "adjusted";
   }
   if (filter === "adjusted") {
-    return !song.official && song.ownerProfileId === profile.id && song.origin === "adjusted";
+    return song.ownerProfileId === profile.id && song.origin === "adjusted";
   }
-  return !song.official && song.visibility === "public" && song.ownerProfileId !== profile.id;
+  return song.visibility === "public" && song.ownerProfileId !== profile.id;
 }
 
 export function buildLibrarySongs(
@@ -86,16 +104,21 @@ export function buildLibrarySongs(
   profile: StudioProfile,
   experienceMode: ExperienceMode,
   includeOfficial = false,
+  extraStageUnlocked = false,
 ): LibrarySong[] {
-  const official = officialLibrarySongs(experienceMode);
-  const titles = new Map(official.map((song) => [song.id, song.title]));
+  const titles = officialTitleLookup(experienceMode);
   for (const record of records) titles.set(record.id, record.chart.title);
   const custom = records
     .map((record) => recordToLibrarySong(record, record.sourceSongId ? titles.get(record.sourceSongId) : undefined))
     .filter((song) => canViewSong(profile, song));
-  return includeOfficial ? [...custom, ...official] : custom;
+  if (!includeOfficial) return custom;
+  return [...custom, ...officialLibrarySongs(experienceMode, extraStageUnlocked)];
 }
 
-export function officialSongById(id: string, experienceMode: ExperienceMode = "adult"): LibrarySong | undefined {
-  return officialLibrarySongs(experienceMode).find((song) => song.id === id);
+export function officialSongById(
+  id: string,
+  experienceMode: ExperienceMode = "adult",
+  extraStageUnlocked = false,
+): LibrarySong | undefined {
+  return officialLibrarySongs(experienceMode, extraStageUnlocked).find((song) => song.id === id);
 }

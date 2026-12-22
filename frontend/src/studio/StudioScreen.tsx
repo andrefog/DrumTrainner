@@ -48,7 +48,6 @@ export function StudioScreen({
   onClose,
   onPlayChart,
 }: Props) {
-  void extraStageUnlocked;
   const repo = repository ?? getDefaultCustomSongsRepository();
   const [records, setRecords] = useState<CustomSongRecord[]>([]);
   const [filter, setFilter] = useState<LibraryFilter>("all");
@@ -65,9 +64,9 @@ export function StudioScreen({
   }, [reload]);
 
   const librarySongs = useMemo(() => {
-    const built = buildLibrarySongs(records, profile, experienceMode, true);
+    const built = buildLibrarySongs(records, profile, experienceMode, false, extraStageUnlocked);
     return built.filter((song) => matchesLibraryFilter(song, profile, filter));
-  }, [records, profile, experienceMode, filter]);
+  }, [records, profile, experienceMode, extraStageUnlocked, filter]);
 
   async function closeEditor() {
     if (session) await discardEditorSession(repo, session);
