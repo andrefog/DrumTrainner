@@ -8,6 +8,8 @@ import { resolveChartAudioUrl } from "./chartIo";
 import { bpmForBar, meterForBar, tickAt, timeSecAt } from "./timing";
 import {
   CHART_VERSION,
+  MAX_BPM,
+  MIN_BPM,
   beatsPerBar,
   chartBarCount,
   isStudioVoice,
@@ -19,6 +21,11 @@ import {
 import type { WaitPassage } from "../engine/waitPassage";
 
 const RESOLUTION = 480;
+
+function clampChartBpm(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 120;
+  return Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value)));
+}
 
 export function voiceToLaneAndFlags(voice: string): { lane: LaneId; flags?: NoteFlags } {
   switch (voice) {
@@ -104,11 +111,12 @@ export function chartToSong(chart: SongChart): Song {
   }));
 
   const bars = chartBarCount(chart);
-  const tempo = [{ tick: 0, bpm: chart.bpm }];
+  const baseBpm = clampChartBpm(chart.bpm);
+  const tempo = [{ tick: 0, bpm: baseBpm }];
   const timeSignatures = [{ tick: 0, numerator: num, denominator: den }];
   for (let bar = 0; bar < bars; bar++) {
     const tick = tickAt(chart, bar, 0, RESOLUTION);
-    const bpm = bpmForBar(chart, bar);
+    const bpm = clampChartBpm(bpmForBar(chart, bar));
     if (tempo[tempo.length - 1]?.bpm !== bpm) tempo.push({ tick, bpm });
     const meter = meterForBar(chart, bar);
     const lastMeter = timeSignatures[timeSignatures.length - 1];
@@ -117,9 +125,10 @@ export function chartToSong(chart: SongChart): Song {
     }
   }
 
+  const safeTitle = chart.title.trim() || "Sem título";
   const candidate: Song = {
     version: 1,
-    title: chart.title,
+    title: safeTitle,
     artist: chart.artist,
     resolution: RESOLUTION,
     offsetMs,
@@ -138,7 +147,7 @@ export function chartToSong(chart: SongChart): Song {
 
   const parsed = parseSong(candidate);
   if (!parsed.ok) {
-    throw new Error(`Chart inválido (${chart.title}): ${parsed.errors.join("; ")}`);
+    throw new Error(`Chart inválido (${safeTitle}): ${parsed.errors.join("; ")}`);
   }
   return parsed.song;
 }
@@ -152,9 +161,10 @@ export function chartToScore(chart: SongChart): Score {
     barCount: Math.max(1, section.endBar - section.startBar + 1),
     kind: sectionKind(section.type),
   }));
+  const safeTitle = chart.title.trim() || "Sem título";
   return {
     ...score,
-    title: chart.artist ? `${chart.artist} — ${chart.title}` : chart.title,
+    title: chart.artist ? `${chart.artist} — ${safeTitle}` : safeTitle,
     bpm: chart.bpm,
     timeSignature: [beatsPerBar(chart.timeSignature), 4],
     audio: chartPlaybackAudio(chart),
@@ -170,7 +180,8 @@ export function chartPlaybackAudio(chart: SongChart): ScoreAudio {
 }
 
 export function scoreToChart(score: Score, artist = ""): SongChart {
-  const bpm = score.bpm > 0 ? score.bpm : 120;
+  const bpm = clampChartBpm(score.bpm);
+  const title = (score.title || "Sem título").trim() || "Sem título";
   const beats = score.timeSignature[0] || 4;
   const notes: SongChartNote[] = score.notes.map((note, index) => {
     const voice = pieceToVoice(note.piece);
@@ -189,10 +200,10 @@ export function scoreToChart(score: Score, artist = ""): SongChart {
   });
   notes.sort((a, b) => a.bar - b.bar || a.beat - b.beat || a.voice.localeCompare(b.voice));
   const lastBar = notes.reduce((max, note) => Math.max(max, note.bar), 0);
-  const sections: SongChartSection[] = (score.sections.length ? score.sections : [{ id: "sec_main", name: score.title, startBar: 0, barCount: lastBar + 1, kind: "groove" as const }]).map(
+  const sections: SongChartSection[] = (score.sections.length ? score.sections : [{ id: "sec_main", name: title, startBar: 0, barCount: lastBar + 1, kind: "groove" as const }]).map(
     (section) => ({
       id: section.id,
-      name: section.name,
+      name: section.name.trim() || "Seção",
       type: section.kind,
       startBar: section.startBar,
       endBar: section.startBar + Math.max(1, section.barCount) - 1,
@@ -201,7 +212,7 @@ export function scoreToChart(score: Score, artist = ""): SongChart {
   const backing = score.audio.backing;
   return {
     version: CHART_VERSION,
-    title: score.title,
+    title,
     artist,
     bpm,
     timeSignature: [score.timeSignature[0] || 4, score.timeSignature[1] || 4],
@@ -212,12 +223,11 @@ export function scoreToChart(score: Score, artist = ""): SongChart {
 }
 
 export function songToChart(song: Song): SongChart {
-  const rawBpm = song.tempo[0]?.bpm ?? 120;
-  const bpm = Number.isFinite(rawBpm) && rawBpm > 0 ? Math.max(30, Math.min(260, Math.round(rawBpm))) : 120;
+  const bpm = clampChartBpm(song.tempo[0]?.bpm ?? 120);
   const signature = song.timeSignatures[0] ?? { numerator: 4, denominator: 4 };
   const bpb = quartersPerBar(signature.numerator, signature.denominator);
   const spans = normalizeTempoMap(song.tempo, song.resolution);
-  const offsetSec = song.offsetMs / 1000;
+  const offsetSec = Number.isFinite(song.offsetMs) ? song.offsetMs / 1000 : 0;
   const notes: SongChartNote[] = [];
   for (let index = 0; index < song.notes.length; index++) {
     const note = song.notes[index]!;
@@ -259,14 +269,15 @@ export function songToChart(song: Song): SongChart {
       ? Math.max(sections[i].startBar, next.startBar - 1)
       : Math.max(sections[i].startBar, lastBar);
   }
+  const title = (song.title || "Sem título").trim() || "Sem título";
   if (!sections.length) {
-    sections.push({ id: "sec_main", name: song.title || "Música", startBar: 0, endBar: lastBar });
+    sections.push({ id: "sec_main", name: title, startBar: 0, endBar: lastBar });
   }
   const drumless = song.audio?.no_drums ?? song.audio?.backing ?? null;
   const mix = song.audio?.mix ?? null;
   return {
     version: CHART_VERSION,
-    title: (song.title || "Sem título").trim(),
+    title,
     artist: (song.artist || "").trim(),
     bpm,
     timeSignature: [signature.numerator || 4, signature.denominator || 4],
@@ -275,7 +286,7 @@ export function songToChart(song: Song): SongChart {
         ? {
             drumlessUrl: drumless,
             fullMixUrl: mix,
-            offsetSec: song.offsetMs / 1000,
+            offsetSec,
           }
         : undefined,
     sections,
@@ -300,11 +311,14 @@ export function notesForBar(chart: SongChart, bar: number): Note[] {
 }
 
 export function passageToChart(passage: WaitPassage): SongChart {
+  const bpm = clampChartBpm(passage.bpm);
+  const title = (passage.title || "Treino").trim() || "Treino";
+  const beatsPerBarCount = passage.beatsPerBar || 4;
   const notes: SongChartNote[] = passage.notes.map((note, index) => {
     const voice = isStudioVoice(note.piece) ? note.piece : "hihat_closed";
     const out: SongChartNote = {
       id: `p${index}`,
-      timeSec: Math.round((((note.bar * passage.beatsPerBar + note.beatInBar) * 60) / passage.bpm) * 1000) / 1000,
+      timeSec: Math.round((((note.bar * beatsPerBarCount + note.beatInBar) * 60) / bpm) * 1000) / 1000,
       bar: note.bar,
       beat: note.beatInBar,
       voice,
@@ -316,11 +330,11 @@ export function passageToChart(passage: WaitPassage): SongChart {
   });
   return {
     version: CHART_VERSION,
-    title: passage.title,
+    title,
     artist: "",
-    bpm: passage.bpm,
-    timeSignature: [passage.beatsPerBar || 4, passage.beatUnit || 4],
-    sections: [{ id: "sec_passage", name: passage.title, startBar: 0, endBar: Math.max(0, passage.barCount - 1) }],
+    bpm,
+    timeSignature: [beatsPerBarCount, passage.beatUnit || 4],
+    sections: [{ id: "sec_passage", name: title, startBar: 0, endBar: Math.max(0, passage.barCount - 1) }],
     notes,
   };
 }

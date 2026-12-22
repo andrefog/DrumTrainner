@@ -50,21 +50,44 @@ import {
   upsertSection,
   type EditorHistory,
 } from "./editorOps";
-import { editorSessionIsDirty } from "./editorReturn";
+import {
+  createEditorBaseline,
+  decideEditorBackAction,
+  isEditorDirty,
+  resolveSessionBaseline,
+  resolveUnsavedLeaveChoice,
+  type EditorSavedBaseline,
+  type UnsavedLeaveChoice,
+} from "./editorReturn";
+import { CopyWarningBadge } from "./CopyWarningBadge";
 import { StudioPreview } from "./playback";
 import { quantizeRecordedHits, type RecordedHit } from "./recording";
 import { forkBannerText, type EditorSession } from "./session";
-import { barAtAbsoluteBeat, beatsForBar, meterForBar, stepsForBar, subdivisionForBar } from "./timing";
+import { barAtAbsoluteBeat, beatsForBar, bpmForBar, meterForBar, stepsForBar, subdivisionForBar } from "./timing";
+import { UnsavedChangesModal } from "./UnsavedChangesModal";
 import {
+  MAX_BPM,
   METER_PRESETS,
+  MIN_BPM,
   SECTION_PRESETS,
   STUDIO_VOICES,
   VOICE_LABELS,
   chartBarCount,
+  cloneChart,
   type SongChart,
   type SongVisibility,
   type StudioVoiceId,
 } from "./types";
+
+function resolvePendingBpmChart(chart: SongChart, bar: number, bpmDraft: string): SongChart {
+  const trimmed = bpmDraft.trim();
+  if (!trimmed) return chart;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return chart;
+  const clamped = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(parsed)));
+  if (clamped === bpmForBar(chart, bar)) return chart;
+  return setBarBpm(chart, bar, clamped);
+}
 
 type Tool = "note" | "hand" | "flam";
 
@@ -82,7 +105,7 @@ type Props = {
   colored?: boolean;
   onColored?: (next: boolean) => void;
   onClose: () => void;
-  onSave: (session: EditorSession) => Promise<void>;
+  onSave: (session: EditorSession) => Promise<EditorSession | void>;
   onPlayInGame: (request: EditorPlayInGameRequest) => void;
 };
 
@@ -106,6 +129,8 @@ export function SongEditor({
   const [history, setHistory] = useState<EditorHistory>(() => seedEditorHistory(session.chart));
   const [bar, setBar] = useState(initialBar);
   const [visibility, setVisibility] = useState<SongVisibility>(session.visibility);
+  const [savedBaseline, setSavedBaseline] = useState<EditorSavedBaseline>(() => resolveSessionBaseline(session));
+  const [leavePromptOpen, setLeavePromptOpen] = useState(false);
   const [sectionName, setSectionName] = useState(
     () =>
       session.chart.sections.find((sec) => initialBar >= sec.startBar && initialBar <= sec.endBar)?.name ??
@@ -132,6 +157,12 @@ export function SongEditor({
   const chart = history.present;
   const bars = chartBarCount(chart);
   const activeBar = Math.min(bar, Math.max(0, bars - 1));
+  const activeBarBpm = bpmForBar(chart, activeBar);
+  const [bpmDraftState, setBpmDraftState] = useState<{ bar: number; baseBpm: number; raw: string } | null>(null);
+  const bpmDraft =
+    bpmDraftState && bpmDraftState.bar === activeBar && bpmDraftState.baseBpm === activeBarBpm
+      ? bpmDraftState.raw
+      : String(activeBarBpm);
   const steps = stepsForBar(chart, activeBar);
   const beats = beatsForBar(chart, activeBar);
   const meter = meterForBar(chart, activeBar);
@@ -141,14 +172,41 @@ export function SongEditor({
   const subdivision = subdivisionForBar(chart, activeBar);
   const beatGroup = subdivision === "triplet" ? 3 : 4;
 
-  const currentSession = useMemo<EditorSession>(
-    () => ({ ...session, chart, visibility }),
-    [session, chart, visibility],
-  );
-
   const commit = useCallback((next: SongChart) => {
+    setError("");
     setHistory((current) => commitChart(current, next));
   }, []);
+
+  const handleSave = useCallback(async (): Promise<boolean> => {
+    if (saving) return false;
+    const chartToSave = resolvePendingBpmChart(chart, activeBar, bpmDraft);
+    if (chartToSave !== chart) {
+      commit(chartToSave);
+    }
+    const sessionToSave: EditorSession = {
+      ...session,
+      chart: chartToSave,
+      visibility,
+      savedBaseline,
+    };
+    setSaving(true);
+    setError("");
+    try {
+      const savedSession = await onSave(sessionToSave);
+      const nextChart = savedSession ? cloneChart(savedSession.chart) : chartToSave;
+      const nextVisibility = savedSession ? savedSession.visibility : visibility;
+      setHistory((current) => ({ ...current, present: nextChart }));
+      setVisibility(nextVisibility);
+      setBpmDraftState(null);
+      setSavedBaseline(createEditorBaseline(nextChart, nextVisibility));
+      return true;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Não foi possível salvar a música.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, [activeBar, bpmDraft, chart, commit, onSave, savedBaseline, saving, session, visibility]);
 
   useEffect(() => {
     const preview = new StudioPreview();
@@ -177,17 +235,21 @@ export function SongEditor({
     const onKey = (event: KeyboardEvent) => {
       const meta = event.ctrlKey || event.metaKey;
       if (!meta) return;
-      if (event.key.toLowerCase() === "z" && !event.shiftKey) {
+      const lower = event.key.toLowerCase();
+      if (lower === "s") {
+        event.preventDefault();
+        void handleSave();
+      } else if (lower === "z" && !event.shiftKey) {
         event.preventDefault();
         setHistory((current) => undoChart(current));
-      } else if (event.key.toLowerCase() === "y" || (event.key.toLowerCase() === "z" && event.shiftKey)) {
+      } else if (lower === "y" || (lower === "z" && event.shiftKey)) {
         event.preventDefault();
         setHistory((current) => redoChart(current));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [handleSave]);
 
   useEffect(() => {
     let frame = 0;
@@ -233,16 +295,23 @@ export function SongEditor({
     else commit(toggleNote(chart, activeBar, step, voice));
   }
 
-  async function handleSave() {
-    setSaving(true);
-    setError("");
-    try {
-      await onSave(currentSession);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Não foi possível salvar.");
-    } finally {
-      setSaving(false);
+  function handleBack() {
+    const effectiveChart = resolvePendingBpmChart(chart, activeBar, bpmDraft);
+    if (effectiveChart !== chart) commit(effectiveChart);
+    const action = decideEditorBackAction(isEditorDirty(savedBaseline, effectiveChart, visibility));
+    if (action === "close") {
+      onClose();
+      return;
     }
+    setLeavePromptOpen(true);
+  }
+
+  function handleLeaveChoice(choice: UnsavedLeaveChoice) {
+    void resolveUnsavedLeaveChoice(choice, {
+      save: handleSave,
+      close: onClose,
+      dismiss: () => setLeavePromptOpen(false),
+    });
   }
 
   async function togglePlay() {
@@ -280,12 +349,18 @@ export function SongEditor({
   }
 
   function handleTestInGame() {
-    const dirty = editorSessionIsDirty(session, JSON.stringify(chart), visibility);
+    const effectiveChart = resolvePendingBpmChart(chart, activeBar, bpmDraft);
+    if (effectiveChart !== chart) commit(effectiveChart);
+    const dirty = isEditorDirty(savedBaseline, effectiveChart, visibility);
     if (dirty) {
       const proceed = window.confirm("Há alterações não salvas. Testar no jogo mesmo assim? O rascunho será preservado para voltar ao editor.");
       if (!proceed) return;
     }
-    onPlayInGame({ chart, session: currentSession, dirty });
+    onPlayInGame({
+      chart: effectiveChart,
+      session: { ...session, chart: effectiveChart, visibility, savedBaseline },
+      dirty,
+    });
   }
 
   const localBeat = playheadBeat != null ? playheadBeat - (playingBar != null ? scoreBeatStart(chart, playingBar) : 0) : null;
@@ -314,17 +389,20 @@ export function SongEditor({
     >
       <ThemeBackdrop theme={theme} variant="gameplay" />
       <header className="studio-top studio-editor-head">
-        <button type="button" className="studio-btn studio-icon-btn" aria-label="Voltar" title="Voltar" onClick={onClose}>
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Voltar" title="Voltar" onClick={handleBack}>
           <BackIcon />
         </button>
-        <input
-          className="studio-title-input"
-          value={chart.title}
-          placeholder="Título"
-          title="Título"
-          aria-label="Título"
-          onChange={(event) => commit(setChartMeta(chart, { title: event.target.value }))}
-        />
+        <div className="studio-title-group">
+          <input
+            className="studio-title-input"
+            value={chart.title}
+            placeholder="Título"
+            title="Título"
+            aria-label="Título"
+            onChange={(event) => commit(setChartMeta(chart, { title: event.target.value }))}
+          />
+          {banner ? <CopyWarningBadge message={banner} /> : null}
+        </div>
         <input
           className="studio-artist-input"
           value={chart.artist}
@@ -338,12 +416,27 @@ export function SongEditor({
           <input
             className="studio-bpm-input"
             type="number"
-            min={30}
-            max={260}
+            min={MIN_BPM}
+            max={MAX_BPM}
             title="BPM"
             aria-label="BPM"
-            value={chart.tempos?.find((item) => item.bar === activeBar)?.bpm ?? chart.bpm}
-            onChange={(event) => commit(setBarBpm(chart, activeBar, Number(event.target.value) || 30))}
+            value={bpmDraft}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const parsed = Number(raw);
+              if (raw.trim() !== "" && Number.isFinite(parsed) && parsed >= MIN_BPM && parsed <= MAX_BPM) {
+                const rounded = Math.round(parsed);
+                setBpmDraftState({ bar: activeBar, baseBpm: rounded, raw });
+                commit(setBarBpm(chart, activeBar, rounded));
+              } else {
+                setBpmDraftState({ bar: activeBar, baseBpm: activeBarBpm, raw });
+              }
+            }}
+            onBlur={() => {
+              const resolved = resolvePendingBpmChart(chart, activeBar, bpmDraft);
+              if (resolved !== chart) commit(resolved);
+              setBpmDraftState(null);
+            }}
           />
         </label>
         <label className="studio-inline-field">
@@ -372,13 +465,15 @@ export function SongEditor({
             checked={visibility === "private"}
             aria-label="Privado"
             title="Privado"
-            onChange={(event) => setVisibility(event.target.checked ? "private" : "public")}
+            onChange={(event) => {
+              setError("");
+              setVisibility(event.target.checked ? "private" : "public");
+            }}
           />
           <span>{visibility === "private" ? "Privado" : "Público"}</span>
         </label>
       </header>
 
-      {banner ? <p className="studio-banner" role="status">{banner}</p> : null}
       {error ? <p className="studio-error" role="alert">{error}</p> : null}
 
       <div className="studio-toolbar flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Ações do editor">
@@ -400,8 +495,9 @@ export function SongEditor({
         <button type="button" className="studio-btn studio-icon-btn" aria-label="Exportar JSON" title="Exportar JSON" onClick={() => downloadChart(chart)}>
           <ExportIcon />
         </button>
-        <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Salvar" title="Salvar" disabled={saving} onClick={() => void handleSave()}>
+        <button type="button" className="studio-btn is-primary studio-save-btn" aria-label="Salvar" title="Salvar" disabled={saving} onClick={() => void handleSave()}>
           <SaveIcon />
+          <span>{saving ? "Salvando..." : "Salvar"}</span>
         </button>
         <button
           type="button"
@@ -602,6 +698,10 @@ export function SongEditor({
           />
         </div>
       </div>
+
+      {leavePromptOpen ? (
+        <UnsavedChangesModal saving={saving} onChoice={handleLeaveChoice} />
+      ) : null}
     </div>
   );
 }

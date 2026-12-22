@@ -1,5 +1,6 @@
 import { chartBarCount, cloneChart, emptyChart, newSongId, type CustomSongRecord, type LibrarySong, type SongChart, type SongOrigin, type SongVisibility, type StudioProfile } from "./types";
 import type { CustomSongsRepository } from "./customSongsStorage";
+import { createEditorBaseline, type EditorSavedBaseline } from "./editorReturn";
 import { canEditSongInPlace, canForkToAdjust } from "./permissions";
 import { sliceChartByBars, type ResolvedActiveSongSource } from "./sliceChart";
 
@@ -17,6 +18,8 @@ export type EditorSession = {
   sourceAuthorLabel: string;
   /** Optional 0-based bar cursor to focus when opening the Editor. */
   initialBar?: number;
+  /** Last saved baseline preserved across Testar no jogo -> Voltar ao editor. */
+  savedBaseline?: EditorSavedBaseline;
 };
 
 function clampInitialBar(chart: SongChart, initialBar = 0): number {
@@ -154,6 +157,9 @@ export async function saveEditorSession(
   profile: StudioProfile,
   now = Date.now(),
 ): Promise<CustomSongRecord> {
+  if (!session.chart.title.trim()) {
+    throw new Error("Informe um título para salvar a música.");
+  }
   if (session.kind === "edit-own" && session.recordId) {
     const existing = await repo.get(session.recordId);
     if (!existing || existing.ownerProfileId !== profile.id) {
@@ -167,7 +173,7 @@ export async function saveEditorSession(
       chart: cloneChart(session.chart),
     };
     await repo.put(updated);
-    return updated;
+    return (await repo.get(updated.id)) ?? updated;
   }
 
   const record: CustomSongRecord = {
@@ -186,7 +192,32 @@ export async function saveEditorSession(
     if (session.sourceOwnerNameSnapshot) record.sourceOwnerNameSnapshot = session.sourceOwnerNameSnapshot;
   }
   await repo.put(record);
-  return record;
+  return (await repo.get(record.id)) ?? record;
+}
+
+/**
+ * Transitions any saved session (new song, fork copy, or own song) into an owned session
+ * with an updated baseline so subsequent saves update in-place and Voltar checks changes
+ * relative to the last saved state.
+ */
+export function transitionSessionAfterSave(
+  session: EditorSession,
+  saved: CustomSongRecord,
+): EditorSession {
+  const chart = cloneChart(saved.chart);
+  return {
+    kind: "edit-own",
+    recordId: saved.id,
+    chart,
+    visibility: saved.visibility,
+    origin: saved.origin,
+    sourceSongId: saved.sourceSongId,
+    sourceOwnerNameSnapshot: saved.sourceOwnerNameSnapshot,
+    sourceTitle: chart.title,
+    sourceAuthorLabel: saved.ownerNameSnapshot,
+    initialBar: session.initialBar ?? 0,
+    savedBaseline: createEditorBaseline(chart, saved.visibility),
+  };
 }
 
 export async function importChartAsSong(

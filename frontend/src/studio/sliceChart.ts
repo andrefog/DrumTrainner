@@ -9,6 +9,8 @@ import { passageToChart, scoreToChart, songToChart } from "./chartConvert";
 import { bpmForBar, meterForBar, timeSecAt } from "./timing";
 import {
   CHART_VERSION,
+  MAX_BPM,
+  MIN_BPM,
   chartBarCount,
   cloneChart,
   type BarMeterChange,
@@ -20,6 +22,11 @@ import {
   type SongChartNote,
   type SongChartSection,
 } from "./types";
+
+function clampBpm(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 120;
+  return Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value)));
+}
 
 export type SliceChartOptions = {
   title?: string;
@@ -56,12 +63,12 @@ export function sliceChartByBars(
   const barCount = to - from + 1;
   const rangeLabel = formatExcerptRange(from, to);
 
-  const initialBpm = bpmForBar(chart, from);
+  const initialBpm = clampBpm(bpmForBar(chart, from));
   const initialMeter = meterForBar(chart, from);
 
   const tempos: BarTempoChange[] = (chart.tempos ?? [])
     .filter((item) => item.bar > from && item.bar <= to)
-    .map((item) => ({ bar: item.bar - from, bpm: item.bpm }))
+    .map((item) => ({ bar: item.bar - from, bpm: clampBpm(item.bpm) }))
     .sort((a, b) => a.bar - b.bar);
 
   const meters: BarMeterChange[] = (chart.meters ?? [])
@@ -83,6 +90,7 @@ export function sliceChartByBars(
     if (section.endBar < from || section.startBar > to) continue;
     sections.push({
       ...section,
+      name: section.name.trim() || rangeLabel,
       startBar: Math.max(section.startBar, from) - from,
       endBar: Math.min(section.endBar, to) - from,
     });
