@@ -1,6 +1,6 @@
 import { isDrumStemSet, type AudioRole } from "../import/audioFiles";
 
-export type AutoSeparateReason = "training" | "not-full-mix" | "unsupported" | "cache" | "separate";
+export type AutoSeparateReason = "training" | "not-full-mix" | "on-demand" | "unsupported" | "cache";
 
 export type AutoSeparateDecision = {
   run: boolean;
@@ -13,8 +13,11 @@ export function isLoneFullMix(roles: readonly AudioRole[]): boolean {
 }
 
 /**
- * Background Demucs. Trainings never start it. A cached stem set is applied
- * even when this device cannot run the model. Anything already split is left alone.
+ * Song-open separation policy:
+ * - Trainings never run separation.
+ * - Already-split packages are left alone.
+ * - Previously separated stems cached in IndexedDB are restored automatically (even on devices without Demucs support).
+ * - Uncached full-mix songs NEVER trigger Demucs automatically; separation runs only on demand from the Mix panel.
  */
 export function decideAutoSeparate(input: {
   training: boolean;
@@ -26,5 +29,5 @@ export function decideAutoSeparate(input: {
   if (!isLoneFullMix(input.roles)) return { run: false, reason: "not-full-mix" };
   if (input.cached) return { run: true, reason: "cache" };
   if (!input.supportOk) return { run: false, reason: "unsupported" };
-  return { run: true, reason: "separate" };
+  return { run: false, reason: "on-demand" };
 }

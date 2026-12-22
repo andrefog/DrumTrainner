@@ -45,6 +45,13 @@ export function terminateSeparator() {
   worker = null;
 }
 
+export class SeparationCancelledError extends Error {
+  constructor() {
+    super("Separação cancelada.");
+    this.name = "SeparationCancelledError";
+  }
+}
+
 export function separateStems(
   left: Float32Array,
   right: Float32Array,
@@ -58,7 +65,12 @@ export function separateStems(
   const payload: WorkerIn = { type: "separate", left: sendLeft, right: sendRight, length: padded.length };
 
   let backend: SeparateBackend = "wasm";
+  let settled = false;
+  let cancelReject: ((reason?: unknown) => void) | null = null;
+  let onMessageRef: ((event: MessageEvent<WorkerOut>) => void) | null = null;
+
   const done = new Promise<SeparationOutput>((resolve, reject) => {
+    cancelReject = reject;
     const onMessage = (event: MessageEvent<WorkerOut>) => {
       const data = event.data;
       if (data.type === "download") handlers.onDownload?.(data.loaded, data.total);
@@ -67,9 +79,13 @@ export function separateStems(
         backend = data.backend;
         handlers.onBackend?.(data.backend, data.threads);
       } else if (data.type === "error") {
+        if (settled) return;
+        settled = true;
         current.removeEventListener("message", onMessage);
         reject(new Error(data.message));
       } else if (data.type === "result") {
+        if (settled) return;
+        settled = true;
         current.removeEventListener("message", onMessage);
         const noDrums = mixStereo([data.bass, data.other, data.vocals]);
         resolve({
@@ -83,6 +99,7 @@ export function separateStems(
         });
       }
     };
+    onMessageRef = onMessage;
     current.addEventListener("message", onMessage);
     current.postMessage(payload, [sendLeft.buffer, sendRight.buffer]);
   });
@@ -90,7 +107,11 @@ export function separateStems(
   return {
     done,
     cancel: () => {
+      if (settled) return;
+      settled = true;
+      if (onMessageRef) current.removeEventListener("message", onMessageRef);
       terminateSeparator();
+      cancelReject?.(new SeparationCancelledError());
     },
   };
 }
