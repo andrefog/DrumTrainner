@@ -6,7 +6,7 @@ import { ThemeBackdrop } from "./ThemeBackdrop";
 import { getAllThemes, getThemeById } from "./themes";
 
 describe("strict decoupling of experienceMode (layout/icons) vs themeId (colors) and ThemeBackdrop variants", () => {
-  it("renders the 6-card adult menu (including Dispositivo and all dynamic themes) when experienceMode='adult' uses themeId='kids-pink-pop'", () => {
+  it("renders the adult menu (including Dispositivo, Estúdio and all dynamic themes) when experienceMode='adult' uses themeId='kids-pink-pop'", () => {
     const html = renderToStaticMarkup(
       <AppMenu
         busy={false}
@@ -23,6 +23,7 @@ describe("strict decoupling of experienceMode (layout/icons) vs themeId (colors)
         onTheme={() => {}}
         onProfiles={() => {}}
         onLearn={() => {}}
+        onStudio={() => {}}
         learnLabel="Aprender"
         localCharts={[]}
         onOpenLocal={() => {}}
@@ -37,12 +38,13 @@ describe("strict decoupling of experienceMode (layout/icons) vs themeId (colors)
       />,
     );
 
-    // Must render adult 6-card layout, NEVER the 5-card kids toy layout
+    // Must render adult card layout, NEVER the kids toy layout
     expect(html).toContain('data-menu-layout="adult"');
     expect(html).toContain("menu-grid-adult");
     expect(html).not.toContain("menu-card-infantil");
     const adultCards = html.match(/class="menu-card-dark"/g) ?? [];
-    expect(adultCards).toHaveLength(6);
+    expect(adultCards).toHaveLength(7);
+    expect(html).toContain("Estúdio");
     expect(html).toContain("Dispositivo");
     expect(html).toContain("Configurações");
     expect(html).toContain("Trocar perfil");

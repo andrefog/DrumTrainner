@@ -7,6 +7,7 @@ import { MENU_ARCHIVE_ICON, MENU_CARD_ICONS, type MenuCardIconId } from "./menuC
 const EXPECTED_ICON_IDS: readonly MenuCardIconId[] = [
   "learn",
   "drills",
+  "studio",
   "device",
   "settings",
   "help",
@@ -30,6 +31,7 @@ function renderMenu(experienceMode: ExperienceMode, theme: ThemeId): string {
       onTheme={() => {}}
       onProfiles={() => {}}
       onLearn={() => {}}
+      onStudio={() => {}}
       learnLabel="Aprender"
       localCharts={[]}
       onOpenLocal={() => {}}
@@ -60,12 +62,12 @@ describe("AppMenu 3D card and archive icons", () => {
     expect(MENU_ARCHIVE_ICON.length).toBeGreaterThan(0);
   });
 
-  it("renders the 5 kids menu cards + top Arquivo button with 3D <img> icons (reusing settings for Ajustes and omitting Dispositivo)", () => {
+  it("renders the kids menu cards + top Arquivo button with 3D <img> icons (reusing settings for Ajustes and omitting Dispositivo)", () => {
     const html = renderMenu("kids", "kids-sky");
     const iconTags = extractMenuIconTags(html);
 
-    // 5 cards + 1 archive button icon
-    expect(iconTags).toHaveLength(6);
+    // 6 cards + 1 archive button icon
+    expect(iconTags).toHaveLength(7);
 
     const archiveTag = iconTags.find((item) => item.includes('data-menu-icon="archive"'));
     expect(archiveTag).toBeDefined();
@@ -78,6 +80,7 @@ describe("AppMenu 3D card and archive icons", () => {
     const expectedKidsCards: ReadonlyArray<{ id: MenuCardIconId; label: string; variant: string }> = [
       { id: "learn", label: "Aprender", variant: "is-kids-hero" },
       { id: "drills", label: "Treinos", variant: "is-kids-hero" },
+      { id: "studio", label: "Estúdio", variant: "is-kids-compact" },
       { id: "help", label: "Ajuda", variant: "is-kids-compact" },
       { id: "switch-profile", label: "Trocar perfil", variant: "is-kids-compact" },
       { id: "settings", label: "Ajustes", variant: "is-kids-compact" },
@@ -94,18 +97,19 @@ describe("AppMenu 3D card and archive icons", () => {
       expect(tag).toContain(`class="menu-card-icon ${variant}"`);
     }
 
+    expect(html).toContain("Minhas Músicas");
     expect(html).not.toContain("Dispositivo");
     expect(html).not.toContain('data-menu-icon="device"');
     // Utility icons (Histórico, Favoritos, Busca) stay SVG
     expect(html).toContain("<svg");
   });
 
-  it("renders all 6 adult menu cards + top Arquivo button with 3D <img> icons even with themeId='kids-pink-pop'", () => {
+  it("renders all adult menu cards + top Arquivo button with 3D <img> icons even with themeId='kids-pink-pop'", () => {
     const html = renderMenu("adult", "kids-pink-pop");
     const iconTags = extractMenuIconTags(html);
 
-    // 6 cards + 1 archive button icon
-    expect(iconTags).toHaveLength(7);
+    // 7 cards + 1 archive button icon
+    expect(iconTags).toHaveLength(8);
 
     const archiveTag = iconTags.find((item) => item.includes('data-menu-icon="archive"'));
     expect(archiveTag).toBeDefined();
@@ -115,6 +119,7 @@ describe("AppMenu 3D card and archive icons", () => {
     const expectedAdultCards: ReadonlyArray<{ id: MenuCardIconId; label: string }> = [
       { id: "learn", label: "Aprender" },
       { id: "drills", label: "Treinos" },
+      { id: "studio", label: "Estúdio" },
       { id: "device", label: "Dispositivo" },
       { id: "settings", label: "Configurações" },
       { id: "help", label: "Ajuda" },

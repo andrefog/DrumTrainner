@@ -1390,6 +1390,8 @@ html, body, #root {
   border-color: var(--line);
 }
 .sheet-measure.is-selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.sheet-measure.is-playing { outline: 3px solid var(--dt-playhead, var(--playhead)); outline-offset: -3px; }
+.sheet.is-embedded .sheet-scroll { max-height: min(52vh, 420px); }
 .sheet-system .sheet-measure {
   display: flex;
   cursor: pointer;
@@ -1774,7 +1776,7 @@ html, body, #root {
 
 .menu-infantil-stack { display: flex; flex-direction: column; gap: 10px; }
 .menu-grid-infantil-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.menu-grid-infantil-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.menu-grid-infantil-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
 .menu-card-infantil {
   position: relative;
@@ -4051,7 +4053,7 @@ html[data-experience-mode="kids"] {
 
 .menu-shelf-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-top: 8px;
   margin-bottom: 10px;

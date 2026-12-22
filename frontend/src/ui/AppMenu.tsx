@@ -28,6 +28,7 @@ export function AppMenu({
   onTheme,
   onProfiles,
   onLearn,
+  onStudio,
   learnLabel,
   localCharts,
   onOpenLocal,
@@ -54,6 +55,7 @@ export function AppMenu({
   onTheme: (theme: ThemeId) => void;
   onProfiles: () => void;
   onLearn: () => void;
+  onStudio: () => void;
   learnLabel: string;
   localCharts: readonly LocalChart[];
   onOpenLocal: (song: Song, chartId?: string) => void;
@@ -95,6 +97,7 @@ export function AppMenu({
     color: string;
     onClick: () => void;
   }> = [
+    { icon: "studio", label: "Estúdio", color: "#2563EB", onClick: onStudio },
     { icon: "help", label: "Ajuda", color: "#0EA5E9", onClick: onHelp },
     { icon: "switch-profile", label: "Trocar perfil", color: "#8B5CF6", onClick: onProfiles },
     { icon: "settings", label: "Ajustes", color: "#64748B", onClick: () => setSubview("settings") },
@@ -108,6 +111,7 @@ export function AppMenu({
   }> = [
     { icon: "learn", label: learnLabel, color: "#F59E0B", onClick: onLearn },
     { icon: "drills", label: "Treinos", color: "#EC4899", onClick: onDrills },
+    { icon: "studio", label: "Estúdio", color: "#2563EB", onClick: onStudio },
     { icon: "device", label: "Dispositivo", color: "#38BDF8", onClick: onMapping },
     { icon: "settings", label: "Configurações", color: "#94A3B8", onClick: onSettings },
     { icon: "help", label: "Ajuda", color: "#0EA5E9", onClick: onHelp },
@@ -197,6 +201,13 @@ export function AppMenu({
                 <FavoriteStarIcon filled={shelfTab === "favorites" && !searchActive} size={15} />
                 <span>Favoritos</span>
                 <span className="menu-shelf-badge">{favoriteSongs.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`menu-shelf-tab${isKidsMode ? " candy-pill-white" : ""}`}
+                onClick={onStudio}
+              >
+                <span>Minhas Músicas</span>
               </button>
             </div>
 

@@ -51,6 +51,7 @@ export function LearnScreen({
   onExtraStage,
   accessory,
   onClose,
+  onEditInStudio,
 }: {
   progress: ProgressStore;
   profile: ActiveProfileProvider;
@@ -72,6 +73,7 @@ export function LearnScreen({
   onExtraStage?: () => void;
   accessory: "hat" | null;
   onClose: () => void;
+  onEditInStudio?: (passage: import("../../engine/waitPassage").WaitPassage) => void;
 }) {
   const kit = useLearnKit({ progress });
   const toast = useToastNotice(4200);
@@ -180,6 +182,7 @@ export function LearnScreen({
           theme={theme}
           mascotChoice={mascotChoice ?? activePlayer?.mascotId ?? "random"}
           onBack={() => setPane({ kind: "roadmap" })}
+          onEditInStudio={onEditInStudio}
           onOpenLesson={openLesson}
           onSaved={(events, message, lessonId, stars) => {
             remember(events, lessonId, stars);
@@ -260,6 +263,7 @@ function PlayLessonWaitMode({
   theme,
   mascotChoice,
   onBack,
+  onEditInStudio,
   onOpenLesson,
   onSaved,
 }: {
@@ -278,6 +282,7 @@ function PlayLessonWaitMode({
   theme: ThemeId;
   mascotChoice?: MascotChoice;
   onBack: () => void;
+  onEditInStudio?: (passage: import("../../engine/waitPassage").WaitPassage) => void;
   onOpenLesson: (nextLessonId: string) => void;
   onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
 }) {
@@ -364,6 +369,7 @@ function PlayLessonWaitMode({
       onChallengeComplete={handleChallengeComplete}
       onNoteStyle={onNoteStyle}
       onBack={onBack}
+      onEditInStudio={onEditInStudio && passage ? () => onEditInStudio(passage) : undefined}
     />
   );
 }

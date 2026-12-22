@@ -15,6 +15,7 @@ export function PlayTopBar({
   isFavorite,
   onToggleFavorite,
   canEdit,
+  canForkCopy = false,
   judgeDifficulty,
   onJudgeDifficulty,
   playing,
@@ -38,6 +39,7 @@ export function PlayTopBar({
   compact = false,
   onMenu,
   onEdit,
+  onForkCopy,
   onPlay,
   onStop,
   onLoop,
@@ -51,6 +53,7 @@ export function PlayTopBar({
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   canEdit: boolean;
+  canForkCopy?: boolean;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
   playing: boolean;
@@ -74,6 +77,7 @@ export function PlayTopBar({
   compact?: boolean;
   onMenu: () => void;
   onEdit: () => void;
+  onForkCopy?: () => void;
   onPlay: () => void;
   onStop: () => void;
   onLoop: (marks: LoopMarks, error: string) => void;
@@ -111,6 +115,11 @@ export function PlayTopBar({
             ) : null}
             {canEdit ? (
               <button type="button" className="song-edit" aria-label="Editar chart" title="Editar chart" onClick={onEdit}>
+                <PencilIcon />
+              </button>
+            ) : null}
+            {canForkCopy && onForkCopy ? (
+              <button type="button" className="song-edit" aria-label="Editar cópia" title="Editar cópia" onClick={onForkCopy}>
                 <PencilIcon />
               </button>
             ) : null}
