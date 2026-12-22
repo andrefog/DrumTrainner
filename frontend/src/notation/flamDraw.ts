@@ -16,8 +16,8 @@ export function drawFlamGraceNote(
   ctx.lineJoin = "round";
 
   if (options?.cymbal) {
-    const r = geometry.graceRx * 0.85;
-    ctx.lineWidth = 1.35;
+    const r = geometry.graceRx * 0.74;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(geometry.graceX - r, geometry.graceY - r);
     ctx.lineTo(geometry.graceX + r, geometry.graceY + r);
@@ -47,7 +47,7 @@ export function drawFlamGraceNote(
   ctx.lineTo(geometry.slash.x2, geometry.slash.y2);
   ctx.stroke();
 
-  ctx.lineWidth = 1.35;
+  ctx.lineWidth = 1.55;
   ctx.beginPath();
   ctx.moveTo(geometry.slur.x1, geometry.slur.y1);
   ctx.quadraticCurveTo(geometry.slur.cx, geometry.slur.cy, geometry.slur.x2, geometry.slur.y2);

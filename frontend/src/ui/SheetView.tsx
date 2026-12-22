@@ -15,16 +15,20 @@ import {
   SHEET_GAP,
   SHEET_MEASURE_W,
   SHEET_STAFF_TOP,
+  SHEET_STICKING_Y_ROW0,
+  SHEET_STICKING_Y_ROW1,
   SHEET_SYSTEM_H,
+  buildSheetStickingMarks,
   measuresPerRow,
   noteX,
   playheadBox,
+  sheetNoteStemAnchor,
 } from "../notation/geometry";
 import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
 import { computeFlamGraceGeometry, scoreMeasureWidth } from "../notation/flamGeometry";
-import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
+import { formatHandLabel, HAND_VISUAL_COLORS, resolveDisplayHand } from "../notation/sticking";
 import type { ExperienceMode, ThemeId } from "../theme/themes";
-import type { Hand, Score } from "../types/score";
+import type { Score } from "../types/score";
 import { CollapsePanelIcon, CompactStaffIcon, ExpandedStaffIcon } from "./toolIcons";
 
 type Clock = {
@@ -320,11 +324,6 @@ export const SheetView = memo(function SheetView({
   );
 });
 
-function sheetStemLength(stemDown: boolean, step: number): number {
-  if (stemDown) return SHEET_GAP * 2.15;
-  return step < 0 ? SHEET_GAP * 2.45 : SHEET_GAP * 2.25;
-}
-
 function Measure({
   measure,
   bar,
@@ -368,15 +367,14 @@ function Measure({
     const step = SHEET_STEP[note.piece] ?? 2;
     const x = noteX(note.t, beats, measureW);
     const y = SHEET_STAFF_TOP + step * SHEET_GAP;
-    const stemDown = isFootPiece(note.piece);
-    const stemLen = sheetStemLength(stemDown, step);
+    const stem = sheetNoteStemAnchor(note.piece, x, y);
     return {
       t: note.t,
       voice: note.piece,
       x,
-      stemX: x + (stemDown ? -5.5 : 5.2),
-      stemTop: y + (stemDown ? stemLen : -stemLen),
-      stemDown,
+      stemX: stem.stemX,
+      stemTop: stem.stemEndY,
+      stemDown: stem.stemDown,
     };
   });
   const beams = groupBeamsByBeat(beamNotes, beats);
@@ -391,8 +389,8 @@ function Measure({
       {caption ? (
         <text
           x="8"
-          y="15"
-          fontSize="13"
+          y="13"
+          fontSize="12.5"
           fontWeight="800"
           fill="var(--accent)"
           data-section-bar={measure.source}
@@ -452,7 +450,7 @@ function Measure({
         const displayHand = resolveDisplayHand(mark.hand, leftHanded);
         const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded });
         const hc = HAND_VISUAL_COLORS[displayHand];
-        const y = mark.row === 0 ? 27 : 38;
+        const y = mark.row === 0 ? SHEET_STICKING_Y_ROW0 : SHEET_STICKING_Y_ROW1;
         return (
           <g
             key={`hand-${mark.x.toFixed(1)}-${mark.row}-${idx}`}
@@ -502,48 +500,6 @@ function Measure({
       })}
     </svg>
   );
-}
-
-type SheetStickingMark = { x: number; hand: Hand; row: 0 | 1; isAuto: boolean };
-
-function buildSheetStickingMarks(
-  notes: readonly { piece: string; t: number; hand?: Hand; graceHand?: Hand; stickingOrigin?: "explicit" | "auto" }[],
-  beats: number,
-  measureW = SHEET_MEASURE_W,
-): SheetStickingMark[] {
-  const handNotes = notes.filter((n): n is typeof n & { hand: Hand } => n.hand != null && !isFootPiece(n.piece));
-  if (handNotes.length === 0) return [];
-  const hasGracePairs = handNotes.some((n) => n.graceHand != null);
-  const filtered = hasGracePairs ? handNotes.filter((n) => n.graceHand != null) : handNotes;
-
-  const bySlot = new Map<number, typeof filtered>();
-  for (const n of filtered) {
-    const key = Math.round(n.t * 48);
-    const list = bySlot.get(key);
-    if (list) list.push(n);
-    else bySlot.set(key, [n]);
-  }
-
-  const marks: SheetStickingMark[] = [];
-  for (const group of bySlot.values()) {
-    // Keep highest piece (cymbal) on row 0 and lower piece (snare) on row 1, avoiding duplicate letters at the same beat
-    const sorted = [...group].sort((a, b) => (SHEET_STEP[a.piece] ?? 2) - (SHEET_STEP[b.piece] ?? 2));
-    const seen = new Set<Hand>();
-    let row: 0 | 1 = 0;
-    for (const n of sorted) {
-      if (seen.has(n.hand)) continue;
-      seen.add(n.hand);
-      marks.push({
-        x: noteX(n.t, beats, measureW),
-        hand: n.hand,
-        row,
-        isAuto: n.stickingOrigin === "auto",
-      });
-      if (row === 0) row = 1;
-      else break;
-    }
-  }
-  return marks;
 }
 
 function Clef() {
@@ -625,14 +581,11 @@ function SheetNoteGlyph({
   const x = noteX(t, beats, measureW);
   const y = SHEET_STAFF_TOP + step * SHEET_GAP;
   const cymbal = isCymbalPiece(piece);
-  const stemDown = isFootPiece(piece);
-  const stemLen = sheetStemLength(stemDown, step);
-  const stemX = x + (stemDown ? -5.5 : 5.2);
-  const stemY = y + (stemDown ? stemLen : -stemLen);
-  const flamGeom = flam ? computeFlamGraceGeometry(x, y, 5.8, { stemHeight: SHEET_GAP * 1.35 }) : null;
-  const graceXHalf = flamGeom ? flamGeom.graceRx * 0.85 : 0;
+  const { stemX, stemStartY, stemEndY } = sheetNoteStemAnchor(piece, x, y);
+  const flamGeom = flam ? computeFlamGraceGeometry(x, y, cymbal ? 5.5 : 5.8, { cymbal, stemHeight: SHEET_GAP * 1.45 }) : null;
+  const graceXHalf = flamGeom ? flamGeom.graceRx * 0.74 : 0;
   return (
-    <g className={dimmed ? "sheet-note is-off" : "sheet-note"} data-flam={flam ? "1" : undefined}>
+    <g className={dimmed ? "sheet-note is-off" : "sheet-note"} data-piece={piece} data-flam={flam ? "1" : undefined}>
       <Ledgers step={step} x={x} />
       {flamGeom ? (
         <g className="sheet-flam" data-flam-grace="1">
@@ -640,7 +593,7 @@ function SheetNoteGlyph({
             <path
               d={`M${flamGeom.graceX - graceXHalf} ${flamGeom.graceY - graceXHalf} L${flamGeom.graceX + graceXHalf} ${flamGeom.graceY + graceXHalf} M${flamGeom.graceX + graceXHalf} ${flamGeom.graceY - graceXHalf} L${flamGeom.graceX - graceXHalf} ${flamGeom.graceY + graceXHalf}`}
               stroke={color}
-              strokeWidth="1.4"
+              strokeWidth="1.3"
               fill="none"
               strokeLinecap="round"
             />
@@ -669,27 +622,29 @@ function SheetNoteGlyph({
             x2={flamGeom.slash.x2}
             y2={flamGeom.slash.y2}
             stroke={color}
-            strokeWidth="1.55"
-            strokeLinecap="round"
-          />
-          <path
-            className="sheet-flam-slur"
-            d={`M${flamGeom.slur.x1} ${flamGeom.slur.y1} Q${flamGeom.slur.cx} ${flamGeom.slur.cy} ${flamGeom.slur.x2} ${flamGeom.slur.y2}`}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.35"
+            strokeWidth="1.5"
             strokeLinecap="round"
           />
         </g>
       ) : null}
       {cymbal ? (
-        <path d={`M${x - 4.8} ${y - 4.8} L${x + 4.8} ${y + 4.8} M${x + 4.8} ${y - 4.8} L${x - 4.8} ${y + 4.8}`} stroke={color} strokeWidth="2.1" fill="none" strokeLinecap="round" />
+        <path d={`M${x - 4.2} ${y - 4.2} L${x + 4.2} ${y + 4.2} M${x + 4.2} ${y - 4.2} L${x - 4.2} ${y + 4.2}`} stroke={color} strokeWidth="1.9" fill="none" strokeLinecap="round" />
       ) : (
         <ellipse cx={x} cy={y} rx="6" ry="4.5" transform={`rotate(-18 ${x} ${y})`} fill={color} />
       )}
-      <line x1={stemX} y1={y} x2={stemX} y2={stemY} stroke={color} strokeWidth="1.5" />
-      {piece === "hihat_open" ? <circle cx={x} cy={y - 26} r="3.2" fill="none" stroke={color} strokeWidth="1.5" /> : null}
-      {piece === "crash" ? <line x1={x - 8} y1={y - 10} x2={x + 8} y2={y - 13} stroke={color} strokeWidth="1.6" /> : null}
+      <line className="sheet-note-stem" x1={stemX} y1={stemStartY} x2={stemX} y2={stemEndY} stroke={color} strokeWidth="1.5" />
+      {flamGeom ? (
+        <path
+          className="sheet-flam-slur"
+          d={`M${flamGeom.slur.x1} ${flamGeom.slur.y1} Q${flamGeom.slur.cx} ${flamGeom.slur.cy} ${flamGeom.slur.x2} ${flamGeom.slur.y2}`}
+          fill="none"
+          stroke={color}
+          strokeWidth="1.55"
+          strokeLinecap="round"
+        />
+      ) : null}
+      {piece === "hihat_open" ? <circle cx={x} cy={y - 12} r="3.2" fill="none" stroke={color} strokeWidth="1.5" /> : null}
+      {piece === "crash" ? <line x1={x - 8} y1={y - 13} x2={x + 8} y2={y - 16} stroke={color} strokeWidth="1.6" /> : null}
     </g>
   );
 }

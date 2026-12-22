@@ -23,7 +23,7 @@ describe("flam grace geometry", () => {
     expect(geometry.slur.cx).toBeLessThan(geometry.mainX);
   });
 
-  it("expands measure width so consecutive 16th-note flams never overlap neighboring notes", () => {
+  it("expands measure width so consecutive 16th-note hi-hat flams never overlap and keep a visible slur", () => {
     const notes = [0, 0.25, 0.5, 0.75].map((t) => ({
       t,
       piece: "hihat_closed",
@@ -31,22 +31,36 @@ describe("flam grace geometry", () => {
     }));
     const width = measureWidthForNotes(notes, 4);
     expect(width).toBeGreaterThan(360);
-    const mainRadius = 5.8;
-    for (let i = 1; i < notes.length; i++) {
-      const prevX = noteX(notes[i - 1]!.t, 4, width);
+    const mainRadius = 5.5;
+    for (let i = 0; i < notes.length; i++) {
       const currX = noteX(notes[i]!.t, 4, width);
-      const geom = computeFlamGraceGeometry(currX, 66.5, mainRadius);
-      // Grace notehead and slash must remain strictly to the right of the previous notehead/stem.
-      expect(geom.graceX - geom.graceRx).toBeGreaterThan(prevX + mainRadius);
-      expect(geom.slash.x1).toBeGreaterThan(prevX + mainRadius);
-      // Grace notehead must stay separated left of its own main notehead.
-      expect(geom.graceX + geom.graceRx * 0.85).toBeLessThan(currX - 4.8);
+      const geom = computeFlamGraceGeometry(currX, 54.5, mainRadius, { cymbal: true });
+      expect(currX - geom.graceX).toBeGreaterThanOrEqual(8);
+      expect(currX - geom.graceX).toBeLessThanOrEqual(10);
+      expect(flamGraceHasSlashAndSlur(geom)).toBe(true);
+      // Cymbal slur must dip well below the X noteheads to stay clearly visible.
+      expect(geom.slur.cy - geom.mainY).toBeGreaterThan(10);
+      // Grace mini-x must stay clearly separated left of its own main cymbal X (half-width 4.2).
+      expect(geom.graceX + geom.graceRx * 0.74).toBeLessThan(currX - 4.2);
+      if (i > 0) {
+        const prevX = noteX(notes[i - 1]!.t, 4, width);
+        // Grace notehead and slash must remain strictly to the right of the previous notehead.
+        expect(geom.graceX - geom.graceRx).toBeGreaterThan(prevX + mainRadius);
+        expect(geom.slash.x1).toBeGreaterThan(prevX + mainRadius);
+      }
     }
   });
 
-  it("keeps standard measure width unchanged when a measure has no flams", () => {
-    const notes = [0, 0.5, 1, 1.5].map((t) => ({ t, piece: "hihat_closed" }));
-    expect(measureWidthForNotes(notes, 4)).toBe(200);
+  it("keeps standard measure width unchanged when a measure has no flams or only sparse quarter-note flams", () => {
+    const noFlams = [0, 0.5, 1, 1.5].map((t) => ({ t, piece: "hihat_closed" }));
+    expect(measureWidthForNotes(noFlams, 4)).toBe(200);
+    const sparseFlam = [
+      { t: 0, piece: "hihat_closed" },
+      { t: 1, piece: "snare", graceHand: "R" },
+      { t: 2, piece: "hihat_closed" },
+      { t: 3, piece: "snare" },
+    ];
+    expect(measureWidthForNotes(sparseFlam, 4)).toBe(200);
   });
 });
 

@@ -2,12 +2,11 @@ import { SHEET_MEASURE_W } from "./geometry";
 
 /** Standard flam / acciaccatura geometry, shared by Canvas 2D and SVG staff renderers. */
 
-export const FLAM_GRACE_OFFSET_PX = 9.5;
+export const FLAM_GRACE_OFFSET_PX = 10;
 export const FLAM_GRACE_RADIUS_RATIO = 0.56;
 /** Minimum center-to-center distance between a flam note and its preceding neighbor. */
-export const FLAM_MIN_NEIGHBOR_GAP_PX = 28;
-export const FLAM_MIN_MEASURE_W = 240;
-export const FLAM_MAX_MEASURE_W = 508;
+export const FLAM_MIN_NEIGHBOR_GAP_PX = 30;
+export const FLAM_MAX_MEASURE_W = 540;
 
 export type FlamPoint = { x: number; y: number };
 
@@ -41,40 +40,50 @@ export function computeFlamGraceGeometry(
   mainX: number,
   mainY: number,
   mainRadius: number,
-  options?: { offsetPx?: number; stemHeight?: number },
+  options?: { offsetPx?: number; stemHeight?: number; cymbal?: boolean },
 ): FlamGraceGeometry {
   const radius = Math.max(3.2, mainRadius);
   const offset = options?.offsetPx ?? FLAM_GRACE_OFFSET_PX;
+  const cymbal = Boolean(options?.cymbal);
   const graceRx = radius * FLAM_GRACE_RADIUS_RATIO;
   const graceRy = graceRx * 0.76;
   const graceX = mainX - offset;
   const graceY = mainY;
-  const stemX = graceX + graceRx * 0.78;
-  const stemHeight = options?.stemHeight ?? radius * 2.6;
+  const stemX = graceX + graceRx * (cymbal ? 0.68 : 0.78);
+  const stemHeight = options?.stemHeight ?? radius * (cymbal ? 2.85 : 2.6);
   const stemTop = graceY - stemHeight;
-  const stemBottom = graceY - graceRy * 0.2;
+  const stemBottom = graceY - (cymbal ? graceRx * 0.6 : graceRy * 0.2);
   const flag = {
     x: stemX,
     y: stemTop,
-    cx: stemX + graceRx * 1.9,
-    cy: stemTop + stemHeight * 0.22,
-    tipX: stemX + graceRx * 1.25,
-    tipY: stemTop + stemHeight * 0.5,
+    cx: stemX + graceRx * (cymbal ? 1.55 : 1.85),
+    cy: stemTop + stemHeight * 0.18,
+    tipX: stemX + graceRx * (cymbal ? 1.05 : 1.25),
+    tipY: stemTop + stemHeight * 0.44,
   };
   const slash = {
-    x1: stemX - graceRx * 0.95,
-    y1: stemTop + stemHeight * 0.5,
-    x2: stemX + graceRx * 1.7,
-    y2: stemTop + stemHeight * 0.06,
+    x1: stemX - graceRx * (cymbal ? 0.85 : 0.95),
+    y1: stemTop + stemHeight * 0.42,
+    x2: stemX + graceRx * (cymbal ? 1.25 : 1.65),
+    y2: stemTop + stemHeight * 0.05,
   };
-  const slur = {
-    x1: graceX + graceRx * 0.15,
-    y1: graceY + graceRy + 2.4,
-    cx: (graceX + mainX) * 0.5,
-    cy: Math.max(graceY, mainY) + graceRy + radius * 1.35,
-    x2: mainX - radius * 0.38,
-    y2: mainY + graceRy + 2.4,
-  };
+  const slur = cymbal
+    ? {
+        x1: graceX + graceRx * 0.05,
+        y1: graceY + graceRx * 1.3,
+        cx: (graceX + mainX) * 0.5 + 0.5,
+        cy: Math.max(graceY, mainY) + graceRx * 1.3 + radius * 1.9,
+        x2: mainX + radius * 0.08,
+        y2: mainY + graceRx * 1.5,
+      }
+    : {
+        x1: graceX + graceRx * 0.15,
+        y1: graceY + graceRy + 2.2,
+        cx: (graceX + mainX) * 0.5,
+        cy: Math.max(graceY, mainY) + graceRy + radius * 1.5,
+        x2: mainX - radius * 0.3,
+        y2: mainY + graceRy + 2.3,
+      };
   return {
     mainX,
     mainY,
@@ -135,7 +144,7 @@ export function measureWidthForNotes(
   }
   // `noteX` uses 36px left margin + 24px right margin = 60px non-beat width.
   const needed = Math.ceil(requiredUsable + 60);
-  return Math.min(FLAM_MAX_MEASURE_W, Math.max(baseWidth, FLAM_MIN_MEASURE_W, needed));
+  return Math.min(FLAM_MAX_MEASURE_W, Math.max(baseWidth, needed));
 }
 
 /** Uniform measure width across all bars in a score so systems stay vertically aligned. */
