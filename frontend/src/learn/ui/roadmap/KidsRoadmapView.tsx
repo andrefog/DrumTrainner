@@ -273,9 +273,8 @@ export function KidsRoadmapView({
         </svg>
 
         <div className="kids-rm-header-left">
-          <button type="button" className="kids-jelly-btn kids-rm-back" onClick={onClose}>
-            <ArrowLeftIcon size={16} />
-            <span>{COPY.trail.close}</span>
+          <button type="button" className="kids-jelly-btn kids-rm-back icon-action-btn" aria-label={COPY.trail.close} title={COPY.trail.close} onClick={onClose}>
+            <ArrowLeftIcon size={18} />
           </button>
 
           <div className="kids-rm-profile">

@@ -9,6 +9,7 @@ import {
 import { playMascotArt, playMascotLabel, playMascotName } from "../../ui/mascot/art";
 import { resolveMascotForSession, type MascotChoice } from "../../ui/mascot/mood";
 import { COPY } from "../copy";
+import { CloseIcon } from "../../ui/toolIcons";
 import type { RewardEvent } from "../rewards";
 import type { Unit } from "../types";
 import { buildPartySummary, type PartyStickerItem } from "./partyModel";
@@ -415,10 +416,10 @@ export function PartyView({
             className={`party-close-btn is-${themeDef.shape.buttonStyle}`}
             data-testid="party-close-btn"
             onClick={onClose}
+            aria-label={COPY.trail.close}
+            title={COPY.trail.close}
           >
-            {themeDef.shape.buttonStyle === "glossy-3d" ? <span aria-hidden="true">🥢</span> : null}
-            <span>{COPY.trail.close}</span>
-            {themeDef.shape.buttonStyle === "glossy-3d" ? <span aria-hidden="true">🥢</span> : null}
+            <CloseIcon />
           </button>
         </footer>
       </div>

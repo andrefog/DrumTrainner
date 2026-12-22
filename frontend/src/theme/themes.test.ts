@@ -38,6 +38,9 @@ describe("central theme registry & design tokens", () => {
       expect(theme.highway.trackBg).toBeTruthy();
       expect(theme.highway.hitLine).toBeTruthy();
       expect(theme.decorations.particleColors.length).toBeGreaterThanOrEqual(3);
+      expect(theme.scrollbar.track.trim().length).toBeGreaterThan(0);
+      expect(theme.scrollbar.thumb.trim().length).toBeGreaterThan(0);
+      expect(theme.scrollbar.thumbHover.trim().length).toBeGreaterThan(0);
 
       // Every canonical drum voice must be explicitly mapped in highway.voices
       for (const voice of CANONICAL_HIGHWAY_VOICES) {
@@ -96,6 +99,7 @@ describe("central theme registry & design tokens", () => {
     const fakeRoot = {
       dataset,
       style: {
+        colorScheme: "",
         setProperty(name: string, value: string) {
           props.set(name, value);
         },
@@ -110,6 +114,8 @@ describe("central theme registry & design tokens", () => {
     expect(dataset.buttonStyle).toBe("glossy-3d");
     expect(dataset.backdrop).toBe("sparkles-hearts");
     expect(dataset.experienceMode).toBe("adult");
+    expect(fakeRoot.style.colorScheme).toBe("light");
+    expect(props.get("color-scheme")).toBe("light");
 
     const expectedVars = themeCssVariables(pink);
     expect(props.get("--dt-bg-app")).toBe(pink.surface.appBg);
@@ -121,7 +127,39 @@ describe("central theme registry & design tokens", () => {
     expect(props.get("--dt-staff-line")).toBe(pink.staff.lineColor);
     expect(props.get("--dt-highway-hitline")).toBe(pink.highway.hitLine);
     expect(props.get("--dt-judge-platinum")).toBe(pink.judgement.platinum);
-    expect(props.size).toBe(Object.keys(expectedVars).length);
+    expect(props.get("--dt-scrollbar-track")).toBe(pink.scrollbar.track);
+    expect(props.get("--dt-scrollbar-thumb")).toBe(pink.scrollbar.thumb);
+    expect(props.get("--dt-scrollbar-thumb-hover")).toBe(pink.scrollbar.thumbHover);
+    expect(props.get("--dt-scrollbar-size")).toBe(pink.scrollbar.size);
+    expect(props.size).toBe(Object.keys(expectedVars).length + 1);
+  });
+
+  it("defines non-empty scrollbar tokens on every registered theme and injects color-scheme", () => {
+    for (const theme of getAllThemes()) {
+      expect(theme.scrollbar.track.trim().length, `${theme.id} scrollbar.track`).toBeGreaterThan(0);
+      expect(theme.scrollbar.thumb.trim().length, `${theme.id} scrollbar.thumb`).toBeGreaterThan(0);
+      expect(theme.scrollbar.thumbHover.trim().length, `${theme.id} scrollbar.thumbHover`).toBeGreaterThan(0);
+      expect(theme.scrollbar.size).toBe("8px");
+
+      const dataset: Record<string, string | undefined> = {};
+      const props = new Map<string, string>();
+      const fakeRoot = {
+        dataset,
+        style: {
+          colorScheme: "",
+          setProperty(name: string, value: string) {
+            props.set(name, value);
+          },
+        },
+      };
+      applyThemeToRoot(theme, fakeRoot);
+      expect(fakeRoot.style.colorScheme).toBe(theme.colorScheme);
+      expect(props.get("color-scheme")).toBe(theme.colorScheme);
+      expect(props.get("--dt-scrollbar-track")).toBe(theme.scrollbar.track);
+      expect(props.get("--dt-scrollbar-thumb")).toBe(theme.scrollbar.thumb);
+      expect(props.get("--dt-scrollbar-thumb-hover")).toBe(theme.scrollbar.thumbHover);
+      expect(props.get("--dt-scrollbar-size")).toBe("8px");
+    }
   });
 
   it("migrates legacy localStorage profiles to decoupled { experienceMode, themeId } without losing progress", () => {

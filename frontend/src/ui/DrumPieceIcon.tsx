@@ -453,6 +453,13 @@ function HiHatGlyph({ color, isOpen }: { color: string; isOpen: boolean }) {
           <path d="M 17 27 Q 11 33 16 41" />
         </g>
       ) : null}
+      {/* Standard open hi-hat "o" mark so Chimbal aberto is unmistakable at dock size. */}
+      {isOpen ? (
+        <circle cx="78" cy="16" r="7" fill="#FFFFFF" stroke={OUTLINE} strokeWidth="2.4" />
+      ) : null}
+      {isOpen ? (
+        <circle cx="78" cy="16" r="3.4" fill="none" stroke={OUTLINE} strokeWidth="2.2" />
+      ) : null}
     </g>
   );
 }

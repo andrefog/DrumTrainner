@@ -1,6 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import { ThemeBackdrop } from "../theme/ThemeBackdrop";
 import { useTheme } from "../theme/useTheme";
+import {
+  BackIcon,
+  CopyEditIcon,
+  ExportIcon,
+  ImportIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  TrashIcon,
+} from "../ui/toolIcons";
+import { LoopIcon } from "../ui/transportIcons";
 import { downloadChart } from "./chartIo";
 import { GeminiKeyModal } from "./GeminiKeyModal";
 import { hasGeminiApiKey } from "./geminiKeyStorage";
@@ -91,18 +102,18 @@ export function MySongsLibrary({
     <div className="studio-screen studio-library" data-screen="studio-library" data-experience-mode={experienceMode}>
       <ThemeBackdrop theme={theme} variant="gameplay" />
       <header className="studio-top">
-        <button type="button" className="studio-btn" onClick={onClose}>
-          ← Voltar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Voltar" title="Voltar" onClick={onClose}>
+          <BackIcon />
         </button>
         <h1>{isKids ? "Minhas Músicas" : "Estúdio · Minhas Músicas"}</h1>
       </header>
 
       <div className="studio-actions">
-        <button type="button" className="studio-btn is-primary" onClick={onCreate}>
-          + Nova música
+        <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Adicionar música" title="Adicionar música" onClick={onCreate}>
+          <PlusIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
-          Importar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Importar" title="Importar" onClick={() => fileRef.current?.click()}>
+          <ImportIcon />
         </button>
         <button type="button" className="studio-btn" onClick={openImageImport}>
           Importar imagem de partitura
@@ -166,11 +177,11 @@ export function MySongsLibrary({
         {visible.length === 0 ? (
           <div className="studio-empty-state">
             <p>Nenhuma música sua ainda. Crie do zero, grave na bateria ou importe um arquivo.</p>
-            <button type="button" className="studio-btn is-primary" onClick={onCreate}>
-              + Nova música
+            <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Adicionar música" title="Adicionar música" onClick={onCreate}>
+              <PlusIcon />
             </button>
-            <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
-              Importar
+            <button type="button" className="studio-btn studio-icon-btn" aria-label="Importar" title="Importar" onClick={() => fileRef.current?.click()}>
+              <ImportIcon />
             </button>
           </div>
         ) : null}
@@ -206,13 +217,15 @@ export function MySongsLibrary({
           <p>Excluir “{pendingDelete.title}”? Esta ação não pode ser desfeita.</p>
           <button
             type="button"
-            className="studio-btn is-danger"
+            className="studio-btn studio-icon-btn is-danger"
+            aria-label="Excluir"
+            title="Excluir"
             onClick={() => {
               onDelete(pendingDelete);
               setPendingDelete(null);
             }}
           >
-            Excluir
+            <TrashIcon />
           </button>
           <button type="button" className="studio-btn" onClick={() => setPendingDelete(null)}>
             Cancelar
@@ -259,25 +272,25 @@ function SongCard({
         </p>
       ) : null}
       <div className="studio-card-actions">
-        <button type="button" className="studio-btn" onClick={() => onPlay(song, false)}>
-          Tocar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Tocar" title="Tocar" onClick={() => onPlay(song, false)}>
+          <PlayIcon />
         </button>
-        <button type="button" className="studio-btn" onClick={() => onPlay(song, true)}>
-          Treinar em loop
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Treinar em loop" title="Treinar em loop" onClick={() => onPlay(song, true)}>
+          <LoopIcon size={18} />
         </button>
         {canEditSongInPlace(profile, song) ? (
-          <button type="button" className="studio-btn" onClick={() => onEdit(song)}>
-            Editar
+          <button type="button" className="studio-btn studio-icon-btn" aria-label="Editar" title="Editar" onClick={() => onEdit(song)}>
+            <PencilIcon />
           </button>
         ) : null}
         {canForkToAdjust(profile, song) ? (
-          <button type="button" className="studio-btn" onClick={() => onFork(song)}>
-            Editar cópia
+          <button type="button" className="studio-btn studio-icon-btn" aria-label="Editar cópia" title="Editar cópia" onClick={() => onFork(song)}>
+            <CopyEditIcon />
           </button>
         ) : null}
         {canExportSong(profile, song) ? (
-          <button type="button" className="studio-btn" onClick={() => downloadChart(song.chart)}>
-            Exportar JSON
+          <button type="button" className="studio-btn studio-icon-btn" aria-label="Exportar JSON" title="Exportar JSON" onClick={() => downloadChart(song.chart)}>
+            <ExportIcon />
           </button>
         ) : null}
         {canManageSong(profile, song) ? (
@@ -285,8 +298,8 @@ function SongCard({
             <button type="button" className="studio-btn" onClick={() => onToggleVisibility(song)}>
               Alternar Privada/Pública
             </button>
-            <button type="button" className="studio-btn is-danger" onClick={onDelete}>
-              Excluir
+            <button type="button" className="studio-btn studio-icon-btn is-danger" aria-label="Excluir" title="Excluir" onClick={onDelete}>
+              <TrashIcon />
             </button>
           </>
         ) : null}

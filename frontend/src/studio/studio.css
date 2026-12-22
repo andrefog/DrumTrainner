@@ -77,6 +77,19 @@
   cursor: not-allowed;
 }
 
+.studio-btn.studio-icon-btn,
+.icon-action-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
 .studio-banner,
 .studio-error,
 .studio-empty,

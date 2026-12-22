@@ -113,7 +113,7 @@ export function KidsDrillsView({
       {/* Compact Edge-to-Edge Header */}
       <header className="kids-drills-header">
         <div className="kids-drills-header-inner">
-          <button type="button" className="kids-drills-back" aria-label="Voltar" onClick={onBack}>
+          <button type="button" className="kids-drills-back" aria-label="Voltar" title="Voltar" onClick={onBack}>
             <span aria-hidden="true">←</span>
           </button>
 

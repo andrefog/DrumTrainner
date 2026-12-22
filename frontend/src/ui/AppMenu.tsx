@@ -10,6 +10,7 @@ import type { MenuCardIconId } from "./menuCardIcons";
 import { SongSearch } from "./SongSearch";
 import { FavoriteStarIcon, SongShelfPanel, type ShelfTab } from "./SongShelfPanel";
 import { ThemePickerButton } from "./ThemePickerButton";
+import { BackIcon } from "./toolIcons";
 
 const CHART_ACCEPT = ".sng,.chart,.mid,.midi,.zip,.json,.ini";
 
@@ -279,10 +280,12 @@ export function AppMenu({
             <div className="menu-subview-head">
               <button
                 type="button"
-                className="menu-back-btn candy-pill-white"
+                className="menu-back-btn candy-pill-white icon-action-btn"
+                aria-label="Voltar"
+                title="Voltar"
                 onClick={() => setSubview("root")}
               >
-                ← Voltar
+                <BackIcon />
               </button>
               <span className="menu-subview-title">Configurações</span>
               <span className="menu-adult-badge">Adulto</span>

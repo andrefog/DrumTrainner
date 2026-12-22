@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { CloseIcon } from "./toolIcons";
 
 type Props = {
   title: string;
@@ -27,8 +28,8 @@ export function Modal({ title, onClose, children }: Props) {
       >
         <div className="modal-head">
           <h2>{title}</h2>
-          <button type="button" className="btn" onClick={onClose}>
-            Fechar
+          <button type="button" className="btn icon-action-btn" aria-label="Fechar" title="Fechar" onClick={onClose}>
+            <CloseIcon />
           </button>
         </div>
         {children}

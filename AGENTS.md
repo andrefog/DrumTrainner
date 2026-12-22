@@ -61,3 +61,20 @@ Whenever the user asks to run git for pending changes, ALWAYS execute this exact
 - Every theme must define explicit `controls.*` contrast tokens (`primaryBg/Text`, `secondaryBg/Text/Border`, `songPillBg/Text/Border`, `tabActive/Inactive`) with WCAG AA contrast (`>= 4.5:1`).
 - `ThemeBackdrop` uses `variant="gameplay"` (clean gradient/subtle grid, zero buntings/flags behind the toolbar, clean sheet music paper) vs. `variant="celebration"` (festive decorations reserved exclusively for celebration/rest modals).
 - All theme pickers are rendered dynamically from `getAllThemes()`; adding a new theme requires zero `if (themeId === ...)` branches in components.
+
+## Permanent Gameplay Shell, Scrollbars & Icon-First UI
+
+### 1. Main Gameplay Viewport Lock (Zero Outer Scroll)
+- The main gameplay screen is always locked to the viewport: `html, body, #root` use `height: 100%; margin: 0; overflow: hidden`, and the gameplay root (`#app` / `.play-shell`) stays within `100dvh` with `overflow: hidden`.
+- Intermediate flex/grid panes (central stage, 3D/2D highway, staff panel) must set `min-height: 0; min-width: 0` so content cannot push the page past the viewport.
+- Outer page scrollbars are forbidden on desktop and tablet gameplay viewports. Scrolling is allowed only inside explicit regions (staff content, song/unit lists, modals, studio library).
+
+### 2. Theme-Aware Scrollbars
+- Every `ThemeDefinition` must declare `scrollbar.track`, `scrollbar.thumb`, `scrollbar.thumbHover`, and `scrollbar.size` (`'8px'`).
+- `applyThemeToRoot` injects `color-scheme` plus `--dt-scrollbar-track`, `--dt-scrollbar-thumb`, `--dt-scrollbar-thumb-hover`, and `--dt-scrollbar-size`.
+- All overflow regions use those tokens (WebKit pill styling; Firefox `scrollbar-width` / `scrollbar-color` inside `@supports not selector(::-webkit-scrollbar)`). The staff scroller uses `overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable`.
+
+### 3. Icon-First UI
+- DrumTrainner is kids-first: communicate with clear icons. Keep visible text only when an icon cannot carry the meaning (song title, artist/profile name, BPM/score/bar numbers, section/lesson titles, explanatory modal copy).
+- Every icon-only button MUST expose a PT-BR `aria-label` and `title` tooltip and keep a touch target of at least `44px`.
+- Do not render two identical or ambiguous icons for different actions (for example two pencils, or two similar sheet/page glyphs). Distinct actions need distinct icons and distinct PT-BR labels.

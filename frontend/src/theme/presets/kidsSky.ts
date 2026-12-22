@@ -115,6 +115,12 @@ export const KIDS_SKY_THEME: ThemeDefinition = {
     particleColors: ["#facc15", "#fb7185", "#38bdf8", "#a855f7", "#34d399", "#f97316"],
     mascotFrameStyle: "cloud-bubble",
   },
+  scrollbar: {
+    track: "#bae6fd",
+    thumb: "#0284c7",
+    thumbHover: "#0369a1",
+    size: "8px",
+  },
   legacyTokens: {
     bg: "#e7f6ff",
     text: "#10243f",

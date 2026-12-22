@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
-import { CollapseIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StopIcon } from "./toolIcons";
+import { CopyEditIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StaffPanelIcon, StopIcon } from "./toolIcons";
 import { HandsIcon, LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
@@ -119,8 +119,8 @@ export function PlayTopBar({
               </button>
             ) : null}
             {canForkCopy && onForkCopy ? (
-              <button type="button" className="song-edit" aria-label="Editar cópia" title="Editar cópia" onClick={onForkCopy}>
-                <PencilIcon />
+              <button type="button" className="song-edit" aria-label="Editar cópia no Estúdio" title="Editar cópia no Estúdio" onClick={onForkCopy}>
+                <CopyEditIcon />
               </button>
             ) : null}
           </div>
@@ -216,7 +216,7 @@ export function PlayTopBar({
               aria-pressed={scoreOpen}
               onClick={onToggleScore}
             >
-              <CollapseIcon />
+              <StaffPanelIcon />
             </button>
           ) : null}
         </div>

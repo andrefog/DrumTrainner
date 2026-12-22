@@ -167,5 +167,12 @@ export interface ThemeDefinition {
     readonly particleColors: readonly string[];
     readonly mascotFrameStyle: ThemeMascotFrameStyle;
   };
+  /** Theme-aware scrollbar colors for every overflow region (staff, modals, lists, studio). */
+  readonly scrollbar: {
+    readonly track: string;
+    readonly thumb: string;
+    readonly thumbHover: string;
+    readonly size: string;
+  };
   readonly legacyTokens: ThemeTokens;
 }

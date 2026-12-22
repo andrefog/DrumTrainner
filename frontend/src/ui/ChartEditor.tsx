@@ -6,6 +6,7 @@ import type { PieceColors } from "../pieces/colors";
 import type { Song } from "../song/types";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { ExerciseForm } from "./ExerciseForm";
+import { BackIcon } from "./toolIcons";
 
 type Props = {
   source: Song | null;
@@ -42,8 +43,8 @@ export function ChartEditor({ source, backingUrl, canKeepAudio, colors, onClose,
     <div className="editor-shell">
       <header className="editor-top">
         <div className="brand">Editor de chart</div>
-        <button type="button" className="btn" onClick={onClose}>
-          Voltar ao treino
+        <button type="button" className="btn icon-action-btn" aria-label="Voltar ao treino" title="Voltar ao treino" onClick={onClose}>
+          <BackIcon />
         </button>
       </header>
       <div className="editor-modes" role="group" aria-label="Como começar">

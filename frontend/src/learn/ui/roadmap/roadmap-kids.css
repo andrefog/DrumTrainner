@@ -168,8 +168,11 @@
 .kids-rm-back {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
   border-radius: 999px;
   background: var(--dt-card-bg, #ffffff);
   color: var(--dt-text-primary, #334155);

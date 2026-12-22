@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CloseIcon, SaveIcon, TrashIcon } from "../ui/toolIcons";
 import { clearGeminiApiKey, hasGeminiApiKey, readGeminiApiKey, saveGeminiApiKey } from "./geminiKeyStorage";
 
 export function GeminiKeyModal({
@@ -70,16 +71,16 @@ export function GeminiKeyModal({
         </p>
       ) : null}
       <div className="studio-actions">
-        <button type="button" className="studio-btn is-primary" onClick={handleSave}>
-          Salvar chave
+        <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Salvar chave" title="Salvar chave" onClick={handleSave}>
+          <SaveIcon />
         </button>
         {saved ? (
-          <button type="button" className="studio-btn is-danger" onClick={handleRemove}>
-            Remover chave
+          <button type="button" className="studio-btn studio-icon-btn is-danger" aria-label="Remover chave" title="Remover chave" onClick={handleRemove}>
+            <TrashIcon />
           </button>
         ) : null}
-        <button type="button" className="studio-btn" onClick={onClose}>
-          Fechar
+        <button type="button" className="studio-btn studio-icon-btn" aria-label="Fechar" title="Fechar" onClick={onClose}>
+          <CloseIcon />
         </button>
       </div>
     </div>

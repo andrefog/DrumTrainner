@@ -38,6 +38,200 @@ export function HighwayIcon() {
   );
 }
 
+/** Perspective 3D highway trapezoid. */
+export function PerspectiveHighwayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M8 4h8l5 16H3L8 4z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M10.2 8h3.6M9.2 13h5.6M8 18h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Flat 2D highway lanes. */
+export function FlatHighwayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M9.3 4v16M14.7 4v16" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="6.7" cy="9" r="1.3" fill="currentColor" />
+      <circle cx="12" cy="14" r="1.3" fill="currentColor" />
+      <circle cx="17.3" cy="11" r="1.3" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Five-line staff with a note, used for sheet-only view. */
+export function FiveLineStaffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M3.5 6.5h17M3.5 9.5h17M3.5 12.5h17M3.5 15.5h17M3.5 18.5h17" stroke="currentColor" strokeWidth="1.35" />
+      <ellipse cx="9" cy="15.5" rx="2.4" ry="1.8" fill="currentColor" />
+      <path d="M11.3 15.5V6.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Compact one-line rhythm strip. */
+export function CompactStaffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3" y="9" width="18" height="6" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="8" cy="12" r="1.5" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+      <circle cx="16" cy="12" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Expanded full staff / grid. */
+export function ExpandedStaffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M6 8h12M6 11h12M6 14h12M6 17h12" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="9.5" cy="14" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Show or hide the auxiliary staff panel beside the highway. */
+export function StaffPanelIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="3" y="4.5" width="8.5" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="13" y="4.5" width="8" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M15 9h4M15 12h4M15 15h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Collapse the open staff panel. */
+export function CollapsePanelIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M14.5 6.5L9 12l5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M18 5.5v13" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Fork / copy-edit a song into Estúdio. */
+export function CopyEditIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <rect x="7.5" y="3.5" width="11" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="4.5" y="7.5" width="11" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M8 16.2V18h1.8L15 12.8 13.2 11 8 16.2z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M15 5.5L8.5 12 15 18.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function CloseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M5 4.5h11.5L19.5 8v11.5H5z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M8 4.5v5h7v-5M8 19.5v-6h8v6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+export function UndoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M8 8H5.5V5.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5.8 8A7 7 0 1 1 7 17.2" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function RedoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M16 8h2.5V5.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M18.2 8A7 7 0 1 0 17 17.2" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function ExportIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M12 4.5v10" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M8.2 8.2L12 4.5l3.8 3.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 14.5v4.5h14v-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ImportIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M12 14.5v-10" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path d="M8.2 10.8L12 14.5l3.8-3.7" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 14.5v4.5h14v-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function DuplicateIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="8" y="4" width="11" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <rect x="5" y="7" width="11" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function ClearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M5 7h14M9.5 7V5.5h5V7M8 7l.8 12h6.4L16 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M5 7.5h14M9 7.5V5.5h6v2M8 7.5l.7 12h6.6l.7-12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M10.2 11v5.5M13.8 11v5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function RecordIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <circle cx="12" cy="12" r="6.2" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function LanesIcon() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">

@@ -4,6 +4,7 @@ import type { SessionSnapshot } from "../session";
 import { Badge } from "./Badge";
 import { Mascot } from "./Mascot";
 import { Stars } from "./Stars";
+import { CloseIcon } from "../../ui/toolIcons";
 import type { TrailModel } from "./trail";
 
 export type TrailPane = "path" | "medals" | "stickers";
@@ -30,8 +31,8 @@ export function TrailMap({
   return (
     <div className="learn-home" data-pane={pane}>
       <header className="learn-top">
-        <button type="button" className="learn-chip" onClick={onClose}>
-          {COPY.trail.close}
+        <button type="button" className="learn-chip icon-action-btn" aria-label={COPY.trail.close} title={COPY.trail.close} onClick={onClose}>
+          <CloseIcon />
         </button>
         <span className="mascot-wrap">
           <Mascot mood="idle" />
