@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
-import { CopyEditIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StaffPanelIcon, StopIcon } from "./toolIcons";
+import { BackIcon, CopyEditIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StaffPanelIcon, StopIcon } from "./toolIcons";
 import { HandsIcon, LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
@@ -40,6 +40,7 @@ export function PlayTopBar({
   onMenu,
   onEdit,
   onForkCopy,
+  onReturnToEditor,
   onPlay,
   onStop,
   onLoop,
@@ -78,6 +79,7 @@ export function PlayTopBar({
   onMenu: () => void;
   onEdit: () => void;
   onForkCopy?: () => void;
+  onReturnToEditor?: () => void;
   onPlay: () => void;
   onStop: () => void;
   onLoop: (marks: LoopMarks, error: string) => void;
@@ -95,6 +97,17 @@ export function PlayTopBar({
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
         </button>
+        {onReturnToEditor ? (
+          <button
+            type="button"
+            className="round-btn"
+            aria-label="Voltar ao editor"
+            title="Voltar ao editor"
+            onClick={onReturnToEditor}
+          >
+            <BackIcon />
+          </button>
+        ) : null}
         <div className="song-stack">
           <div className="song-pill">
             <button type="button" className="song-pill-main" title={title} onClick={onMenu}>

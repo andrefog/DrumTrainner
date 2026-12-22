@@ -25,10 +25,11 @@ import { MISSING_GEMINI_KEY_MESSAGE, geminiHttpErrorMessage, parseGeminiVisionTe
 const profile: StudioProfile = { id: "p1", name: "Ana", experienceMode: "adult", themeId: "studio-light" };
 
 describe("studio upgrades", () => {
-  it("keeps official songs out of Minhas Músicas until they are forked and saved", () => {
-    const songs = buildLibrarySongs([], profile, "adult", false);
-    expect(songs.every((song) => !song.official)).toBe(true);
-    expect(songs).toHaveLength(0);
+  it("excludes official songs and locked Apex Strike from the default Estúdio catalog", () => {
+    const defaultList = buildLibrarySongs([], profile, "adult");
+    expect(defaultList).toHaveLength(0);
+    expect(defaultList.every((song) => !song.official)).toBe(true);
+    expect(defaultList.some((song) => song.title.includes("Apex Strike"))).toBe(false);
   });
 
   it("builds a copy-on-save draft from a practice passage", () => {

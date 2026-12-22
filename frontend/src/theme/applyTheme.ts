@@ -46,6 +46,10 @@ export function themeCssVariables(theme: ThemeDefinition): Record<string, string
     "--dt-ctrl-tab-active-text": theme.controls.tabActiveText,
     "--dt-ctrl-tab-inactive-bg": theme.controls.tabInactiveBg,
     "--dt-ctrl-tab-inactive-text": theme.controls.tabInactiveText,
+    "--dt-controls-tab-active-bg": theme.controls.tabActiveBg,
+    "--dt-controls-tab-active-text": theme.controls.tabActiveText,
+    "--dt-controls-tab-inactive-bg": theme.controls.tabInactiveBg,
+    "--dt-controls-tab-inactive-text": theme.controls.tabInactiveText,
 
     "--dt-radius-card": theme.shape.cardRadius,
     "--dt-radius-button": theme.shape.buttonRadius,

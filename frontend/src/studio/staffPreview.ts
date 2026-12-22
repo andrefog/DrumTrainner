@@ -1,4 +1,7 @@
+import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
+import { drawFlamGraceNote } from "../notation/flamDraw";
 import { formatHandLabel, isFootPiece } from "../notation/sticking";
+import { DEFAULT_COLORS } from "../pieces/colors";
 import { staffY } from "../render/staffDraw";
 import type { ThemeDefinition } from "../theme/types";
 import type { Note } from "../types/score";
@@ -14,14 +17,20 @@ export type StudioStaffDrawInput = {
   theme: ThemeDefinition;
   playheadBeat: number | null;
   showSticking: boolean;
+  colored?: boolean;
 };
+
+function noteColor(note: Note, theme: ThemeDefinition, colored: boolean): string {
+  if (!colored) return theme.staff.noteheadColor;
+  return DEFAULT_COLORS[note.piece] ?? theme.staff.noteheadColor;
+}
 
 /**
  * Live 5-line staff for the active editor bar.
  * Colors come only from the in-memory ThemeDefinition (never getComputedStyle).
  */
 export function drawStudioStaff(input: StudioStaffDrawInput): void {
-  const { ctx, width, height, notes, beats, theme, playheadBeat, showSticking } = input;
+  const { ctx, width, height, notes, beats, theme, playheadBeat, showSticking, colored = false } = input;
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = theme.staff.paperBg;
   ctx.fillRect(0, 0, width, height);
@@ -67,13 +76,24 @@ export function drawStudioStaff(input: StudioStaffDrawInput): void {
     ctx.stroke();
   }
 
+  const beamNotes: BeamableNote[] = [];
+
   for (const note of notes) {
     const x = xForBeat(note.t);
     const y = staffY(note.piece, staffTop, gap);
     const cymbal = CYMBAL_VOICES.has(note.piece);
-    ctx.strokeStyle = theme.staff.noteheadColor;
-    ctx.fillStyle = theme.staff.noteheadColor;
+    const color = noteColor(note, theme, colored);
+    const stemDown = note.piece === "kick";
+    const stemX = stemDown ? x - 5 : x + 5;
+    const stemTop = stemDown ? y + gap * 2.4 : y - gap * 2.4;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
     ctx.lineWidth = 1.6;
+
+    if (note.graceHand && note.piece !== "kick") {
+      drawFlamGraceNote(ctx, x, y, 5.4, color, { cymbal, stemHeight: gap * 2.1 });
+    }
+
     if (cymbal) {
       ctx.beginPath();
       ctx.moveTo(x - 5, y - 5);
@@ -87,15 +107,43 @@ export function drawStudioStaff(input: StudioStaffDrawInput): void {
       ctx.fill();
     }
     ctx.beginPath();
-    ctx.moveTo(x + 5, y);
-    ctx.lineTo(x + 5, y - gap * 2.4);
+    ctx.moveTo(stemX, y);
+    ctx.lineTo(stemX, stemTop);
     ctx.stroke();
+
+    beamNotes.push({
+      t: note.t,
+      voice: note.piece,
+      x,
+      stemX,
+      stemTop,
+      stemDown,
+    });
 
     if (showSticking && note.hand && !isFootPiece(note.piece) && note.piece !== "kick") {
       ctx.fillStyle = note.hand === "R" ? theme.staff.stickingR : theme.staff.stickingL;
       ctx.font = "700 11px Trebuchet MS, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(formatHandLabel(note.hand), x, staffTop + 4 * gap + 16);
+      ctx.fillText(formatHandLabel(note.hand), x, Math.max(12, y - gap * 1.55));
+    }
+  }
+
+  ctx.strokeStyle = theme.staff.noteheadColor;
+  ctx.lineWidth = 2.4;
+  for (const group of groupBeamsByBeat(beamNotes, span)) {
+    const first = group.notes[0];
+    const last = group.notes[group.notes.length - 1];
+    if (!first || !last) continue;
+    ctx.beginPath();
+    ctx.moveTo(first.stemX, first.stemTop);
+    ctx.lineTo(last.stemX, last.stemTop);
+    ctx.stroke();
+    if (group.levels === 2) {
+      const offset = first.stemDown ? -4 : 4;
+      ctx.beginPath();
+      ctx.moveTo(first.stemX, first.stemTop + offset);
+      ctx.lineTo(last.stemX, last.stemTop + offset);
+      ctx.stroke();
     }
   }
 }

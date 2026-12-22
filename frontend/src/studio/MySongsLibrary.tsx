@@ -11,15 +11,14 @@ import {
   PlusIcon,
   TrashIcon,
 } from "../ui/toolIcons";
-import { LoopIcon } from "../ui/transportIcons";
+import { LoopIcon, NoteIcon } from "../ui/transportIcons";
 import { downloadChart } from "./chartIo";
 import { GeminiKeyModal } from "./GeminiKeyModal";
 import { hasGeminiApiKey } from "./geminiKeyStorage";
 import { isSheetImageFile } from "./importFile";
+import { libraryEditButtonState, resolveLibraryEditMode } from "./libraryEdit";
 import {
-  canEditSongInPlace,
   canExportSong,
-  canForkToAdjust,
   canManageSong,
 } from "./permissions";
 import {
@@ -77,9 +76,26 @@ export function MySongsLibrary({
   const [pendingDelete, setPendingDelete] = useState<LibrarySong | null>(null);
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [pendingImage, setPendingImage] = useState<File | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const isKids = experienceMode === "kids";
 
   const visible = useMemo(() => songs, [songs]);
+  const selectedSongs = useMemo(
+    () => visible.filter((song) => selectedIds.includes(song.id)),
+    [visible, selectedIds],
+  );
+  const editState = libraryEditButtonState(profile, selectedSongs);
+
+  function toggleSelected(songId: string) {
+    setSelectedIds((current) => (current.includes(songId) ? current.filter((id) => id !== songId) : [...current, songId]));
+  }
+
+  function editSelected() {
+    if (!editState.enabled || selectedSongs.length !== 1) return;
+    const song = selectedSongs[0];
+    if (editState.mode === "edit") onEdit(song);
+    else onFork(song);
+  }
 
   async function handleFile(file: File) {
     if (isSheetImageFile(file) && !hasGeminiApiKey()) {
@@ -112,6 +128,16 @@ export function MySongsLibrary({
         <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Adicionar música" title="Adicionar música" onClick={onCreate}>
           <PlusIcon />
         </button>
+        <button
+          type="button"
+          className="studio-btn studio-icon-btn"
+          aria-label="Editar"
+          title={editState.title}
+          disabled={!editState.enabled}
+          onClick={editSelected}
+        >
+          <PencilIcon />
+        </button>
         <button type="button" className="studio-btn studio-icon-btn" aria-label="Importar" title="Importar" onClick={() => fileRef.current?.click()}>
           <ImportIcon />
         </button>
@@ -121,8 +147,8 @@ export function MySongsLibrary({
         <button type="button" className="studio-btn" onClick={() => setKeyModalOpen(true)}>
           Configurar chave
         </button>
-        <label className="studio-inline">
-          Importar como
+        <label className="studio-inline studio-import-visibility">
+          <span>Importar como</span>
           <select value={importVisibility} onChange={(event) => setImportVisibility(event.target.value as SongVisibility)}>
             <option value="private">Privada</option>
             <option value="public">Pública</option>
@@ -175,14 +201,23 @@ export function MySongsLibrary({
 
       <div className="studio-cards">
         {visible.length === 0 ? (
-          <div className="studio-empty-state">
-            <p>Nenhuma música sua ainda. Crie do zero, grave na bateria ou importe um arquivo.</p>
-            <button type="button" className="studio-btn studio-icon-btn is-primary" aria-label="Adicionar música" title="Adicionar música" onClick={onCreate}>
-              <PlusIcon />
-            </button>
-            <button type="button" className="studio-btn studio-icon-btn" aria-label="Importar" title="Importar" onClick={() => fileRef.current?.click()}>
-              <ImportIcon />
-            </button>
+          <div className="studio-empty-state" role="status">
+            <span className="studio-empty-icon" aria-hidden="true">
+              <NoteIcon size={28} />
+            </span>
+            <p className="studio-empty-copy">
+              Nenhuma música salva ainda. Crie do zero, edite uma música do jogo ou importe um arquivo.
+            </p>
+            <div className="studio-empty-actions">
+              <button type="button" className="studio-btn is-primary" onClick={onCreate}>
+                <PlusIcon />
+                <span>Nova música</span>
+              </button>
+              <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
+                <ImportIcon />
+                <span>Importar JSON</span>
+              </button>
+            </div>
           </div>
         ) : null}
         {visible.map((song) => (
@@ -190,6 +225,8 @@ export function MySongsLibrary({
             key={song.id}
             song={song}
             profile={profile}
+            selected={selectedIds.includes(song.id)}
+            onToggleSelected={() => toggleSelected(song.id)}
             onPlay={onPlay}
             onEdit={onEdit}
             onFork={onFork}
@@ -239,6 +276,8 @@ export function MySongsLibrary({
 function SongCard({
   song,
   profile,
+  selected,
+  onToggleSelected,
   onPlay,
   onEdit,
   onFork,
@@ -247,6 +286,8 @@ function SongCard({
 }: {
   song: LibrarySong;
   profile: StudioProfile;
+  selected: boolean;
+  onToggleSelected: () => void;
   onPlay: (song: LibrarySong, loop: boolean) => void;
   onEdit: (song: LibrarySong) => void;
   onFork: (song: LibrarySong) => void;
@@ -254,8 +295,19 @@ function SongCard({
   onDelete: () => void;
 }) {
   const ownedByOther = !song.official && song.ownerProfileId !== profile.id;
+  const editMode = resolveLibraryEditMode(profile, song);
   return (
-    <article className="studio-card">
+    <article className={`studio-card${selected ? " is-selected" : ""}`}>
+      <label className="studio-card-select">
+        <input
+          type="checkbox"
+          checked={selected}
+          aria-label={`Selecionar ${song.title}`}
+          title={`Selecionar ${song.title}`}
+          onChange={onToggleSelected}
+        />
+        <span>Selecionar</span>
+      </label>
       <h3>{song.title}</h3>
       <p className="studio-card-meta">
         {song.bpm} BPM · {song.barCount} {song.barCount === 1 ? "compasso" : "compassos"}
@@ -278,14 +330,15 @@ function SongCard({
         <button type="button" className="studio-btn studio-icon-btn" aria-label="Treinar em loop" title="Treinar em loop" onClick={() => onPlay(song, true)}>
           <LoopIcon size={18} />
         </button>
-        {canEditSongInPlace(profile, song) ? (
-          <button type="button" className="studio-btn studio-icon-btn" aria-label="Editar" title="Editar" onClick={() => onEdit(song)}>
-            <PencilIcon />
-          </button>
-        ) : null}
-        {canForkToAdjust(profile, song) ? (
-          <button type="button" className="studio-btn studio-icon-btn" aria-label="Editar cópia" title="Editar cópia" onClick={() => onFork(song)}>
-            <CopyEditIcon />
+        {editMode ? (
+          <button
+            type="button"
+            className="studio-btn studio-icon-btn"
+            aria-label={editMode === "fork" ? "Editar cópia" : "Editar"}
+            title={editMode === "fork" ? "Editar cópia" : "Editar"}
+            onClick={() => (editMode === "fork" ? onFork(song) : onEdit(song))}
+          >
+            {editMode === "fork" ? <CopyEditIcon /> : <PencilIcon />}
           </button>
         ) : null}
         {canExportSong(profile, song) ? (
