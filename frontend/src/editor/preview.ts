@@ -1,21 +1,24 @@
 import { AudioClock } from "../audio/AudioClock";
-import { Synth } from "../audio/Synth";
+import { Synth, bindSynthToGlobalAudio, shouldScheduleFlamHit } from "../audio/Synth";
+import type { DrumSampleEngine } from "../engine/drumSampleEngine";
 import { LOOKAHEAD_S } from "../pieces/mapping";
 import { transportFromSong } from "../song/time";
 import { songToScore } from "../song/toScore";
-import type { PieceId } from "../types/score";
+import type { Hand, PieceId } from "../types/score";
 import type { EditorDoc } from "./types";
 
-type Hit = { beat: number; piece: PieceId; vel: number };
+type Hit = { beat: number; piece: PieceId; vel: number; graceHand?: Hand; flam?: boolean };
 
 /**
  * Editor audition. Musical time comes from its own AudioContext clock.
- * A lookahead schedules synth hits; the playhead is read from the clock on the animation frame.
+ * A lookahead schedules drum hits through the shared sample engine (with synth fallback);
+ * the playhead is read from the clock on the animation frame.
  */
 export class EditorPreview {
   readonly clock = new AudioClock();
   onEnded: (() => void) | null = null;
-  private readonly synth = new Synth(this.clock);
+  private readonly synth: Synth;
+  private readonly unsubAudio: () => void;
   private readonly backing = new BackingVoice();
   private hits: Hit[] = [];
   private fired = new Set<string>();
@@ -23,11 +26,17 @@ export class EditorPreview {
   private endBeat = 4;
   private backingEnabled = false;
 
-  constructor() {
+  constructor(sampleEngine?: DrumSampleEngine) {
+    this.synth = new Synth(this.clock, sampleEngine);
+    this.unsubAudio = bindSynthToGlobalAudio(this.synth);
     this.clock.bind(this.synth, () => this.schedule(), () => {});
     this.clock.metronome = true;
     this.clock.guide = false;
     this.clock.hitSound = false;
+  }
+
+  get drumSamples(): DrumSampleEngine {
+    return this.synth.sampleEngine;
   }
 
   setMetronome(on: boolean) {
@@ -54,13 +63,18 @@ export class EditorPreview {
     this.clock.bpm = score.bpm;
     this.clock.beatsPerBar = beatsPerBar;
     this.endBeat = Math.max(1, doc.barCount) * beatsPerBar;
-    this.hits = score.notes
+    const rawHits: Hit[] = score.notes
       .map((note) => ({
         beat: note.bar * beatsPerBar + note.t,
         piece: note.piece,
         vel: note.vel ?? 100,
+        ...(note.graceHand && note.piece !== "kick" ? { graceHand: note.graceHand } : {}),
       }))
       .sort((a, b) => a.beat - b.beat);
+    this.hits = rawHits.map((hit) => ({
+      ...hit,
+      flam: shouldScheduleFlamHit(rawHits, hit),
+    }));
     this.pruneFired();
     if (live) this.clock.reanchor(beat);
     this.placeCursor(live ? beat - 0.05 : beat);
@@ -99,6 +113,8 @@ export class EditorPreview {
   dispose() {
     this.onEnded = null;
     this.stop();
+    this.unsubAudio();
+    this.synth.dispose();
     const ctx = this.clock.ctx;
     if (ctx && ctx.state !== "closed") void ctx.close();
   }
@@ -117,7 +133,10 @@ export class EditorPreview {
       if (when > horizon) break;
       const key = hitKey(hit);
       if (!this.fired.has(key) && when >= now - 0.03) {
-        this.synth.hit(hit.piece, when, hit.vel);
+        this.synth.hit(hit.piece, when, hit.vel, true, {
+          flam: Boolean(hit.flam),
+          isPreview: true,
+        });
         this.fired.add(key);
       }
       this.cursor += 1;

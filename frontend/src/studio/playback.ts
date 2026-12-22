@@ -1,10 +1,11 @@
 import { AudioClock } from "../audio/AudioClock";
-import { Synth } from "../audio/Synth";
+import { Synth, bindSynthToGlobalAudio } from "../audio/Synth";
+import type { DrumSampleEngine } from "../engine/drumSampleEngine";
 import { LOOKAHEAD_S } from "../pieces/mapping";
 import type { PieceId } from "../types/score";
 import { chartPlaybackAudio } from "./chartConvert";
 import { resolveChartAudioUrl } from "./chartIo";
-import { flamGraceAudioTime, flamGraceVelocity, type PreviewHit } from "./flamPlayback";
+import type { PreviewHit } from "./flamPlayback";
 import { absoluteBeatAt, beatsForBar, songDurationBeats } from "./timing";
 import type { SongChart } from "./types";
 
@@ -29,7 +30,8 @@ export function buildPreviewHits(chart: SongChart, loopBar: number | null): Hit[
 export class StudioPreview {
   readonly clock = new AudioClock();
   onEnded: (() => void) | null = null;
-  private readonly synth = new Synth(this.clock);
+  private readonly synth: Synth;
+  private readonly unsubAudio: () => void;
   private hits: Hit[] = [];
   private fired = new Set<string>();
   private cursor = 0;
@@ -40,11 +42,17 @@ export class StudioPreview {
   private backingSource: AudioBufferSourceNode | null = null;
   private backingGain: GainNode | null = null;
 
-  constructor() {
+  constructor(sampleEngine?: DrumSampleEngine) {
+    this.synth = new Synth(this.clock, sampleEngine);
+    this.unsubAudio = bindSynthToGlobalAudio(this.synth);
     this.clock.bind(this.synth, () => this.schedule(), () => {});
     this.clock.metronome = true;
     this.clock.guide = false;
     this.clock.hitSound = false;
+  }
+
+  get drumSamples(): DrumSampleEngine {
+    return this.synth.sampleEngine;
   }
 
   setMetronome(on: boolean) {
@@ -107,6 +115,8 @@ export class StudioPreview {
   dispose() {
     this.onEnded = null;
     this.stop();
+    this.unsubAudio();
+    this.synth.dispose();
     const ctx = this.clock.ctx;
     if (ctx && ctx.state !== "closed") void ctx.close();
   }
@@ -135,13 +145,10 @@ export class StudioPreview {
       if (when > horizon) break;
       const key = `${hit.beat.toFixed(5)}:${hit.piece}`;
       if (!this.fired.has(key) && when >= now - 0.03) {
-        if (hit.graceHand) {
-          const graceWhen = flamGraceAudioTime(when);
-          if (graceWhen >= now - 0.03) {
-            this.synth.hit(hit.piece, Math.max(now, graceWhen), flamGraceVelocity(hit.vel));
-          }
-        }
-        this.synth.hit(hit.piece, when, hit.vel);
+        this.synth.hit(hit.piece, when, hit.vel, true, {
+          flam: Boolean(hit.graceHand),
+          isPreview: true,
+        });
         this.fired.add(key);
       }
       this.cursor += 1;

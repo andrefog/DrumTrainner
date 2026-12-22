@@ -1,5 +1,5 @@
 import type { AudioClock } from "../audio/AudioClock";
-import type { Synth } from "../audio/Synth";
+import { shouldScheduleFlamHit, type Synth } from "../audio/Synth";
 import { inferAutoSticking, isFootPiece } from "../notation/sticking";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
 import type { Hand, Note, PieceId, RuntimeNote, Score, Section } from "../types/score";
@@ -289,6 +289,7 @@ export class ScoreLoop {
         beat,
         vel: pn.vel || 100,
         ...(explicitHand ? { hand: explicitHand } : {}),
+        ...(!foot && pn.graceHand ? { graceHand: pn.graceHand } : {}),
         ...(autoHand ? { autoHand } : {}),
         hit: false,
         missed: false,
@@ -315,7 +316,11 @@ export class ScoreLoop {
       const when = this.clock.timeForBeat(note.beat);
       if (when < now - 0.02) continue;
       if (when > horizon) continue;
-      this.synth.hit(note.piece, when, Math.max(40, (note.vel || 100) * 0.65));
+      const flam = shouldScheduleFlamHit(this.active, note);
+      this.synth.hit(note.piece, when, Math.max(40, (note.vel || 100) * 0.65), true, {
+        flam,
+        isPreview: true,
+      });
       note._guided = true;
     }
   }
@@ -346,6 +351,7 @@ export class ScoreLoop {
         beat,
         vel: pn.vel || 100,
         ...(explicitHand ? { hand: explicitHand } : {}),
+        ...(!foot && pn.graceHand ? { graceHand: pn.graceHand } : {}),
         ...(autoHand ? { autoHand } : {}),
         hit: false,
         missed: false,
