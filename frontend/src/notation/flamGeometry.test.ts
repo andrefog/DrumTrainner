@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { groupBeamsByBeat } from "./beamGroups";
-import { computeFlamGraceGeometry, flamGraceHasSlashAndSlur, FLAM_GRACE_OFFSET_PX, FLAM_GRACE_RADIUS_RATIO } from "./flamGeometry";
+import { noteX } from "./geometry";
+import {
+  computeFlamGraceGeometry,
+  flamGraceHasSlashAndSlur,
+  FLAM_GRACE_OFFSET_PX,
+  FLAM_GRACE_RADIUS_RATIO,
+  measureWidthForNotes,
+} from "./flamGeometry";
 
 describe("flam grace geometry", () => {
   it("places a smaller grace note left of the main notehead with slash and slur", () => {
@@ -14,6 +21,32 @@ describe("flam grace geometry", () => {
     expect(geometry.slash.x2).toBeGreaterThan(geometry.slash.x1);
     expect(geometry.slur.cx).toBeGreaterThan(geometry.graceX);
     expect(geometry.slur.cx).toBeLessThan(geometry.mainX);
+  });
+
+  it("expands measure width so consecutive 16th-note flams never overlap neighboring notes", () => {
+    const notes = [0, 0.25, 0.5, 0.75].map((t) => ({
+      t,
+      piece: "hihat_closed",
+      graceHand: "L",
+    }));
+    const width = measureWidthForNotes(notes, 4);
+    expect(width).toBeGreaterThan(360);
+    const mainRadius = 5.8;
+    for (let i = 1; i < notes.length; i++) {
+      const prevX = noteX(notes[i - 1]!.t, 4, width);
+      const currX = noteX(notes[i]!.t, 4, width);
+      const geom = computeFlamGraceGeometry(currX, 66.5, mainRadius);
+      // Grace notehead and slash must remain strictly to the right of the previous notehead/stem.
+      expect(geom.graceX - geom.graceRx).toBeGreaterThan(prevX + mainRadius);
+      expect(geom.slash.x1).toBeGreaterThan(prevX + mainRadius);
+      // Grace notehead must stay separated left of its own main notehead.
+      expect(geom.graceX + geom.graceRx * 0.85).toBeLessThan(currX - 4.8);
+    }
+  });
+
+  it("keeps standard measure width unchanged when a measure has no flams", () => {
+    const notes = [0, 0.5, 1, 1.5].map((t) => ({ t, piece: "hihat_closed" }));
+    expect(measureWidthForNotes(notes, 4)).toBe(200);
   });
 });
 

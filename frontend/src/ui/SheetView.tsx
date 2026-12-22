@@ -21,7 +21,7 @@ import {
   playheadBox,
 } from "../notation/geometry";
 import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
-import { computeFlamGraceGeometry } from "../notation/flamGeometry";
+import { computeFlamGraceGeometry, scoreMeasureWidth } from "../notation/flamGeometry";
 import { formatHandLabel, HAND_VISUAL_COLORS, isFootPiece, resolveDisplayHand } from "../notation/sticking";
 import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { Hand, Score } from "../types/score";
@@ -91,16 +91,21 @@ export const SheetView = memo(function SheetView({
   const endBars = useMemo(() => measureEndBars(layout), [layout]);
   const captions = useMemo(() => sectionCaptions(layout.measures), [layout]);
   const beats = score?.timeSignature[0] || 4;
+  const measureW = useMemo(() => scoreMeasureWidth(bars, beats, SHEET_MEASURE_W), [bars, beats]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
-  const [perRow, setPerRow] = useState(4);
+  const [viewportW, setViewportW] = useState(measureW * 4);
+  const perRow = measuresPerRow(viewportW, measureW);
+  const renderedMeasureW = perRow === 1 && viewportW > 0 && viewportW < measureW ? viewportW : measureW;
+  const scale = measureW > 0 ? renderedMeasureW / measureW : 1;
+  const systemH = Math.round(SHEET_SYSTEM_H * scale);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const apply = () => {
-      const next = measuresPerRow(el.clientWidth);
-      setPerRow((prev) => (prev === next ? prev : next));
+      const next = el.clientWidth;
+      if (next > 0) setViewportW((prev) => (prev === next ? prev : next));
     };
     apply();
     const observer = new ResizeObserver(apply);
@@ -112,7 +117,7 @@ export const SheetView = memo(function SheetView({
     const head = headRef.current;
     const scroller = scrollRef.current;
     if (!head || !scroller || layout.measures.length === 0) return;
-    head.style.height = `${playheadBox(0, 0, beats, perRow).h}px`;
+    head.style.height = `${playheadBox(0, 0, beats, perRow, measureW, renderedMeasureW).h}px`;
     let frame = 0;
     let lastRow = -1;
     const tick = () => {
@@ -130,20 +135,20 @@ export const SheetView = memo(function SheetView({
       else bar = Math.min(count - 1, Math.max(0, bar));
       const measure = layout.barToMeasure[bar] ?? 0;
       const beatInBar = ((beat % span) + span) % span;
-      const box = playheadBox(measure, beatInBar, span, perRow);
+      const box = playheadBox(measure, beatInBar, span, perRow, measureW, renderedMeasureW);
       head.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
       if (box.row === lastRow) return;
       lastRow = box.row;
-      const top = box.row * SHEET_SYSTEM_H;
+      const top = box.row * systemH;
       const view = scroller.clientHeight;
       const current = scroller.scrollTop;
-      if (top < current + 4 || top + SHEET_SYSTEM_H > current + view - 4) {
+      if (top < current + 4 || top + systemH > current + view - 4) {
         scroller.scrollTop = Math.max(0, top - 4);
       }
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [bars.length, beats, clock, layout, looping, perRow]);
+  }, [bars.length, beats, clock, layout, looping, measureW, perRow, renderedMeasureW, systemH]);
 
   const drag = useRef<{ startMin: number; startMax: number; lastMin: number; lastMax: number; moved: boolean } | null>(null);
   const rows: SheetMeasure[][] = [];
@@ -263,9 +268,9 @@ export const SheetView = memo(function SheetView({
           drag.current = null;
         }}
       >
-        <div className="sheet-page" style={{ width: perRow * SHEET_MEASURE_W }}>
+        <div className="sheet-page" style={{ width: perRow * renderedMeasureW }}>
           {rows.map((row, rowIndex) => (
-            <div className="sheet-system" key={rowIndex} style={{ height: SHEET_SYSTEM_H }}>
+            <div className="sheet-system" key={rowIndex} style={{ height: systemH }}>
               {row.map((measure, column) => {
                 const index = rowIndex * perRow + column;
                 const mStart = measure.source;
@@ -290,6 +295,9 @@ export const SheetView = memo(function SheetView({
                     bar={bars[measure.source]}
                     caption={captions[index] ?? null}
                     beats={beats}
+                    measureW={measureW}
+                    renderedMeasureW={renderedMeasureW}
+                    renderedSystemH={systemH}
                     colored={colored}
                     colors={colors}
                     enabled={enabled}
@@ -312,11 +320,19 @@ export const SheetView = memo(function SheetView({
   );
 });
 
+function sheetStemLength(stemDown: boolean, step: number): number {
+  if (stemDown) return SHEET_GAP * 2.15;
+  return step < 0 ? SHEET_GAP * 2.45 : SHEET_GAP * 2.25;
+}
+
 function Measure({
   measure,
   bar,
   caption,
   beats,
+  measureW,
+  renderedMeasureW,
+  renderedSystemH,
   colored,
   colors,
   enabled,
@@ -331,6 +347,9 @@ function Measure({
   colors: PieceColors;
   caption: string | null;
   beats: number;
+  measureW: number;
+  renderedMeasureW: number;
+  renderedSystemH: number;
   colored: boolean;
   enabled: ReadonlySet<string>;
   clef: boolean;
@@ -343,29 +362,36 @@ function Measure({
   const ink = "var(--sheet-ink)";
   const staffTop = SHEET_STAFF_TOP;
   const staffBot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
-  const stickingMarks = showSticking ? buildSheetStickingMarks(bar?.notes ?? [], beats) : [];
+  const stickingMarks = showSticking ? buildSheetStickingMarks(bar?.notes ?? [], beats, measureW) : [];
   const isKids = experienceMode === "kids";
   const beamNotes: BeamableNote[] = (bar?.notes ?? []).map((note) => {
     const step = SHEET_STEP[note.piece] ?? 2;
-    const x = noteX(note.t, beats);
+    const x = noteX(note.t, beats, measureW);
     const y = SHEET_STAFF_TOP + step * SHEET_GAP;
-    const stemDown = note.piece === "kick" || step < 2;
+    const stemDown = isFootPiece(note.piece);
+    const stemLen = sheetStemLength(stemDown, step);
     return {
       t: note.t,
       voice: note.piece,
       x,
-      stemX: x + (stemDown ? -6 : 6),
-      stemTop: y + (stemDown ? SHEET_GAP * 2.2 : -SHEET_GAP * 2.2),
+      stemX: x + (stemDown ? -5.5 : 5.2),
+      stemTop: y + (stemDown ? stemLen : -stemLen),
       stemDown,
     };
   });
   const beams = groupBeamsByBeat(beamNotes, beats);
   return (
-    <svg className="sheet-measure" viewBox={`0 0 ${SHEET_MEASURE_W} ${SHEET_SYSTEM_H}`} width={SHEET_MEASURE_W} height={SHEET_SYSTEM_H}>
+    <svg
+      className="sheet-measure"
+      viewBox={`0 0 ${measureW} ${SHEET_SYSTEM_H}`}
+      width={renderedMeasureW}
+      height={renderedSystemH}
+      style={{ width: renderedMeasureW, height: renderedSystemH }}
+    >
       {caption ? (
         <text
           x="8"
-          y="18"
+          y="15"
           fontSize="13"
           fontWeight="800"
           fill="var(--accent)"
@@ -379,7 +405,7 @@ function Measure({
         <line
           key={line}
           x1={clef ? 4 : 0}
-          x2={SHEET_MEASURE_W - 3}
+          x2={measureW - 3}
           y1={staffTop + line * SHEET_GAP}
           y2={staffTop + line * SHEET_GAP}
           stroke={ink}
@@ -389,9 +415,9 @@ function Measure({
       {clef ? <Clef /> : null}
       {measure.repeatStart ? <RepeatStartBar clef={clef} /> : null}
       {measure.repeatEnd ? (
-        <RepeatEndBar label={measure.repeatText} />
+        <RepeatEndBar label={measure.repeatText} measureW={measureW} />
       ) : (
-        <line x1={SHEET_MEASURE_W - 3} y1={staffTop - 1} x2={SHEET_MEASURE_W - 3} y2={staffBot + 1} stroke={ink} strokeWidth="1.6" />
+        <line x1={measureW - 3} y1={staffTop - 1} x2={measureW - 3} y2={staffBot + 1} stroke={ink} strokeWidth="1.6" />
       )}
       {bar?.notes.map((note, index) => (
         <SheetNoteGlyph
@@ -399,6 +425,7 @@ function Measure({
           piece={note.piece}
           t={note.t}
           beats={beats}
+          measureW={measureW}
           color={colored ? (colors[note.piece as PieceId] ?? DEFAULT_COLORS[note.piece as PieceId] ?? ink) : ink}
           dimmed={!enabled.has(note.piece)}
           flam={Boolean(note.graceHand) && note.piece !== "kick"}
@@ -425,7 +452,7 @@ function Measure({
         const displayHand = resolveDisplayHand(mark.hand, leftHanded);
         const label = formatHandLabel(mark.hand, { useUniversalNotation: useUniversalStickingNotation, leftHanded });
         const hc = HAND_VISUAL_COLORS[displayHand];
-        const y = mark.row === 0 ? 28 : 40;
+        const y = mark.row === 0 ? 27 : 38;
         return (
           <g
             key={`hand-${mark.x.toFixed(1)}-${mark.row}-${idx}`}
@@ -479,7 +506,11 @@ function Measure({
 
 type SheetStickingMark = { x: number; hand: Hand; row: 0 | 1; isAuto: boolean };
 
-function buildSheetStickingMarks(notes: readonly { piece: string; t: number; hand?: Hand; graceHand?: Hand; stickingOrigin?: "explicit" | "auto" }[], beats: number): SheetStickingMark[] {
+function buildSheetStickingMarks(
+  notes: readonly { piece: string; t: number; hand?: Hand; graceHand?: Hand; stickingOrigin?: "explicit" | "auto" }[],
+  beats: number,
+  measureW = SHEET_MEASURE_W,
+): SheetStickingMark[] {
   const handNotes = notes.filter((n): n is typeof n & { hand: Hand } => n.hand != null && !isFootPiece(n.piece));
   if (handNotes.length === 0) return [];
   const hasGracePairs = handNotes.some((n) => n.graceHand != null);
@@ -503,7 +534,7 @@ function buildSheetStickingMarks(notes: readonly { piece: string; t: number; han
       if (seen.has(n.hand)) continue;
       seen.add(n.hand);
       marks.push({
-        x: noteX(n.t, beats),
+        x: noteX(n.t, beats, measureW),
         hand: n.hand,
         row,
         isAuto: n.stickingOrigin === "auto",
@@ -544,7 +575,7 @@ function RepeatStartBar({ clef }: { clef: boolean }) {
 }
 
 /** Closing musical repeat barline (:‖) with Nx engraving directly above. */
-function RepeatEndBar({ label }: { label: string | null }) {
+function RepeatEndBar({ label, measureW = SHEET_MEASURE_W }: { label: string | null; measureW?: number }) {
   const top = SHEET_STAFF_TOP;
   const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   const dotY1 = top + 1.5 * SHEET_GAP;
@@ -552,14 +583,14 @@ function RepeatEndBar({ label }: { label: string | null }) {
   return (
     <g>
       <g fill="var(--sheet-ink)" stroke="var(--sheet-ink)">
-        <circle cx={SHEET_MEASURE_W - 15.2} cy={dotY1} r="2.2" stroke="none" />
-        <circle cx={SHEET_MEASURE_W - 15.2} cy={dotY2} r="2.2" stroke="none" />
-        <line x1={SHEET_MEASURE_W - 10.5} y1={top - 1} x2={SHEET_MEASURE_W - 10.5} y2={bot + 1} strokeWidth="1.6" />
-        <rect x={SHEET_MEASURE_W - 7} y={top - 1} width="4" height={bot - top + 2} stroke="none" />
+        <circle cx={measureW - 15.2} cy={dotY1} r="2.2" stroke="none" />
+        <circle cx={measureW - 15.2} cy={dotY2} r="2.2" stroke="none" />
+        <line x1={measureW - 10.5} y1={top - 1} x2={measureW - 10.5} y2={bot + 1} strokeWidth="1.6" />
+        <rect x={measureW - 7} y={top - 1} width="4" height={bot - top + 2} stroke="none" />
       </g>
       {label ? (
         <text
-          x={SHEET_MEASURE_W - 4}
+          x={measureW - 4}
           y={top - 10}
           textAnchor="end"
           fontSize="14"
@@ -577,6 +608,7 @@ function SheetNoteGlyph({
   piece,
   t,
   beats,
+  measureW = SHEET_MEASURE_W,
   color,
   dimmed,
   flam = false,
@@ -584,18 +616,21 @@ function SheetNoteGlyph({
   piece: string;
   t: number;
   beats: number;
+  measureW?: number;
   color: string;
   dimmed: boolean;
   flam?: boolean;
 }) {
   const step = SHEET_STEP[piece] ?? 2;
-  const x = noteX(t, beats);
+  const x = noteX(t, beats, measureW);
   const y = SHEET_STAFF_TOP + step * SHEET_GAP;
   const cymbal = isCymbalPiece(piece);
-  const stemDown = piece === "kick" || step < 2;
-  const stemX = x + (stemDown ? -6 : 6);
-  const stemY = y + (stemDown ? SHEET_GAP * 2.2 : -SHEET_GAP * 2.2);
-  const flamGeom = flam ? computeFlamGraceGeometry(x, y, 6.2, { stemHeight: SHEET_GAP * 2.05 }) : null;
+  const stemDown = isFootPiece(piece);
+  const stemLen = sheetStemLength(stemDown, step);
+  const stemX = x + (stemDown ? -5.5 : 5.2);
+  const stemY = y + (stemDown ? stemLen : -stemLen);
+  const flamGeom = flam ? computeFlamGraceGeometry(x, y, 5.8, { stemHeight: SHEET_GAP * 1.35 }) : null;
+  const graceXHalf = flamGeom ? flamGeom.graceRx * 0.85 : 0;
   return (
     <g className={dimmed ? "sheet-note is-off" : "sheet-note"} data-flam={flam ? "1" : undefined}>
       <Ledgers step={step} x={x} />
@@ -603,21 +638,29 @@ function SheetNoteGlyph({
         <g className="sheet-flam" data-flam-grace="1">
           {cymbal ? (
             <path
-              d={`M${flamGeom.graceX - flamGeom.graceRx} ${flamGeom.graceY - flamGeom.graceRx} L${flamGeom.graceX + flamGeom.graceRx} ${flamGeom.graceY + flamGeom.graceRx} M${flamGeom.graceX + flamGeom.graceRx} ${flamGeom.graceY - flamGeom.graceRx} L${flamGeom.graceX - flamGeom.graceRx} ${flamGeom.graceY + flamGeom.graceRx}`}
+              d={`M${flamGeom.graceX - graceXHalf} ${flamGeom.graceY - graceXHalf} L${flamGeom.graceX + graceXHalf} ${flamGeom.graceY + graceXHalf} M${flamGeom.graceX + graceXHalf} ${flamGeom.graceY - graceXHalf} L${flamGeom.graceX - graceXHalf} ${flamGeom.graceY + graceXHalf}`}
               stroke={color}
-              strokeWidth="1.5"
+              strokeWidth="1.4"
               fill="none"
               strokeLinecap="round"
             />
           ) : (
-            <ellipse cx={flamGeom.graceX} cy={flamGeom.graceY} rx={flamGeom.graceRx} ry={flamGeom.graceRy} fill={color} />
+            <ellipse
+              cx={flamGeom.graceX}
+              cy={flamGeom.graceY}
+              rx={flamGeom.graceRx}
+              ry={flamGeom.graceRy}
+              transform={`rotate(-22 ${flamGeom.graceX} ${flamGeom.graceY})`}
+              fill={color}
+            />
           )}
-          <line x1={flamGeom.stemX} y1={flamGeom.stemBottom} x2={flamGeom.stemX} y2={flamGeom.stemTop} stroke={color} strokeWidth="1.15" />
+          <line x1={flamGeom.stemX} y1={flamGeom.stemBottom} x2={flamGeom.stemX} y2={flamGeom.stemTop} stroke={color} strokeWidth="1.15" strokeLinecap="round" />
           <path
             d={`M${flamGeom.flag.x} ${flamGeom.flag.y} Q${flamGeom.flag.cx} ${flamGeom.flag.cy} ${flamGeom.flag.tipX} ${flamGeom.flag.tipY}`}
             fill="none"
             stroke={color}
             strokeWidth="1.15"
+            strokeLinecap="round"
           />
           <line
             className="sheet-flam-slash"
@@ -626,25 +669,27 @@ function SheetNoteGlyph({
             x2={flamGeom.slash.x2}
             y2={flamGeom.slash.y2}
             stroke={color}
-            strokeWidth="1.6"
+            strokeWidth="1.55"
+            strokeLinecap="round"
           />
           <path
             className="sheet-flam-slur"
             d={`M${flamGeom.slur.x1} ${flamGeom.slur.y1} Q${flamGeom.slur.cx} ${flamGeom.slur.cy} ${flamGeom.slur.x2} ${flamGeom.slur.y2}`}
             fill="none"
             stroke={color}
-            strokeWidth="1.15"
+            strokeWidth="1.35"
+            strokeLinecap="round"
           />
         </g>
       ) : null}
       {cymbal ? (
-        <path d={`M${x - 5} ${y - 5} L${x + 5} ${y + 5} M${x + 5} ${y - 5} L${x - 5} ${y + 5}`} stroke={color} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <path d={`M${x - 4.8} ${y - 4.8} L${x + 4.8} ${y + 4.8} M${x + 4.8} ${y - 4.8} L${x - 4.8} ${y + 4.8}`} stroke={color} strokeWidth="2.1" fill="none" strokeLinecap="round" />
       ) : (
-        <ellipse cx={x} cy={y} rx="6.2" ry="4.6" fill={color} />
+        <ellipse cx={x} cy={y} rx="6" ry="4.5" transform={`rotate(-18 ${x} ${y})`} fill={color} />
       )}
       <line x1={stemX} y1={y} x2={stemX} y2={stemY} stroke={color} strokeWidth="1.5" />
-      {piece === "hihat_open" ? <circle cx={x} cy={y - 12} r="3.2" fill="none" stroke={color} strokeWidth="1.5" /> : null}
-      {piece === "crash" ? <line x1={x - 8} y1={y - 13} x2={x + 8} y2={y - 16} stroke={color} strokeWidth="1.6" /> : null}
+      {piece === "hihat_open" ? <circle cx={x} cy={y - 26} r="3.2" fill="none" stroke={color} strokeWidth="1.5" /> : null}
+      {piece === "crash" ? <line x1={x - 8} y1={y - 10} x2={x + 8} y2={y - 13} stroke={color} strokeWidth="1.6" /> : null}
     </g>
   );
 }

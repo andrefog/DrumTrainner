@@ -1,7 +1,13 @@
+import { SHEET_MEASURE_W } from "./geometry";
+
 /** Standard flam / acciaccatura geometry, shared by Canvas 2D and SVG staff renderers. */
 
-export const FLAM_GRACE_OFFSET_PX = 9;
-export const FLAM_GRACE_RADIUS_RATIO = 0.58;
+export const FLAM_GRACE_OFFSET_PX = 9.5;
+export const FLAM_GRACE_RADIUS_RATIO = 0.56;
+/** Minimum center-to-center distance between a flam note and its preceding neighbor. */
+export const FLAM_MIN_NEIGHBOR_GAP_PX = 28;
+export const FLAM_MIN_MEASURE_W = 240;
+export const FLAM_MAX_MEASURE_W = 508;
 
 export type FlamPoint = { x: number; y: number };
 
@@ -20,9 +26,16 @@ export type FlamGraceGeometry = {
   slur: { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number };
 };
 
+export type FlamSpacingNote = {
+  t: number;
+  piece?: string;
+  graceHand?: string | null;
+};
+
 /**
- * Place a grace note immediately left of the main notehead (about 8–10 px)
- * without overlapping the previous beat.
+ * Place a grace note cleanly left of the main notehead (8–10 px) with a mini notehead
+ * (55–60% radius), thin upward stem, eighth flag crossed by a diagonal slash, and a
+ * visible curved slur connecting the grace note to the main note.
  */
 export function computeFlamGraceGeometry(
   mainX: number,
@@ -36,31 +49,31 @@ export function computeFlamGraceGeometry(
   const graceRy = graceRx * 0.76;
   const graceX = mainX - offset;
   const graceY = mainY;
-  const stemX = graceX + graceRx * 0.82;
-  const stemHeight = options?.stemHeight ?? radius * 3.45;
+  const stemX = graceX + graceRx * 0.78;
+  const stemHeight = options?.stemHeight ?? radius * 2.6;
   const stemTop = graceY - stemHeight;
-  const stemBottom = graceY - graceRy * 0.15;
+  const stemBottom = graceY - graceRy * 0.2;
   const flag = {
     x: stemX,
     y: stemTop,
-    cx: stemX + graceRx * 1.55,
-    cy: stemTop + stemHeight * 0.28,
-    tipX: stemX + graceRx * 0.35,
-    tipY: stemTop + stemHeight * 0.52,
+    cx: stemX + graceRx * 1.9,
+    cy: stemTop + stemHeight * 0.22,
+    tipX: stemX + graceRx * 1.25,
+    tipY: stemTop + stemHeight * 0.5,
   };
   const slash = {
-    x1: stemX - graceRx * 1.15,
-    y1: stemTop + stemHeight * 0.48,
-    x2: stemX + graceRx * 1.55,
-    y2: stemTop + stemHeight * 0.04,
+    x1: stemX - graceRx * 0.95,
+    y1: stemTop + stemHeight * 0.5,
+    x2: stemX + graceRx * 1.7,
+    y2: stemTop + stemHeight * 0.06,
   };
   const slur = {
-    x1: graceX + graceRx * 0.2,
-    y1: graceY + graceRy + 1.2,
-    cx: (graceX + mainX) / 2,
-    cy: Math.max(graceY, mainY) + graceRy + radius * 0.85,
-    x2: mainX - radius * 0.55,
-    y2: mainY + graceRy + 0.6,
+    x1: graceX + graceRx * 0.15,
+    y1: graceY + graceRy + 2.4,
+    cx: (graceX + mainX) * 0.5,
+    cy: Math.max(graceY, mainY) + graceRy + radius * 1.35,
+    x2: mainX - radius * 0.38,
+    y2: mainY + graceRy + 2.4,
   };
   return {
     mainX,
@@ -81,5 +94,59 @@ export function computeFlamGraceGeometry(
 export function flamGraceHasSlashAndSlur(geometry: FlamGraceGeometry): boolean {
   const slashLen = Math.hypot(geometry.slash.x2 - geometry.slash.x1, geometry.slash.y2 - geometry.slash.y1);
   const slurSpan = Math.abs(geometry.slur.x2 - geometry.slur.x1);
-  return slashLen > 2 && slurSpan > 2 && geometry.graceRx < Math.abs(geometry.mainX - geometry.graceX);
+  const slurDepth = geometry.slur.cy - Math.max(geometry.slur.y1, geometry.slur.y2);
+  return slashLen > 2 && slurSpan > 2 && slurDepth > 2 && geometry.graceRx < Math.abs(geometry.mainX - geometry.graceX);
+}
+
+/**
+ * Computes the printed measure width required so every flam in `notes` has clear separation
+ * from both its own main notehead and any preceding note (including consecutive 16th-note flams).
+ */
+export function measureWidthForNotes(
+  notes: readonly FlamSpacingNote[],
+  beatsPerBar: number,
+  baseWidth = SHEET_MEASURE_W,
+): number {
+  const hasFlam = notes.some((note) => Boolean(note.graceHand) && note.piece !== "kick");
+  if (!hasFlam) return baseWidth;
+
+  const span = Math.max(1, beatsPerBar);
+  // Deduplicate beat slots to inspect horizontal neighbor spacing between distinct musical positions.
+  const slots = new Map<number, { t: number; hasFlam: boolean }>();
+  for (const note of notes) {
+    const key = Math.round(note.t * 96);
+    const isFlam = Boolean(note.graceHand) && note.piece !== "kick";
+    const existing = slots.get(key);
+    if (existing) {
+      if (isFlam) existing.hasFlam = true;
+    } else {
+      slots.set(key, { t: note.t, hasFlam: isFlam });
+    }
+  }
+  const ordered = [...slots.values()].sort((a, b) => a.t - b.t);
+  let requiredUsable = 0;
+  for (let i = 1; i < ordered.length; i++) {
+    const current = ordered[i]!;
+    const prev = ordered[i - 1]!;
+    if (!current.hasFlam) continue;
+    const dt = current.t - prev.t;
+    if (dt <= 1e-4) continue;
+    requiredUsable = Math.max(requiredUsable, (FLAM_MIN_NEIGHBOR_GAP_PX * span) / dt);
+  }
+  // `noteX` uses 36px left margin + 24px right margin = 60px non-beat width.
+  const needed = Math.ceil(requiredUsable + 60);
+  return Math.min(FLAM_MAX_MEASURE_W, Math.max(baseWidth, FLAM_MIN_MEASURE_W, needed));
+}
+
+/** Uniform measure width across all bars in a score so systems stay vertically aligned. */
+export function scoreMeasureWidth(
+  bars: readonly { notes: readonly FlamSpacingNote[] }[],
+  beatsPerBar: number,
+  baseWidth = SHEET_MEASURE_W,
+): number {
+  let width = baseWidth;
+  for (const bar of bars) {
+    width = Math.max(width, measureWidthForNotes(bar.notes, beatsPerBar, baseWidth));
+  }
+  return width;
 }
