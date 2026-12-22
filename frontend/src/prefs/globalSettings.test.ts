@@ -92,6 +92,8 @@ describe("independent persistence between globalSettings and profileSettings", (
       metronomeVolume: 0.65,
       padVolume: 0.5,
       muteInternalPads: true,
+      drumKitMode: "synth",
+      roomAmbience: 0.35,
     });
 
     const kid = profilesStore.create("Liz", { mascotId: "bunny", experienceMode: "kids", theme: "kids-sky", leftHanded: false });
@@ -127,6 +129,8 @@ describe("independent persistence between globalSettings and profileSettings", (
       padVolume: 0.5,
       muteInternalPads: true,
       startMusicEnabled: true,
+      drumKitMode: "synth",
+      roomAmbience: 0.35,
     });
 
     const activeKid = reloadedProfiles.active();
@@ -172,13 +176,21 @@ describe("independent persistence between globalSettings and profileSettings", (
   it("clamps global values and sanitizes unsafe backend URLs", () => {
     const parsed = parseGlobalSettings({
       midi: { debounceMs: 999, minVelocity: -5 },
-      audio: { latencyMs: 500, masterVolume: 2.5, muteInternalPads: true },
+      audio: {
+        latencyMs: 500,
+        masterVolume: 2.5,
+        muteInternalPads: true,
+        drumKitMode: "invalid-mode",
+        roomAmbience: 1.8,
+      },
       system: { backendUrl: "javascript:alert(1)" },
     });
     expect(parsed.midi.debounceMs).toBe(120);
     expect(parsed.midi.minVelocity).toBe(0);
     expect(parsed.audio.latencyMs).toBe(150);
     expect(parsed.audio.masterVolume).toBe(1);
+    expect(parsed.audio.drumKitMode).toBe("acoustic");
+    expect(parsed.audio.roomAmbience).toBe(1);
     expect(parsed.system.backendUrl).toBe("");
     expect(sanitizeBackendUrl("http://localhost:8000/")).toBe("http://localhost:8000");
     expect(sanitizeBackendUrl("/api")).toBe("/api");
