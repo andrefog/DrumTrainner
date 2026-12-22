@@ -6,7 +6,8 @@ import { nextTransport, restartFileSec, type TransportHold } from "../audio/rest
 import { startPositionSec, type StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
-import { Synth } from "../audio/Synth";
+import { Synth, audioSettingsToSynthMix } from "../audio/Synth";
+import type { DrumSampleEngine } from "./drumSampleEngine";
 import { HitJudge } from "../judge/HitJudge";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import type { HitWindowPresetId } from "../judge/hitWindows";
@@ -43,6 +44,9 @@ type HudListener = (hud: HudSnapshot) => void;
 export class GameEngine {
   clock = new AudioClock();
   synth = new Synth(this.clock);
+  get drumSamples(): DrumSampleEngine {
+    return this.synth.sampleEngine;
+  }
   stems = new StemMixer(this.clock);
   instruments = new InstrumentRack(this.clock);
   loop = new ScoreLoop(this.clock, this.synth);
@@ -930,12 +934,7 @@ export class GameEngine {
     this.input.setMinVelocity(global.midi.minVelocity);
     this.setCrosstalkFilter(global.midi.crosstalkFilter);
     this.clock.setLatency(global.audio.latencyMs);
-    this.synth.setMix({
-      masterVolume: global.audio.masterVolume,
-      metronomeVolume: global.audio.metronomeVolume,
-      padVolume: global.audio.padVolume,
-      muteInternalPads: global.audio.muteInternalPads,
-    });
+    this.synth.setMix(audioSettingsToSynthMix(global.audio));
     this.stems.setMaster(global.audio.masterVolume * global.audio.backingVolume);
     if (
       global.midi.selectedDeviceId &&

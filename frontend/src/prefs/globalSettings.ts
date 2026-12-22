@@ -1,7 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { DEFAULT_ROOM_AMBIENCE, type DrumKitSoundMode } from "../engine/drumSampleEngine";
 import { learnLocalStorage, type KeyValueStorage } from "../learn/storage";
 
 export const GLOBAL_SETTINGS_STORAGE_KEY = "drumtrainner.global.v1";
+
+export type { DrumKitSoundMode };
 
 export type AppLocale = "pt-BR";
 
@@ -41,6 +44,10 @@ export type GlobalAudioSettings = {
   muteInternalPads: boolean;
   /** Whether the Start Screen background music should play automatically (default true). */
   startMusicEnabled: boolean;
+  /** Drum playback source: acoustic sample kit (with automatic synth fallback) or Web Audio synth. */
+  drumKitMode: DrumKitSoundMode;
+  /** Parallel room reverb wet mix for the acoustic drum bus (0..1, default 0.12). */
+  roomAmbience: number;
 };
 
 export type GlobalSystemSettings = {
@@ -77,6 +84,8 @@ export function defaultGlobalSettings(): GlobalSettings {
       padVolume: 0.85,
       muteInternalPads: false,
       startMusicEnabled: true,
+      drumKitMode: "acoustic",
+      roomAmbience: DEFAULT_ROOM_AMBIENCE,
     },
     system: {
       locale: "pt-BR",
@@ -131,6 +140,8 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
         typeof audioRaw.startMusicEnabled === "boolean"
           ? audioRaw.startMusicEnabled
           : base.audio.startMusicEnabled,
+      drumKitMode: parseDrumKitMode(audioRaw.drumKitMode, base.audio.drumKitMode),
+      roomAmbience: round2(clamp(audioRaw.roomAmbience, 0, 1, base.audio.roomAmbience)),
     },
     system: {
       locale: parseLocale(systemRaw.locale),
@@ -219,6 +230,10 @@ function readGlobalSettings(storage: KeyValueStorage): GlobalSettings {
 
 function parseLocale(value: unknown): AppLocale {
   return value === "pt-BR" ? "pt-BR" : "pt-BR";
+}
+
+function parseDrumKitMode(value: unknown, fallback: DrumKitSoundMode): DrumKitSoundMode {
+  return value === "acoustic" || value === "synth" ? value : fallback;
 }
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {

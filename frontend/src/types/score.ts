@@ -72,6 +72,7 @@ export type RuntimeNote = {
   beat: number;
   vel: number;
   hand?: Hand;
+  graceHand?: Hand;
   autoHand?: Hand;
   hit: boolean;
   missed: boolean;

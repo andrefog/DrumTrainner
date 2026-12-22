@@ -1,3 +1,14 @@
+import {
+  DEFAULT_ROOM_AMBIENCE,
+  DrumSampleEngine,
+  type DrumKitSoundMode,
+  type PlayHitOptions,
+} from "../engine/drumSampleEngine";
+import {
+  sharedGlobalSettingsStore,
+  type GlobalAudioSettings,
+  type GlobalSettingsStore,
+} from "../prefs/globalSettings";
 import type { PieceId } from "../types/score";
 import type { AudioClock } from "./AudioClock";
 
@@ -23,16 +34,60 @@ const SPECS: Record<string, HitSpec> = {
   crash: { type: "sawtooth", f0: 600, f1: 300, dur: 0.55, gain: 0.16, noise: true },
 };
 
+export type DrumHitOptions = Omit<PlayHitOptions, "gainScale">;
+
 export type SynthMix = {
   masterVolume: number;
   metronomeVolume: number;
   padVolume: number;
   muteInternalPads: boolean;
+  drumKitMode: DrumKitSoundMode;
+  roomAmbience: number;
 };
 
-export class Synth {
-  constructor(private clock: AudioClock) {}
+/** Map persisted global audio preferences to SynthMix (DRY across GameEngine, Studio, and Editor). */
+export function audioSettingsToSynthMix(audio: GlobalAudioSettings): SynthMix {
+  return {
+    masterVolume: audio.masterVolume,
+    metronomeVolume: audio.metronomeVolume,
+    padVolume: audio.padVolume,
+    muteInternalPads: audio.muteInternalPads,
+    drumKitMode: audio.drumKitMode,
+    roomAmbience: audio.roomAmbience,
+  };
+}
 
+/** Sync a Synth instance with the shared global audio settings store and return an unsubscribe callback. */
+export function bindSynthToGlobalAudio(
+  synth: Synth,
+  store: GlobalSettingsStore = sharedGlobalSettingsStore(),
+): () => void {
+  const apply = () => synth.setMix(audioSettingsToSynthMix(store.get().audio));
+  apply();
+  return store.subscribe(apply);
+}
+
+/**
+ * True when a note carries `graceHand` AND does not already have a separate companion grace note
+ * immediately preceding it on the same piece (as in rudiment exercises like `flam-facil`).
+ */
+export function shouldScheduleFlamHit(
+  notes: readonly { piece: PieceId; beat: number; graceHand?: string }[],
+  target: { piece: PieceId; beat: number; graceHand?: string },
+): boolean {
+  if (!target.graceHand || target.piece === "kick" || target.piece === "hihat_pedal") {
+    return false;
+  }
+  for (const other of notes) {
+    if (other === target || other.piece !== target.piece || other.graceHand != null) continue;
+    const delta = target.beat - other.beat;
+    if (delta > 1e-4 && delta <= 0.12) return false;
+  }
+  return true;
+}
+
+export class Synth {
+  readonly sampleEngine: DrumSampleEngine;
   private sticks: Array<{ stop: (when?: number) => void }> = [];
   private noiseCtx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -42,7 +97,24 @@ export class Synth {
     metronomeVolume: 0.8,
     padVolume: 0.85,
     muteInternalPads: false,
+    drumKitMode: "acoustic",
+    roomAmbience: DEFAULT_ROOM_AMBIENCE,
   };
+
+  constructor(
+    private clock: AudioClock,
+    sampleEngine?: DrumSampleEngine,
+  ) {
+    this.sampleEngine =
+      sampleEngine ??
+      new DrumSampleEngine({
+        mode: this.mix.drumKitMode,
+        roomAmbience: this.mix.roomAmbience,
+        fallback: (pieceId, when, velocity, gainScale) =>
+          this.synthesizeVoice(this.clock.ensure(), pieceId, when, velocity, gainScale),
+        onChokeOpenHat: (when) => this.chokeOpenHat(when),
+      });
+  }
 
   setMix(patch: Partial<SynthMix>) {
     this.mix = {
@@ -50,11 +122,33 @@ export class Synth {
       metronomeVolume: patch.metronomeVolume !== undefined ? clamp01(patch.metronomeVolume) : this.mix.metronomeVolume,
       padVolume: patch.padVolume !== undefined ? clamp01(patch.padVolume) : this.mix.padVolume,
       muteInternalPads: patch.muteInternalPads !== undefined ? patch.muteInternalPads : this.mix.muteInternalPads,
+      drumKitMode:
+        patch.drumKitMode === "acoustic" || patch.drumKitMode === "synth"
+          ? patch.drumKitMode
+          : this.mix.drumKitMode,
+      roomAmbience: patch.roomAmbience !== undefined ? clamp01(patch.roomAmbience) : this.mix.roomAmbience,
     };
+    this.sampleEngine.setMode(this.mix.drumKitMode);
+    this.sampleEngine.setRoomAmbience(this.mix.roomAmbience);
   }
 
   getMix(): SynthMix {
     return { ...this.mix };
+  }
+
+  /** Warm up acoustic drum sample loading after a user gesture (non-blocking). */
+  preloadSamples() {
+    if (this.mix.drumKitMode !== "acoustic") return;
+    try {
+      void this.sampleEngine.preload(this.clock.ensure());
+    } catch {
+      /* AudioContext unavailable */
+    }
+  }
+
+  dispose() {
+    this.cancelSticks();
+    this.sampleEngine.dispose();
   }
 
   private metronomeGain(): number {
@@ -169,18 +263,42 @@ export class Synth {
   }
 
   /** Player pad feedback hit — honors the global "Silenciar som interno dos pads" toggle. */
-  padHit(pieceId: PieceId, when: number | null, vel: number): boolean {
+  padHit(pieceId: PieceId, when: number | null, vel: number, options?: DrumHitOptions): boolean {
     if (this.mix.muteInternalPads) return false;
-    return this.hit(pieceId, when, vel, false);
+    return this.hit(pieceId, when, vel, false, options);
   }
 
-  /** Synthesize a drum piece at Web Audio time `when` (or immediately when null). */
-  hit(pieceId: PieceId, when: number | null, vel: number, bypassPadMute = true): boolean {
+  /**
+   * Play a drum piece at Web Audio time `when` (or immediately when null).
+   * Routes through `DrumSampleEngine` (acoustic samples with automatic per-voice synth fallback).
+   */
+  hit(
+    pieceId: PieceId,
+    when: number | null,
+    vel: number,
+    bypassPadMute = true,
+    options?: DrumHitOptions,
+  ): boolean {
     const scale = this.padGain(bypassPadMute);
     if (scale <= 0.001) return false;
     const ctx = this.clock.ensure();
+    return this.sampleEngine.playHit(ctx, pieceId, when, vel, {
+      ...options,
+      gainScale: scale,
+    });
+  }
+
+  /** Pure Web Audio oscillator/noise drum synthesizer (used directly in synth mode and as fallback). */
+  private synthesizeVoice(
+    ctx: AudioContext,
+    pieceId: PieceId,
+    when: number,
+    vel: number,
+    scale: number,
+  ): boolean {
+    if (scale <= 0.001) return false;
     const v = Math.max(0.05, Math.min(1, (vel || 100) / 127));
-    const t = when == null ? ctx.currentTime : when;
+    const t = when;
     if (pieceId === "hihat_closed" || pieceId === "hihat_pedal") {
       this.chokeOpenHat(t);
     }
@@ -235,6 +353,9 @@ export class Synth {
         return false;
       }
     }
+    if (this.mix.drumKitMode === "acoustic") {
+      await this.sampleEngine.preload(ctx);
+    }
     const savedPad = this.mix.padVolume;
     const effectivePad = savedPad <= 0.01 ? 0.75 : savedPad;
     if (effectivePad !== savedPad) this.mix = { ...this.mix, padVolume: effectivePad };
@@ -243,13 +364,13 @@ export class Synth {
       const step = 0.135; // ~111 BPM eighth-note groove
       for (let i = 0; i < 8; i++) {
         const t = start + i * step;
-        this.hit("hihat_closed", t, i % 2 === 0 ? 105 : 74, true);
-        if (i === 0 || i === 4 || i === 5) this.hit("kick", t, 118, true);
-        if (i === 2 || i === 6) this.hit("snare", t, 112, true);
+        this.hit("hihat_closed", t, i % 2 === 0 ? 105 : 74, true, { isPreview: true });
+        if (i === 0 || i === 4 || i === 5) this.hit("kick", t, 118, true, { isPreview: true });
+        if (i === 2 || i === 6) this.hit("snare", t, 112, true, { isPreview: true });
       }
       const end = start + 8 * step;
-      this.hit("kick", end, 122, true);
-      this.hit("crash", end, 112, true);
+      this.hit("kick", end, 122, true, { isPreview: true });
+      this.hit("crash", end, 112, true, { isPreview: true });
     } finally {
       if (effectivePad !== savedPad) this.mix = { ...this.mix, padVolume: savedPad };
     }

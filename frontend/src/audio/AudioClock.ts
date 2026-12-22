@@ -336,6 +336,7 @@ export class AudioClock {
       }
     }
     if (ctx.state !== "running") return false;
+    this.synth?.preloadSamples?.();
     if (this.playing && !this.paused) return true;
     if (this.paused && !this.freshStart) {
       this.origin = this.now();

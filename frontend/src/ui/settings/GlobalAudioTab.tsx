@@ -153,6 +153,56 @@ export function GlobalAudioTab({
           </span>
         </label>
       </section>
+
+      <section className="gset-card">
+        <div className="gset-card-head">
+          <div>
+            <h3 className="gset-card-title">Som da bateria</h3>
+            <p className="gset-card-sub">
+              Samples acústicos com fallback automático para o sintetizador quando não houver arquivos carregados.
+            </p>
+          </div>
+        </div>
+
+        <div className="gset-segmented" role="radiogroup" aria-label="Tipo de som da bateria">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={settings.drumKitMode === "acoustic"}
+            className={`gset-seg-btn${settings.drumKitMode === "acoustic" ? " is-active" : ""}`}
+            title="Usar samples acústicos com fallback automático para o sintetizador"
+            onClick={() => onChange({ drumKitMode: "acoustic" })}
+          >
+            Kit Acústico
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={settings.drumKitMode === "synth"}
+            className={`gset-seg-btn${settings.drumKitMode === "synth" ? " is-active" : ""}`}
+            title="Usar apenas o sintetizador Web Audio"
+            onClick={() => onChange({ drumKitMode: "synth" })}
+          >
+            Sintetizado
+          </button>
+        </div>
+
+        <label className="gset-slider-block">
+          <div className="gset-slider-top">
+            <span>Ambiência (Sala)</span>
+            <strong>{pct(settings.roomAmbience)}</strong>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            aria-label="Ambiência (Sala)"
+            title="Ambiência (Sala)"
+            value={Math.round(settings.roomAmbience * 100)}
+            onChange={(event) => onChange({ roomAmbience: Number(event.target.value) / 100 })}
+          />
+        </label>
+      </section>
     </div>
   );
 }
