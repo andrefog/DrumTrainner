@@ -6,6 +6,7 @@ import {
   barsFromScore,
   layoutSheet,
   measureEndBars,
+  playheadPlace,
   sectionCaptions,
   type SheetForm,
   type SheetMeasure,
@@ -97,7 +98,9 @@ export const SheetView = memo(function SheetView({
   const beats = score?.timeSignature[0] || 4;
   const measureW = useMemo(() => scoreMeasureWidth(bars, beats, SHEET_MEASURE_W), [bars, beats]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
+  const passRef = useRef<HTMLSpanElement>(null);
   const [viewportW, setViewportW] = useState(measureW * 4);
   const perRow = measuresPerRow(viewportW, measureW);
   const renderedMeasureW = perRow === 1 && viewportW > 0 && viewportW < measureW ? viewportW : measureW;
@@ -119,6 +122,8 @@ export const SheetView = memo(function SheetView({
 
   useEffect(() => {
     const head = headRef.current;
+    const passNode = passRef.current;
+    const page = pageRef.current;
     const scroller = scrollRef.current;
     if (!head || !scroller || layout.measures.length === 0) return;
     head.style.height = `${playheadBox(0, 0, beats, perRow, measureW, renderedMeasureW).h}px`;
@@ -137,10 +142,12 @@ export const SheetView = memo(function SheetView({
       if (count <= 0) return;
       if (looping) bar = ((bar % count) + count) % count;
       else bar = Math.min(count - 1, Math.max(0, bar));
-      const measure = layout.barToMeasure[bar] ?? 0;
+      const place = playheadPlace(layout, bar);
+      const measure = place.measure;
       const beatInBar = ((beat % span) + span) % span;
       const box = playheadBox(measure, beatInBar, span, perRow, measureW, renderedMeasureW);
       head.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
+      paintPass(page, passNode, layout.measures, place.measure, place.pass, place.times, box.x, perRow * renderedMeasureW);
       if (box.row === lastRow) return;
       lastRow = box.row;
       const top = box.row * systemH;
@@ -272,7 +279,7 @@ export const SheetView = memo(function SheetView({
           drag.current = null;
         }}
       >
-        <div className="sheet-page" style={{ width: perRow * renderedMeasureW }}>
+        <div className="sheet-page" ref={pageRef} style={{ width: perRow * renderedMeasureW }}>
           {rows.map((row, rowIndex) => (
             <div className="sheet-system" key={rowIndex} style={{ height: systemH }}>
               {row.map((measure, column) => {
@@ -296,6 +303,7 @@ export const SheetView = memo(function SheetView({
                   >
                   <Measure
                     measure={measure}
+                    index={index}
                     bar={bars[measure.source]}
                     caption={captions[index] ?? null}
                     beats={beats}
@@ -317,15 +325,59 @@ export const SheetView = memo(function SheetView({
               })}
             </div>
           ))}
-          <div className="sheet-playhead" ref={headRef} data-playhead="" />
+          <div className="sheet-playhead" ref={headRef} data-playhead="">
+            <span className="sheet-pass" ref={passRef} data-playhead-pass="" hidden />
+          </div>
         </div>
       </div>
     </div>
   );
 });
 
+function paintPass(
+  page: HTMLDivElement | null,
+  passNode: HTMLSpanElement | null,
+  measures: readonly SheetMeasure[],
+  measure: number,
+  pass: number,
+  times: number,
+  playheadX: number,
+  pageWidth: number,
+) {
+  if (passNode) {
+    if (times > 1) {
+      passNode.hidden = false;
+      passNode.textContent = `${pass}/${times}`;
+      const flip = playheadX > pageWidth - 42;
+      passNode.style.left = flip ? "auto" : "6px";
+      passNode.style.right = flip ? "8px" : "auto";
+    } else {
+      passNode.hidden = true;
+      passNode.textContent = "";
+    }
+  }
+  if (!page) return;
+  const end = repeatRegionEnd(measures, measure, times);
+  for (const node of page.querySelectorAll<SVGTextElement>("[data-repeat-label]")) {
+    const at = Number(node.getAttribute("data-repeat-label"));
+    const label = measures[at];
+    const active = times > 1 && at === end;
+    node.textContent = active ? `${pass}/${times}` : (label?.repeatText ?? "");
+  }
+}
+
+function repeatRegionEnd(measures: readonly SheetMeasure[], measure: number, times: number): number {
+  if (times <= 1) return -1;
+  for (let index = measure; index < measures.length; index++) {
+    if (measures[index].repeatEnd) return index;
+    if (index > measure && measures[index].repeatStart) break;
+  }
+  return measure;
+}
+
 function Measure({
   measure,
+  index,
   bar,
   caption,
   beats,
@@ -342,6 +394,7 @@ function Measure({
   leftHanded,
 }: {
   measure: SheetMeasure;
+  index: number;
   bar: SourceBar | undefined;
   colors: PieceColors;
   caption: string | null;
@@ -413,7 +466,7 @@ function Measure({
       {clef ? <Clef /> : null}
       {measure.repeatStart ? <RepeatStartBar clef={clef} /> : null}
       {measure.repeatEnd ? (
-        <RepeatEndBar label={measure.repeatText} measureW={measureW} />
+        <RepeatEndBar label={measure.repeatText} measureW={measureW} index={index} />
       ) : (
         <line x1={measureW - 3} y1={staffTop - 1} x2={measureW - 3} y2={staffBot + 1} stroke={ink} strokeWidth="1.6" />
       )}
@@ -531,7 +584,7 @@ function RepeatStartBar({ clef }: { clef: boolean }) {
 }
 
 /** Closing musical repeat barline (:‖) with Nx engraving directly above. */
-function RepeatEndBar({ label, measureW = SHEET_MEASURE_W }: { label: string | null; measureW?: number }) {
+function RepeatEndBar({ label, measureW = SHEET_MEASURE_W, index }: { label: string | null; measureW?: number; index: number }) {
   const top = SHEET_STAFF_TOP;
   const bot = SHEET_STAFF_TOP + 4 * SHEET_GAP;
   const dotY1 = top + 1.5 * SHEET_GAP;
@@ -546,6 +599,7 @@ function RepeatEndBar({ label, measureW = SHEET_MEASURE_W }: { label: string | n
       </g>
       {label ? (
         <text
+          data-repeat-label={index}
           x={measureW - 4}
           y={top - 10}
           textAnchor="end"
