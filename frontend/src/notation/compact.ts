@@ -35,6 +35,16 @@ export type SheetLayout = {
   measures: SheetMeasure[];
   /** Source bar index → measure index. Repeated bars loop back to the same cells on every pass. */
   barToMeasure: number[];
+  /** Source bar index → 1-based pass through its repeated region. */
+  barToPass: number[];
+  /** Source bar index → repeat count of its region, or 1 when written once. */
+  barToTimes: number[];
+};
+
+export type PlayheadPlace = {
+  measure: number;
+  pass: number;
+  times: number;
 };
 
 const TICKS_PER_BEAT = 480;
@@ -95,29 +105,44 @@ export function layoutSheet(bars: readonly SourceBar[], form: SheetForm): SheetL
       form,
       measures: bars.map((bar, source) => measure(source, bar.section)),
       barToMeasure: bars.map((_, index) => index),
+      barToPass: bars.map(() => 1),
+      barToTimes: bars.map(() => 1),
     };
   }
   return { form, ...compactBars(bars) };
 }
 
-function compactBars(bars: readonly SourceBar[]): Pick<SheetLayout, "measures" | "barToMeasure"> {
+/** Compact measure, pass, and repeat count for a source bar. */
+export function playheadPlace(layout: SheetLayout, bar: number): PlayheadPlace {
+  return {
+    measure: layout.barToMeasure[bar] ?? 0,
+    pass: layout.barToPass[bar] ?? 1,
+    times: layout.barToTimes[bar] ?? 1,
+  };
+}
+
+function compactBars(bars: readonly SourceBar[]): Omit<SheetLayout, "form"> {
   const keys = bars.map((bar) => barFingerprint(bar.notes));
   const sections = bars.map((bar) => bar.section);
   const measures: SheetMeasure[] = [];
   const barToMeasure = new Array<number>(bars.length);
+  const barToPass = new Array<number>(bars.length);
+  const barToTimes = new Array<number>(bars.length);
   let index = 0;
   while (index < bars.length) {
     const found = findRepeat(keys, sections, index);
     if (!found) {
       barToMeasure[index] = measures.length;
+      barToPass[index] = 1;
+      barToTimes[index] = 1;
       measures.push(measure(index, bars[index].section));
       index += 1;
       continue;
     }
-    emitRegion(bars, index, found.len, found.times, measures, barToMeasure);
+    emitRegion(bars, index, found.len, found.times, measures, barToMeasure, barToPass, barToTimes);
     index += found.len * found.times;
   }
-  return { measures, barToMeasure };
+  return { measures, barToMeasure, barToPass, barToTimes };
 }
 
 /**
@@ -162,6 +187,8 @@ function emitRegion(
   times: number,
   measures: SheetMeasure[],
   barToMeasure: number[],
+  barToPass: number[],
+  barToTimes: number[],
 ) {
   const copyStart = measures.length;
   for (let step = 0; step < len; step++) {
@@ -174,7 +201,10 @@ function emitRegion(
   measures[end].repeatText = repeatLabel(times);
   for (let time = 0; time < times; time++) {
     for (let step = 0; step < len; step++) {
-      barToMeasure[start + time * len + step] = copyStart + step;
+      const bar = start + time * len + step;
+      barToMeasure[bar] = copyStart + step;
+      barToPass[bar] = time + 1;
+      barToTimes[bar] = times;
     }
   }
 }

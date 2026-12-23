@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barFingerprint, barsFromScore, layoutSheet, sectionCaptions, type SourceBar } from "./compact";
+import { barFingerprint, barsFromScore, layoutSheet, playheadPlace, sectionCaptions, type SourceBar } from "./compact";
 
 function hit(piece: string, t = 0, section: string | null = null): SourceBar {
   return { notes: [{ piece, t }], section };
@@ -128,6 +128,61 @@ describe("compact notation", () => {
     const layout = layoutSheet([hit("kick"), hit("snare"), hit("crash")], "compact");
     expect(layout.measures.map((measure) => measure.kind)).toEqual(["written", "written", "written"]);
     expect(layout.measures.every((measure) => !measure.repeatStart && !measure.repeatEnd)).toBe(true);
+  });
+
+  it("collapses Seven Nation Army's later repeated phrase", () => {
+    const rest = hit("crash");
+    rest.notes = [];
+    const riff = groove("Riff");
+    const verse = hit("snare", 1, "Verso");
+    const pairA = hit("ride", 0, "Refrão");
+    const pairB = hit("kick", 0, "Refrão");
+    const fill = hit("crash", 0, "Virada");
+    const bars = [
+      rest, rest,
+      riff, riff, riff, riff,
+      verse, verse, verse,
+      pairA, pairA, pairB, pairA,
+      pairA, pairA, pairB, pairA,
+      fill,
+    ];
+    const layout = layoutSheet(bars, "compact");
+    expect(layout.measures.map((measure) => measure.repeatText)).toEqual([
+      "2x",
+      "4x",
+      "3x",
+      null,
+      null,
+      null,
+      "2x",
+      null,
+    ]);
+    expect(layout.barToMeasure.slice(9, 17)).toEqual([3, 4, 5, 6, 3, 4, 5, 6]);
+    expect(playheadPlace(layout, 13)).toEqual({ measure: 3, pass: 2, times: 2 });
+    expect(layoutSheet(bars, "expanded").measures).toHaveLength(bars.length);
+  });
+});
+
+describe("playhead mapping", () => {
+  it("loops the compact cursor back and reports the current pass", () => {
+    const layout = layoutSheet(Array.from({ length: 6 }, () => groove()), "compact");
+    expect(playheadPlace(layout, 0)).toEqual({ measure: 0, pass: 1, times: 6 });
+    expect(playheadPlace(layout, 1)).toEqual({ measure: 0, pass: 2, times: 6 });
+    expect(playheadPlace(layout, 5)).toEqual({ measure: 0, pass: 6, times: 6 });
+  });
+
+  it("walks a repeated phrase and returns to its first measure", () => {
+    const phrase = [hit("kick"), hit("snare")];
+    const layout = layoutSheet([...phrase, ...phrase], "compact");
+    expect(playheadPlace(layout, 0)).toEqual({ measure: 0, pass: 1, times: 2 });
+    expect(playheadPlace(layout, 1)).toEqual({ measure: 1, pass: 1, times: 2 });
+    expect(playheadPlace(layout, 2)).toEqual({ measure: 0, pass: 2, times: 2 });
+    expect(playheadPlace(layout, 3)).toEqual({ measure: 1, pass: 2, times: 2 });
+  });
+
+  it("keeps expanded playback on the written bar", () => {
+    const layout = layoutSheet([groove(), groove(), groove()], "expanded");
+    expect(playheadPlace(layout, 2)).toEqual({ measure: 2, pass: 1, times: 1 });
   });
 });
 
