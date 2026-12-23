@@ -1,14 +1,17 @@
 import { LOOKAHEAD_S } from "../pieces/mapping";
 import type { AudioClock } from "./AudioClock";
 import type { InstrumentNote, InstrumentPart } from "./instrumentParts";
+import { rampAudioParam } from "./midiMix";
 
 /**
  * One gain per melodic part, scheduled on the same lookahead as the drum guide.
- * Mute and solo only move those gains. The drum chart stays on the kit synth.
+ * Mute, solo, and volume smoothly ramp those gains (~15 ms) without clicks/pops.
+ * The drum chart stays on the kit sample engine.
  */
 export class InstrumentRack {
   private parts: InstrumentPart[] = [];
   private audible = new Set<string>();
+  private volumes = new Map<string, number>();
   private forceAllAudible = false;
   private scheduled = new Set<string>();
   private cursor = new Map<string, number>();
@@ -22,11 +25,22 @@ export class InstrumentRack {
     this.silence();
     this.parts = parts;
     this.audible = new Set();
+    this.volumes.clear();
   }
 
   setAudible(ids: ReadonlySet<string>) {
     this.audible = new Set(ids);
     this.applyGains();
+  }
+
+  setVolume(id: string, volume: number) {
+    const clamped = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
+    this.volumes.set(id, clamped);
+    this.applyGains();
+  }
+
+  getVolume(id: string): number {
+    return this.volumes.get(id) ?? 1;
   }
 
   /** When recorded audio is suspended (e.g. altered tempo), unmute all MIDI melodic parts. */
@@ -37,8 +51,13 @@ export class InstrumentRack {
     this.applyGains();
   }
 
+  private targetGain(id: string): number {
+    if (!this.forceAllAudible && !this.audible.has(id)) return 0;
+    return this.volumes.get(id) ?? 1;
+  }
+
   private isPartAudible(id: string): boolean {
-    return this.forceAllAudible || this.audible.has(id);
+    return this.targetGain(id) > 1e-4;
   }
 
   silence() {
@@ -96,7 +115,7 @@ export class InstrumentRack {
     for (const part of this.parts) {
       if (this.gains.has(part.id)) continue;
       const gain = ctx.createGain();
-      gain.gain.value = this.isPartAudible(part.id) ? 1 : 0;
+      gain.gain.value = this.targetGain(part.id);
       gain.connect(this.master);
       this.gains.set(part.id, gain);
     }
@@ -107,8 +126,7 @@ export class InstrumentRack {
     if (!ctx) return;
     const now = ctx.currentTime;
     for (const [id, gain] of this.gains) {
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(this.isPartAudible(id) ? 1 : 0, now);
+      rampAudioParam(gain.gain, this.targetGain(id), now);
     }
   }
 

@@ -43,13 +43,36 @@ export function labelForTrack(name: string): string {
   return text || "Outros";
 }
 
+/**
+ * True for Clone Hero / Rock Band gameplay or engine-metadata MIDI tracks
+ * (e.g. `PART GUITAR`, `PART BASS`, `PART KEYS`, `BEAT`, `EVENTS`, `VENUE`, `HARM1`–`3`, `T1 GEMS`).
+ * These tracks encode colored fret gems or lighting/beat cues rather than real musical pitches
+ * and MUST never be played as melodic instruments or shown in the MIDI Mix.
+ */
+export function isNonMusicalGameplayTrack(name: string): boolean {
+  const normalized = name.trim();
+  if (!normalized) return false;
+  if (/^part[\s_-]/i.test(normalized)) return true;
+  if (/^(beat|events|venue|t1[\s_-]+gems|harm[123]|real_keys_anim_[lh]|camera|lighting|crowd|triggers|stage)$/i.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+
 export function melodicPartsFromMidi(source: { ppq: number; tracks: NamedTrack[] }, drumIndex: number): InstrumentPart[] {
   const ppq = source.ppq > 0 ? source.ppq : 480;
   const parts: InstrumentPart[] = [];
   source.tracks.forEach((track, index) => {
-    if (index === drumIndex || isDrumTrack(track)) return;
+    if (index === drumIndex || isDrumTrack(track) || isNonMusicalGameplayTrack(track.name)) return;
     const notes = track.notes
-      .map((note) => toNote(note.tick / ppq, pitchForMidi(track.name, note.value), (note.durationTicks || ppq / 4) / ppq, note.velocity))
+      .map((note) =>
+        toNote(
+          note.tick / ppq,
+          normalizeMusicalPitch(note.value),
+          (note.durationTicks || ppq / 4) / ppq,
+          note.velocity,
+        ),
+      )
       .filter((note): note is InstrumentNote => note != null);
     if (!notes.length) return;
     parts.push({ id: `midi-${index}`, label: labelForTrack(track.name), notes: sortNotes(notes) });
@@ -101,6 +124,15 @@ function chartFamily(section: string, difficulty: string): { label: string; low:
 function isDrumTrack(track: NamedTrack): boolean {
   if (track.channel === 9) return true;
   return /drum|bateria|percussion/i.test(track.name);
+}
+
+/** Preserve real GM MIDI pitches (24..96) faithfully; fold extreme out-of-range notes by exact octaves. */
+function normalizeMusicalPitch(value: number): number {
+  if (!Number.isFinite(value)) return 60;
+  let pitch = Math.round(value);
+  while (pitch < 24) pitch += 12;
+  while (pitch > 96) pitch -= 12;
+  return pitch;
 }
 
 /** Real pitches pass through. Chart frets and high Rock Band gems land in the family range. */

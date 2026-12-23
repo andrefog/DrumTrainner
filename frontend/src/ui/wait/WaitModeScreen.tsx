@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWakeLock } from "../../hooks/useWakeLock";
 import type { GameEngine } from "../../engine/GameEngine";
 import {
   WaitModeEngine,
@@ -128,6 +129,12 @@ export function WaitModeScreen({
   }, [experienceMode, wait]);
 
   const [snap, setSnap] = useState<WaitSnapshot>(() => wait.snapshot());
+  const trainingWakeLockActive =
+    snap.status === "playing" ||
+    snap.status === "waiting" ||
+    snap.status === "counting_in" ||
+    snap.status === "armed";
+  useWakeLock(trainingWakeLockActive);
   const [localHandsActive, setLocalHandsActive] = useState(true);
   const [flashPiece, setFlashPiece] = useState<PieceId | null>(null);
   const [mascotId] = useState(() => resolveMascotForSession(mascotChoice));

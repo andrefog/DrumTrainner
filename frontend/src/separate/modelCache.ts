@@ -27,9 +27,7 @@ export async function loadCachedModel(
   const cache = await caches.open(MODEL_CACHE);
   const hit = await cache.match(MODEL_URL);
   if (hit) {
-    const buffer = await hit.arrayBuffer();
-    onProgress(buffer.byteLength, buffer.byteLength);
-    return buffer;
+    return hit.arrayBuffer();
   }
 
   const response = await fetch(MODEL_URL, { mode: "cors", credentials: "omit" });

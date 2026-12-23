@@ -81,10 +81,21 @@ export function initialTrackMix(rows: readonly MixRow[], mode: ListenMode): Trac
 
 export function listenChoices(input: { hasSong: boolean; hasStems: boolean }): { id: ListenMode; label: string }[] {
   const choices: { id: ListenMode; label: string }[] = [];
-  if (input.hasSong) choices.push({ id: "song", label: "Áudio da música" });
-  choices.push({ id: "none", label: "Sem áudio" });
-  if (input.hasStems) choices.push({ id: "stems", label: "Faixas separadas" });
+  if (input.hasStems) choices.push({ id: "stems", label: "Trilhas separadas" });
+  if (input.hasSong) choices.push({ id: "song", label: "Música" });
+  choices.push({ id: "none", label: "Tocar em MIDI" });
   return choices;
+}
+
+/**
+ * Resolve whether the drum guide synth should be active when toggling ListenMode:
+ * entering MIDI Mode ("none") enables drum playback via drumSampleEngine immediately;
+ * returning to unseparated "song" turns off drum synth so it does not double the MP3 drums.
+ */
+export function nextGuideForListenMode(mode: ListenMode, currentGuide: boolean): boolean {
+  if (mode === "none") return true;
+  if (mode === "song") return false;
+  return currentGuide;
 }
 
 /** Entering "sem áudio" opens the MIDI instruments. Leaving it closes them again. */

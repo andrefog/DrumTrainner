@@ -252,6 +252,54 @@
   cursor: not-allowed;
 }
 
+.gset-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gset-seg-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.gset-seg-btn:active {
+  transform: scale(0.97);
+}
+
+.gset-seg-btn.is-active {
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+  color: #020617;
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgba(34, 211, 238, 0.25);
+}
+
+.settings-modal-root .gset-seg-btn {
+  background: var(--dt-ctrl-tab-inactive-bg, var(--surface, rgba(148, 163, 184, 0.16)));
+  color: var(--dt-ctrl-tab-inactive-text, var(--dt-text-primary, inherit));
+  border-color: var(--dt-ctrl-secondary-border, var(--line, rgba(148, 163, 184, 0.34)));
+}
+
+.settings-modal-root .gset-seg-btn.is-active {
+  background: var(--dt-ctrl-tab-active-bg, var(--accent, #22d3ee));
+  color: var(--dt-ctrl-tab-active-text, #ffffff);
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .gset-midi-monitor {
   border-radius: 12px;
   padding: 12px;
@@ -342,6 +390,10 @@
   min-height: 32px;
   accent-color: #22d3ee;
   cursor: pointer;
+}
+
+.settings-modal-root .gset-slider-block input[type="range"] {
+  accent-color: var(--dt-brand-primary, #22d3ee);
 }
 
 .gset-hint {

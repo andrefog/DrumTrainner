@@ -6,7 +6,10 @@ import { nextTransport, restartFileSec, type TransportHold } from "../audio/rest
 import { startPositionSec, type StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
-import { Synth } from "../audio/Synth";
+import type { MidiDrumMixState } from "../audio/midiMix";
+import { isDrumPieceAudibleInMidi } from "../audio/midiMix";
+import { Synth, audioSettingsToSynthMix } from "../audio/Synth";
+import type { DrumSampleEngine } from "./drumSampleEngine";
 import { HitJudge } from "../judge/HitJudge";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import type { HitWindowPresetId } from "../judge/hitWindows";
@@ -43,6 +46,9 @@ type HudListener = (hud: HudSnapshot) => void;
 export class GameEngine {
   clock = new AudioClock();
   synth = new Synth(this.clock);
+  get drumSamples(): DrumSampleEngine {
+    return this.synth.sampleEngine;
+  }
   stems = new StemMixer(this.clock);
   instruments = new InstrumentRack(this.clock);
   loop = new ScoreLoop(this.clock, this.synth);
@@ -435,6 +441,10 @@ export class GameEngine {
     this.stems.setVolume(id, volume);
   }
 
+  setFullMixVolume(volume: number) {
+    this.stems.setFullMixVolume(volume);
+  }
+
   setFullMix(on: boolean) {
     this.stems.setFullMix(on);
   }
@@ -482,6 +492,20 @@ export class GameEngine {
 
   setInstrumentAudible(ids: ReadonlySet<string>) {
     this.instruments.setAudible(ids);
+  }
+
+  setInstrumentVolume(id: string, volume: number) {
+    this.instruments.setVolume(id, volume);
+  }
+
+  /**
+   * Apply MIDI Mode per-drum-group mute/volume filtering to both the lookahead scheduler
+   * (`ScoreLoop`) and per-group GainNodes (`Synth`, ~15 ms smooth fade).
+   * Pass `null` when leaving MIDI Mode.
+   */
+  setMidiDrumMix(state: MidiDrumMixState | null) {
+    this.synth.applyGuideDrumMix(state);
+    this.loop.guidePieceFilter = state ? (piece) => isDrumPieceAudibleInMidi(state, piece) : null;
   }
 
   setAudioSilenced(on: boolean) {
@@ -726,6 +750,7 @@ export class GameEngine {
   private onClockTick() {
     if (this.consumeLoop()) return;
     if (this.consumeSelectionStop()) return;
+    if (this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
     this.loop.scheduleGuideWindow();
     this.instruments.schedule();
     this.refreshCountIn();
@@ -930,12 +955,7 @@ export class GameEngine {
     this.input.setMinVelocity(global.midi.minVelocity);
     this.setCrosstalkFilter(global.midi.crosstalkFilter);
     this.clock.setLatency(global.audio.latencyMs);
-    this.synth.setMix({
-      masterVolume: global.audio.masterVolume,
-      metronomeVolume: global.audio.metronomeVolume,
-      padVolume: global.audio.padVolume,
-      muteInternalPads: global.audio.muteInternalPads,
-    });
+    this.synth.setMix(audioSettingsToSynthMix(global.audio));
     this.stems.setMaster(global.audio.masterVolume * global.audio.backingVolume);
     if (
       global.midi.selectedDeviceId &&

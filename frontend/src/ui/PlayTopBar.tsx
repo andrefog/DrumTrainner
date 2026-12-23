@@ -1,7 +1,19 @@
 import type { ReactNode } from "react";
+import { useFullscreen, type FullscreenState } from "../hooks/useFullscreen";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
-import { BackIcon, CopyEditIcon, MenuIcon, PauseIcon, PencilIcon, PlayIcon, StaffPanelIcon, StopIcon } from "./toolIcons";
+import {
+  BackIcon,
+  CopyEditIcon,
+  Maximize2Icon,
+  MenuIcon,
+  Minimize2Icon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  StaffPanelIcon,
+  StopIcon,
+} from "./toolIcons";
 import { HandsIcon, LoopIcon, MetronomeIcon, NoteIcon } from "./transportIcons";
 import { BpmStepper } from "./BpmStepper";
 import { DifficultyPicker } from "./DifficultyPicker";
@@ -49,6 +61,7 @@ export function PlayTopBar({
   onMode,
   onToggleScore,
   mixer,
+  fullscreen,
 }: {
   title: string;
   isFavorite?: boolean;
@@ -88,7 +101,10 @@ export function PlayTopBar({
   onMode: (mode: VisualMode) => void;
   onToggleScore: () => void;
   mixer: ReactNode;
+  fullscreen?: Pick<FullscreenState, "isSupported" | "isFullscreen" | "toggleFullscreen">;
 }) {
+  const autoFullscreen = useFullscreen();
+  const fs = fullscreen ?? autoFullscreen;
   const passage = spanPreview(loop) != null;
   const playLabel = countIn ? "Contagem" : playing ? "Pausar" : "Tocar";
   return (
@@ -230,6 +246,19 @@ export function PlayTopBar({
               onClick={onToggleScore}
             >
               <StaffPanelIcon />
+            </button>
+          ) : null}
+          {fs.isSupported ? (
+            <button
+              type="button"
+              className={`round-btn fullscreen-btn${fs.isFullscreen ? " is-on" : ""}`}
+              data-action="fullscreen"
+              aria-label={fs.isFullscreen ? "Sair da tela cheia" : "Entrar em tela cheia"}
+              title={fs.isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+              aria-pressed={fs.isFullscreen}
+              onClick={() => void fs.toggleFullscreen()}
+            >
+              {fs.isFullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
             </button>
           ) : null}
         </div>

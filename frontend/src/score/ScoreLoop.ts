@@ -1,5 +1,5 @@
 import type { AudioClock } from "../audio/AudioClock";
-import type { Synth } from "../audio/Synth";
+import { shouldScheduleFlamHit, type Synth } from "../audio/Synth";
 import { inferAutoSticking, isFootPiece } from "../notation/sticking";
 import { LOOKAHEAD_S, MIN_FUTURE_BARS } from "../pieces/mapping";
 import type { Hand, Note, PieceId, RuntimeNote, Score, Section } from "../types/score";
@@ -289,6 +289,7 @@ export class ScoreLoop {
         beat,
         vel: pn.vel || 100,
         ...(explicitHand ? { hand: explicitHand } : {}),
+        ...(!foot && pn.graceHand ? { graceHand: pn.graceHand } : {}),
         ...(autoHand ? { autoHand } : {}),
         hit: false,
         missed: false,
@@ -304,6 +305,8 @@ export class ScoreLoop {
   autoVoice = false;
   /** When set, only these pieces make a chart sound. */
   voiced: ReadonlySet<string> | null = null;
+  /** Optional real-time per-piece filter driven by MIDI Mix drum-group mutes/volumes. */
+  guidePieceFilter: ((piece: PieceId) => boolean) | null = null;
 
   scheduleGuideWindow() {
     if ((!this.clock.guide && !this.autoVoice) || !this.clock.playing || this.clock.paused) return;
@@ -312,10 +315,17 @@ export class ScoreLoop {
     for (const note of this.active) {
       if (note._guided || note.hit) continue;
       if (this.voiced && !this.voiced.has(note.piece)) continue;
+      if (this.guidePieceFilter && !this.guidePieceFilter(note.piece)) continue;
       const when = this.clock.timeForBeat(note.beat);
       if (when < now - 0.02) continue;
       if (when > horizon) continue;
-      this.synth.hit(note.piece, when, Math.max(40, (note.vel || 100) * 0.65));
+      const flam = shouldScheduleFlamHit(this.active, note);
+      const velocity = Math.max(40, (note.vel || 100) * 0.65);
+      if (typeof this.synth.guideHit === "function") {
+        this.synth.guideHit(note.piece, when, velocity, { flam, isPreview: true });
+      } else {
+        this.synth.hit(note.piece, when, velocity, true, { flam, isPreview: true });
+      }
       note._guided = true;
     }
   }
@@ -346,6 +356,7 @@ export class ScoreLoop {
         beat,
         vel: pn.vel || 100,
         ...(explicitHand ? { hand: explicitHand } : {}),
+        ...(!foot && pn.graceHand ? { graceHand: pn.graceHand } : {}),
         ...(autoHand ? { autoHand } : {}),
         hit: false,
         missed: false,

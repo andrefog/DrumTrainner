@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shouldScheduleFlamHit } from "../../audio/Synth";
 import type { GameEngine } from "../../engine/GameEngine";
 import type { DrillItem } from "./drillsModel";
 
@@ -72,9 +73,16 @@ export function useDrillPreview(engine: Pick<GameEngine, "clock" | "synth">): Dr
 
       const notes = drill.barNotes;
       const barQuarters = Math.max(1, drill.quarters);
+      const beatMapped = notes.map((note) => ({
+        piece: note.piece,
+        beat: note.t,
+        graceHand: note.graceHand,
+      }));
+      const flamFlags = beatMapped.map((entry) => shouldScheduleFlamHit(beatMapped, entry));
 
       const begin = () => {
         if (tokenRef.current !== token) return;
+        engine.synth.preloadSamples?.();
         const barSec = (60 / bpmRef.current) * barQuarters;
         loopOriginTimeRef.current = ctx.currentTime + 0.04;
         scheduledCyclesRef.current = 0;
@@ -89,10 +97,14 @@ export function useDrillPreview(engine: Pick<GameEngine, "clock" | "synth">): Dr
           // Schedule every cycle whose start falls within the lookahead window
           while (loopOriginTimeRef.current + scheduledCyclesRef.current * barSec < horizon) {
             const cycleStart = loopOriginTimeRef.current + scheduledCyclesRef.current * barSec;
-            for (const note of notes) {
+            for (let i = 0; i < notes.length; i++) {
+              const note = notes[i];
               const noteTime = cycleStart + (note.t / barQuarters) * barSec;
               if (noteTime > lastScheduledTimeRef.current && noteTime < horizon) {
-                engine.synth.hit(note.piece, noteTime, note.vel ?? 100);
+                engine.synth.hit(note.piece, noteTime, note.vel ?? 100, true, {
+                  flam: flamFlags[i],
+                  isPreview: true,
+                });
               }
             }
             if (cycleStart + barSec < horizon) {

@@ -58,6 +58,7 @@ export function usePatternAudition(engine: Pick<GameEngine, "clock" | "synth">):
 
         const beginLoop = () => {
           if (sessionTokenRef.current !== token) return;
+          engine.synth.preloadSamples?.();
           stepRef.current = 0;
           nextTimeRef.current = ctx.currentTime + 0.05;
           setIsPlaying(true);
@@ -71,7 +72,7 @@ export function usePatternAudition(engine: Pick<GameEngine, "clock" | "synth">):
 
               for (const ev of pattern) {
                 if (ev.step === step) {
-                  engine.synth.hit(ev.pieceId, schedTime, ev.velocity);
+                  engine.synth.hit(ev.pieceId, schedTime, ev.velocity, true, { isPreview: true });
                 }
               }
 
