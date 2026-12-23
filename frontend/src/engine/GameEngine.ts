@@ -6,6 +6,8 @@ import { nextTransport, restartFileSec, type TransportHold } from "../audio/rest
 import { startPositionSec, type StartMode } from "../audio/leadIn";
 import { chartNoteTimesSec } from "../audio/sync";
 import { StemMixer, type StemMuteState } from "../audio/StemMixer";
+import type { MidiDrumMixState } from "../audio/midiMix";
+import { isDrumPieceAudibleInMidi } from "../audio/midiMix";
 import { Synth, audioSettingsToSynthMix } from "../audio/Synth";
 import type { DrumSampleEngine } from "./drumSampleEngine";
 import { HitJudge } from "../judge/HitJudge";
@@ -439,6 +441,10 @@ export class GameEngine {
     this.stems.setVolume(id, volume);
   }
 
+  setFullMixVolume(volume: number) {
+    this.stems.setFullMixVolume(volume);
+  }
+
   setFullMix(on: boolean) {
     this.stems.setFullMix(on);
   }
@@ -486,6 +492,20 @@ export class GameEngine {
 
   setInstrumentAudible(ids: ReadonlySet<string>) {
     this.instruments.setAudible(ids);
+  }
+
+  setInstrumentVolume(id: string, volume: number) {
+    this.instruments.setVolume(id, volume);
+  }
+
+  /**
+   * Apply MIDI Mode per-drum-group mute/volume filtering to both the lookahead scheduler
+   * (`ScoreLoop`) and per-group GainNodes (`Synth`, ~15 ms smooth fade).
+   * Pass `null` when leaving MIDI Mode.
+   */
+  setMidiDrumMix(state: MidiDrumMixState | null) {
+    this.synth.applyGuideDrumMix(state);
+    this.loop.guidePieceFilter = state ? (piece) => isDrumPieceAudibleInMidi(state, piece) : null;
   }
 
   setAudioSilenced(on: boolean) {
@@ -730,6 +750,7 @@ export class GameEngine {
   private onClockTick() {
     if (this.consumeLoop()) return;
     if (this.consumeSelectionStop()) return;
+    if (this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
     this.loop.scheduleGuideWindow();
     this.instruments.schedule();
     this.refreshCountIn();

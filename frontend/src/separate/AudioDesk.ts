@@ -1,9 +1,16 @@
+import { SeparationCancelledError } from "./client";
 import { clearLocalCache, localCacheUsage, separateFile } from "./run";
 import { separationSupport, type SeparateSupport } from "./support";
 import { etaMs, formatBytes, formatEta } from "./progress";
 import type { ReadySeparation } from "./run";
 
 export type AudioPhase = "idle" | "download" | "separate" | "done" | "error";
+export type SeparationOutcome = "idle" | "done" | "cancelled" | "error";
+
+export type ResumeCheckpointHint = {
+  readonly completedSegments: number;
+  readonly totalSegments: number;
+};
 
 /**
  * Local audio and in-browser HTDemucs: file choice, separation progress,
@@ -14,9 +21,12 @@ export class AudioDesk {
   fileName = "";
   keepFour = true;
   phase: AudioPhase = "idle";
+  progress = 0;
+  lastOutcome: SeparationOutcome = "idle";
   detail = "";
   backend = "";
   error = "";
+  checkpointWarning = "";
   usage = "Cache: calculando…";
   offsetMs = 0;
   /** 0 silences the original drum stem. */
@@ -27,7 +37,9 @@ export class AudioDesk {
   chartAudioName = "";
   readonly support: SeparateSupport;
   private cancelJob: (() => void) | null = null;
+  private cancelRequested = false;
   private startedAt = 0;
+  private resumedFromFraction = 0;
   private listener: (() => void) | null = null;
 
   bind(listener: () => void): void {
@@ -112,20 +124,61 @@ export class AudioDesk {
   }
 
   cancel(): void {
+    const active = this.phase === "download" || this.phase === "separate" || this.cancelJob != null;
+    this.cancelRequested = active;
     this.cancelJob?.();
     this.cancelJob = null;
     this.phase = "idle";
-    this.detail = "Separação cancelada.";
+    this.progress = 0;
+    this.resumedFromFraction = 0;
+    this.detail = "";
+    this.error = "";
+    this.checkpointWarning = "";
+    if (active) this.lastOutcome = "cancelled";
     this.emit();
   }
 
-  async run(context: AudioContext, options?: { cacheOnly?: boolean }): Promise<ReadySeparation | null> {
+  isSeparating(): boolean {
+    return this.phase === "download" || this.phase === "separate";
+  }
+
+  async run(
+    context: AudioContext,
+    options?: {
+      cacheOnly?: boolean;
+      resumeCheckpoint?: ResumeCheckpointHint | null;
+      onCheckpointWarning?: (message: string) => void;
+    },
+  ): Promise<ReadySeparation | null> {
     const file = this.file;
     if (!file) return null;
+    if (this.isSeparating()) return null;
     if (!this.support.ok && !options?.cacheOnly) return null;
+    const silentCacheCheck = Boolean(options?.cacheOnly);
+    this.cancelRequested = false;
+    this.lastOutcome = "idle";
     this.error = "";
-    this.phase = "download";
-    this.detail = "Preparando o áudio…";
+    this.checkpointWarning = "";
+
+    const hint = !silentCacheCheck ? options?.resumeCheckpoint ?? null : null;
+    if (hint && hint.totalSegments > 0 && hint.completedSegments > 0) {
+      const fraction = Math.max(0, Math.min(1, hint.completedSegments / hint.totalSegments));
+      const nextSeg = Math.min(hint.completedSegments + 1, hint.totalSegments);
+      this.resumedFromFraction = fraction;
+      this.progress = fraction;
+      this.phase = "separate";
+      this.detail = `Retomando… segmento ${nextSeg}/${hint.totalSegments}`;
+      this.emit();
+    } else {
+      this.resumedFromFraction = 0;
+      this.progress = 0;
+      if (!silentCacheCheck) {
+        this.phase = "download";
+        this.detail = "Preparando o áudio…";
+        this.emit();
+      }
+    }
+
     this.startedAt = performance.now();
     try {
       const job = await separateFile({
@@ -136,7 +189,9 @@ export class AudioDesk {
         handlers: {
           onDownload: (loaded, total) => {
             this.phase = "download";
-            const fraction = total > 0 ? loaded / total : 0;
+            const fraction = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
+            this.progress =
+              this.resumedFromFraction > 0 ? Math.max(this.resumedFromFraction, this.progress) : fraction * 0.2;
             const pct = total > 0 ? Math.round(fraction * 100) : 0;
             const eta = formatEta(etaMs(performance.now() - this.startedAt, fraction));
             this.detail = `Baixando o modelo (${formatBytes(loaded)}${total ? ` / ${formatBytes(total)}` : ""})${pct ? ` ${pct}%` : ""} ${eta}`.trim();
@@ -146,10 +201,31 @@ export class AudioDesk {
             this.backend = kind === "webgpu" ? "WebGPU" : `CPU (WASM, ${threads} núcleo${threads > 1 ? "s" : ""})`;
             this.emit();
           },
-          onProgress: (progress, current, total) => {
+          onProgress: (progress, current, total, _completed, resumedFrom) => {
             this.phase = "separate";
-            const eta = formatEta(etaMs(performance.now() - this.startedAt, progress));
-            this.detail = `Separando… segmento ${current}/${Math.max(total, 1)} ${eta}`.trim();
+            const safeTotal = Math.max(total, 1);
+            if (typeof resumedFrom === "number" && Number.isFinite(resumedFrom)) {
+              const nextResumedFraction = Math.max(0, Math.min(1, resumedFrom / safeTotal));
+              if (nextResumedFraction !== this.resumedFromFraction) {
+                this.resumedFromFraction = nextResumedFraction;
+                this.startedAt = performance.now();
+              }
+            }
+            const clamped = Math.max(0, Math.min(1, progress));
+            this.progress = clamped;
+            const sessionDone = Math.max(0, clamped - this.resumedFromFraction);
+            const remaining = Math.max(0, 1 - clamped);
+            const elapsed = performance.now() - this.startedAt;
+            const eta =
+              this.resumedFromFraction > 0
+                ? formatEta(sessionDone > 0.02 && remaining > 0 ? (elapsed / sessionDone) * remaining : null)
+                : formatEta(etaMs(elapsed, clamped));
+            this.detail = `Separando… segmento ${current}/${safeTotal} ${eta}`.trim();
+            this.emit();
+          },
+          onCheckpointWarning: (message) => {
+            this.checkpointWarning = message;
+            options?.onCheckpointWarning?.(message);
             this.emit();
           },
         },
@@ -157,11 +233,42 @@ export class AudioDesk {
       this.cancelJob = job.cancel;
       const result = await job.done;
       this.cancelJob = null;
+      if (this.cancelRequested) {
+        this.phase = "idle";
+        this.progress = 0;
+        this.resumedFromFraction = 0;
+        this.detail = "";
+        this.lastOutcome = "cancelled";
+        this.emit();
+        return null;
+      }
       this.succeed(result);
       return result;
     } catch (caught) {
       this.cancelJob = null;
+      if (this.cancelRequested || caught instanceof SeparationCancelledError) {
+        this.phase = "idle";
+        this.progress = 0;
+        this.resumedFromFraction = 0;
+        this.detail = "";
+        this.error = "";
+        this.lastOutcome = "cancelled";
+        this.emit();
+        return null;
+      }
+      if (silentCacheCheck) {
+        this.phase = "idle";
+        this.progress = 0;
+        this.resumedFromFraction = 0;
+        this.detail = "";
+        this.error = "";
+        this.emit();
+        return null;
+      }
       this.phase = "error";
+      this.progress = 0;
+      this.resumedFromFraction = 0;
+      this.lastOutcome = "error";
       this.error = caught instanceof Error ? caught.message : "Falha na separação.";
       this.detail = "";
       this.emit();
@@ -171,6 +278,9 @@ export class AudioDesk {
 
   private succeed(result: ReadySeparation): void {
     this.phase = "done";
+    this.progress = 1;
+    this.resumedFromFraction = 0;
+    this.lastOutcome = "done";
     this.separatedFile = result.fileName;
     this.fullMix = false;
     this.drumsVolume = 0;

@@ -60,7 +60,9 @@ export async function readSeparation(hash: string): Promise<StoredSeparation | n
 export async function writeSeparation(record: StoredSeparation): Promise<void> {
   const db = await openDb();
   try {
-    await requestToPromise(db.transaction(STORE, "readwrite").objectStore(STORE).put(toWire(record)));
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(toWire(record));
+    await transactionDone(tx);
   } finally {
     db.close();
   }
@@ -85,7 +87,9 @@ export async function listSeparationUsage(): Promise<{ songs: number; bytes: num
 export async function clearSeparations(): Promise<void> {
   const db = await openDb();
   try {
-    await requestToPromise(db.transaction(STORE, "readwrite").objectStore(STORE).clear());
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).clear();
+    await transactionDone(tx);
   } finally {
     db.close();
   }
@@ -130,14 +134,22 @@ function fromWire(wire: RecordWire): StoredSeparation {
 }
 
 function wireStereo(stereo: Stereo): WireStereo {
-  return { left: copyBuffer(stereo.left), right: copyBuffer(stereo.right) };
+  return { left: toArrayBuffer(stereo.left), right: toArrayBuffer(stereo.right) };
 }
 
 function unwire(stereo: WireStereo): Stereo {
   return { left: new Float32Array(stereo.left), right: new Float32Array(stereo.right) };
 }
 
-function copyBuffer(samples: Float32Array): ArrayBuffer {
+/** Reuse the backing ArrayBuffer directly when exact-sized to avoid cloning +573 MB during IDB save. */
+function toArrayBuffer(samples: Float32Array): ArrayBuffer {
+  if (
+    samples.buffer instanceof ArrayBuffer &&
+    samples.byteOffset === 0 &&
+    samples.byteLength === samples.buffer.byteLength
+  ) {
+    return samples.buffer;
+  }
   const copy = new ArrayBuffer(samples.byteLength);
   new Float32Array(copy).set(samples);
   return copy;
@@ -147,5 +159,13 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB"));
+  });
+}
+
+function transactionDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
   });
 }

@@ -22,9 +22,10 @@ export class StemRouter {
   solo: StemId | null = null;
   volumes: Partial<Record<StemId, number>> = {};
   fullMixEnabled = false;
+  fullMixVolume = 1;
   masterVolume = 0.85;
   suspended = false;
-  /** Song audio chosen as "sem áudio", independent of the kit fallback. */
+  /** Song audio silenced for MIDI Mode, independent of the kit fallback. */
   silenced = false;
 
   constructor(initial: StemMuteState) {
@@ -47,6 +48,7 @@ export class StemRouter {
   reset(initial: StemMuteState) {
     this.mute = { ...initial };
     this.solo = null;
+    this.fullMixVolume = 1;
   }
 
   setMuted(id: StemId, muted: boolean) {
@@ -55,6 +57,10 @@ export class StemRouter {
 
   setVolume(id: StemId, volume: number) {
     this.volumes[id] = Math.min(1, Math.max(0, volume));
+  }
+
+  setFullMixVolume(volume: number) {
+    this.fullMixVolume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
   }
 
   setSolo(id: StemId | null) {

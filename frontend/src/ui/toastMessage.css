@@ -80,6 +80,24 @@
   color: var(--dt-brand-primary, #38bdf8);
 }
 
+.app-toast-wrap[data-tone="success"] .app-toast-icon {
+  background: color-mix(in srgb, var(--dt-judge-perfect, #22c55e) 22%, transparent);
+  color: var(--dt-judge-perfect, #16a34a);
+}
+
+.app-toast-wrap[data-tone="success"] .app-toast {
+  border-color: var(--dt-judge-perfect, #22c55e);
+}
+
+.app-toast-wrap[data-tone="error"] .app-toast-icon {
+  background: color-mix(in srgb, var(--dt-judge-miss, #ef4444) 22%, transparent);
+  color: var(--dt-judge-miss, #dc2626);
+}
+
+.app-toast-wrap[data-tone="error"] .app-toast {
+  border-color: var(--dt-judge-miss, #ef4444);
+}
+
 .app-toast-text {
   flex: 1 1 auto;
   min-width: 0;
