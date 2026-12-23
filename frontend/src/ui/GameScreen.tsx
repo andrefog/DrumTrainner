@@ -610,6 +610,7 @@ export function GameScreen({
             separating={separating}
             progress={separating ? trainer.separateDetail : ""}
             blocked={trainer.separateBlocked || trainer.separateHint}
+            resumeCheckpoint={trainer.separationCheckpoint}
             iconTheme={bandIconTheme(theme, experienceMode)}
             onSourceChange={trainer.setPlaySource}
             onMute={trainer.toggleTrackMute}
@@ -633,6 +634,7 @@ export function GameScreen({
               separateDetail={trainer.separateDetail}
               separateHint={trainer.separateHint}
               separateBlocked={trainer.separateBlocked}
+              resumeCheckpoint={trainer.separationCheckpoint}
               canSeparate={trainer.canSeparate}
               backingName={trainer.backingName}
               audioOn={hasAudio}

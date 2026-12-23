@@ -6,6 +6,7 @@ import type {
 } from "../audio/midiMix";
 import type { TrackMix } from "../audio/trackMix";
 import type { PieceColors } from "../pieces/colors";
+import type { CheckpointSummary } from "../separate/checkpoint";
 import type { IconTheme } from "./BandInstrumentIcons";
 import { MixIcon } from "./toolIcons";
 import { TrackList } from "./TrackList";
@@ -19,6 +20,7 @@ export function MixerPopover({
   separating,
   progress,
   blocked,
+  resumeCheckpoint,
   iconTheme,
   onSourceChange,
   onMute,
@@ -40,6 +42,7 @@ export function MixerPopover({
   separating: boolean;
   progress: string;
   blocked: string;
+  resumeCheckpoint?: Pick<CheckpointSummary, "completedSegments" | "totalSegments"> | null;
   iconTheme: IconTheme;
   onSourceChange: (source: "audio" | "midi") => void;
   onMute: (id: string) => void;
@@ -132,6 +135,7 @@ export function MixerPopover({
                 separating={separating}
                 progress={progress}
                 blocked={blocked}
+                resumeCheckpoint={resumeCheckpoint}
                 iconTheme={iconTheme}
                 onSourceChange={onSourceChange}
                 onMute={onMute}

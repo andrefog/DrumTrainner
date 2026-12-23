@@ -40,8 +40,13 @@ import { isFullKit } from "../audio/kitPlayback";
 import { PIECE_ORDER } from "../pieces/mapping";
 import { scoreById } from "../score/catalog";
 import { AudioDesk } from "../separate/AudioDesk";
+import type { CheckpointSummary } from "../separate/checkpoint";
 import { applyOffset, shellSong, withStemRefs } from "../separate/songAudio";
-import type { ReadySeparation } from "../separate/run";
+import {
+  inspectCheckpointForHash,
+  inspectSeparationCheckpoint,
+  type ReadySeparation,
+} from "../separate/run";
 import {
   SEPARATION_CANCELLED_TOAST,
   SEPARATION_DONE_TOAST,
@@ -127,6 +132,10 @@ export function useTrainer() {
   }, []);
   const [guideNotice, setGuideNotice] = useState(false);
   const [separateHint, setSeparateHint] = useState("");
+  const [separationCheckpoint, setSeparationCheckpoint] = useState<CheckpointSummary | null>(null);
+  const separationCheckpointRef = useRef<CheckpointSummary | null>(null);
+  separationCheckpointRef.current = separationCheckpoint;
+  const songAudioHashRef = useRef<string | null>(null);
   const [difficulties, setDifficulties] = useState<Difficulty[]>([]);
   const [boundPackage, setBoundPackage] = useState(false);
   const stemsReadyRef = useRef(false);
@@ -444,8 +453,12 @@ export function useTrainer() {
     const gen = ++sepGen.current;
     pendingPrefsRef.current = savedPrefs ?? null;
     desk.cancel();
+    desk.takeFile(null);
     desk.noteChartAudio(song.audio?.mix ?? "");
     desk.adoptOffset(song.offsetMs);
+    songAudioHashRef.current = null;
+    separationCheckpointRef.current = null;
+    setSeparationCheckpoint(null);
     playbackRef.current = playback;
     chartRef.current = song;
     presetIdRef.current = "";
@@ -537,7 +550,8 @@ export function useTrainer() {
   }
 
   /**
-   * Silently restores previously separated stems if already cached in IndexedDB.
+   * Silently restores previously separated stems if already cached in IndexedDB,
+   * or surfaces an existing partial checkpoint (`Continuar separação (n/total)`).
    * Never initiates a new HTDemucs separation automatically.
    */
   async function maybeRestoreCachedStems(gen: number) {
@@ -552,22 +566,58 @@ export function useTrainer() {
     const roles = picked ? importer.liveAudio.map((file) => file.role) : (["mix"] as const);
     let cached = false;
     let file: File;
+    let hash = "";
     try {
       file = await fileFromUrl(url, picked?.name || chartRef.current?.audio?.mix || "audio");
-      const hash = await sha256Hex(await file.arrayBuffer());
+      hash = await sha256Hex(await file.arrayBuffer());
+      if (gen !== sepGen.current) return;
+      songAudioHashRef.current = hash;
       cached = reuseCachedStems(await readSeparation(hash).catch(() => null), true);
     } catch {
       pendingPrefsRef.current = null;
       return;
     }
     if (gen !== sepGen.current) return;
-    const decision = decideAutoSeparate({ training: false, roles: [...roles], supportOk: desk.support.ok, cached });
+    let hasCheckpoint = false;
+    if (!cached) {
+      const checkpoint = await inspectCheckpointForHash(hash).catch(() => null);
+      hasCheckpoint = checkpoint != null;
+      if (gen === sepGen.current) {
+        separationCheckpointRef.current = checkpoint;
+        setSeparationCheckpoint(checkpoint);
+      }
+    }
+    const decision = decideAutoSeparate({
+      training: false,
+      roles: [...roles],
+      supportOk: desk.support.ok,
+      cached,
+      hasCheckpoint,
+    });
     if (!decision.run) {
       pendingPrefsRef.current = null;
       return;
     }
     setSeparateHint("");
     await runSeparation(file, gen, { onDemand: false, cacheOnly: true });
+  }
+
+  async function refreshCurrentCheckpoint(gen: number, fallbackFile?: File | null) {
+    try {
+      const hash = songAudioHashRef.current;
+      const checkpoint = hash
+        ? await inspectCheckpointForHash(hash)
+        : fallbackFile
+          ? await inspectSeparationCheckpoint(fallbackFile)
+          : null;
+      if (gen === sepGen.current) {
+        if (checkpoint) songAudioHashRef.current = checkpoint.hash;
+        separationCheckpointRef.current = checkpoint;
+        setSeparationCheckpoint(checkpoint);
+      }
+    } catch {
+      /* ignore checkpoint read errors */
+    }
   }
 
   async function separateSong() {
@@ -600,8 +650,11 @@ export function useTrainer() {
 
   function cancelSeparation() {
     if (!desk.isSeparating()) return;
+    const gen = sepGen.current;
+    const currentFile = desk.file;
     desk.cancel();
     emitSeparationToast(SEPARATION_CANCELLED_TOAST, "info");
+    void refreshCurrentCheckpoint(gen, currentFile);
   }
 
   async function runSeparation(
@@ -611,9 +664,15 @@ export function useTrainer() {
   ) {
     desk.keepFour = true;
     desk.takeFile(file);
-    const result = await desk.run(engine.clock.ensure(), { cacheOnly: options.cacheOnly });
+    const resumeHint = !options.cacheOnly ? separationCheckpointRef.current : null;
+    const result = await desk.run(engine.clock.ensure(), {
+      cacheOnly: options.cacheOnly,
+      resumeCheckpoint: resumeHint,
+      onCheckpointWarning: (msg) => emitSeparationToast(msg, "info"),
+    });
     if (!result || gen !== sepGen.current) {
       if (!result && gen === sepGen.current && options.onDemand) {
+        void refreshCurrentCheckpoint(gen, file);
         if (desk.lastOutcome === "error") {
           const errText = desk.error || desk.support.blocked || "Falha na separação.";
           setSeparateHint(errText);
@@ -622,6 +681,8 @@ export function useTrainer() {
       }
       return;
     }
+    separationCheckpointRef.current = null;
+    setSeparationCheckpoint(null);
     engine.setStemMuted("drums", true);
     try {
       await engine.replaceStemsLive({
@@ -937,7 +998,11 @@ export function useTrainer() {
     setKitWarning(false);
     sepGen.current += 1;
     desk.cancel();
+    desk.takeFile(null);
     desk.clearLoadedAudio();
+    songAudioHashRef.current = null;
+    separationCheckpointRef.current = null;
+    setSeparationCheckpoint(null);
     partsRef.current = [];
     setMelodicParts([]);
     engine.setInstrumentParts([]);
@@ -980,9 +1045,12 @@ export function useTrainer() {
 
   async function loadBacking(file: File) {
     setAudioError("");
-    sepGen.current += 1;
+    const gen = ++sepGen.current;
     desk.cancel();
     desk.takeFile(file);
+    songAudioHashRef.current = null;
+    separationCheckpointRef.current = null;
+    setSeparationCheckpoint(null);
     try {
       const ctx = engine.clock.ensure();
       const buffer = await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));
@@ -1005,6 +1073,7 @@ export function useTrainer() {
       applyListenEngine("song", mix);
       guidePlanRef.current(false, mix);
       setKitWarning(engine.syncAudible(piecesRef.current, true).warn);
+      void refreshCurrentCheckpoint(gen, file);
     } catch (caught) {
       setAudioError(caught instanceof Error ? caught.message : "Não consegui abrir esse áudio.");
     }
@@ -1179,6 +1248,7 @@ export function useTrainer() {
     separatePhase: desk.phase,
     separateProgress: desk.progress,
     separateDetail: desk.detail,
+    separationCheckpoint,
     canSeparate,
     separateBlocked: desk.support.ok ? "" : desk.support.blocked,
     listenOptions: listenChoices({

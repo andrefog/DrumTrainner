@@ -8,6 +8,7 @@ import {
 import { SEPARATION_WAKE_LOCK_TIP } from "../separate/separationToasts";
 import { emptyLoop } from "../train/loop";
 import { PlayTopBar } from "./PlayTopBar";
+import { MixerPanel } from "./MixerPanel";
 import { SeparationProgressBalloon } from "./SeparationProgressBalloon";
 import { TrackList } from "./TrackList";
 
@@ -96,6 +97,77 @@ describe("Dynamic Mix UI, Separation Balloon & Fullscreen TopBar", () => {
     expect(midiHtml).toContain("Sem bateria");
     expect(midiHtml).not.toContain("Separar trilhas");
     expect(midiHtml).not.toContain('data-track="song"');
+  });
+
+  it("renders Continuar separação (17/56) in TrackList and MixerPanel when a partial checkpoint exists", () => {
+    const audioState = resolveDynamicMixPanelState({
+      listenMode: "song",
+      separated: false,
+      hasSongAudio: true,
+      stemIds: ["other"],
+      melodicParts: [],
+      chartNotes: [{ piece: "kick" }, { piece: "snare" }],
+      canSeparate: true,
+    });
+
+    const trackListHtml = renderToStaticMarkup(
+      <TrackList
+        dynamicMix={audioState}
+        mix={{ muted: { song: false }, solo: null }}
+        volumes={{ song: 1 }}
+        midiDrumMix={initialMidiDrumMix(false)}
+        separating={false}
+        progress=""
+        blocked=""
+        resumeCheckpoint={{ completedSegments: 17, totalSegments: 56 }}
+        iconTheme="dark"
+        onSourceChange={noop}
+        onMute={noop}
+        onSolo={noop}
+        onVolume={noop}
+        onToggleMidiDrumGroup={noop}
+        onMidiDrumGroupVolume={noop}
+        onToggleAllMidiDrums={noop}
+        onMidiDrumMasterVolume={noop}
+        onSeparate={noop}
+      />,
+    );
+
+    expect(trackListHtml).toContain("Continuar separação (17/56)");
+    expect(trackListHtml).not.toContain("Separar trilhas");
+
+    const panelHtml = renderToStaticMarkup(
+      <MixerPanel
+        difficulties={[]}
+        difficulty="expert"
+        tracks={[]}
+        track={0}
+        listenMode="song"
+        listenOptions={[]}
+        separatePhase="idle"
+        separateDetail=""
+        separateHint=""
+        separateBlocked=""
+        resumeCheckpoint={{ completedSegments: 17, totalSegments: 56 }}
+        canSeparate
+        backingName=""
+        audioOn
+        offsetMs={0}
+        note=""
+        error=""
+        onDifficulty={noop}
+        onTrack={noop}
+        onListen={noop}
+        onSeparate={noop}
+        onLoad={noop}
+        onShift={noop}
+        onOffset={noop}
+        onTest={noop}
+      />,
+    );
+
+    expect(panelHtml).toContain("Continuar separação (17/56)");
+    expect(panelHtml).not.toContain("Separar trilhas");
   });
 
   it("renders disabled Áudio button with exact PT-BR tooltip for songs without MP3", () => {

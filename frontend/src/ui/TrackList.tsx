@@ -10,6 +10,7 @@ import {
 import type { MixRow } from "../audio/mixRows";
 import { isAudible, type TrackMix } from "../audio/trackMix";
 import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
+import { separateButtonLabel, type CheckpointSummary } from "../separate/checkpoint";
 import { BandInstrumentIcon, type IconTheme } from "./BandInstrumentIcons";
 import { DrumPieceIcon } from "./DrumPieceIcon";
 import { MidiIcon, SoundIcon } from "./toolIcons";
@@ -25,6 +26,7 @@ export type TrackListProps = {
   separating: boolean;
   progress: string;
   blocked: string;
+  resumeCheckpoint?: Pick<CheckpointSummary, "completedSegments" | "totalSegments"> | null;
   iconTheme: IconTheme;
   onSourceChange: (source: "audio" | "midi") => void;
   onMute: (id: string) => void;
@@ -47,6 +49,7 @@ export function TrackList({
   separating,
   progress,
   blocked,
+  resumeCheckpoint,
   iconTheme,
   onSourceChange,
   onMute,
@@ -242,7 +245,7 @@ export function TrackList({
                 data-action="separate-stems"
                 onClick={onSeparate}
               >
-                Separar trilhas
+                {separateButtonLabel(false, resumeCheckpoint)}
               </button>
             ) : blocked ? (
               <p className="track-note" role="status">

@@ -1,6 +1,7 @@
 import { DIFFICULTY_LABELS, type Difficulty } from "../import/drumMap";
 import type { ImportTrack } from "../import/session";
 import type { ListenMode } from "../audio/mixRows";
+import { separateButtonLabel, type CheckpointSummary } from "../separate/checkpoint";
 
 const AUDIO_ACCEPT = ".mp3,.ogg,.opus,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav";
 const NUDGES = [-100, -10, 10, 100] as const;
@@ -16,6 +17,7 @@ export function MixerPanel({
   separateDetail,
   separateHint,
   separateBlocked,
+  resumeCheckpoint,
   canSeparate,
   backingName,
   audioOn,
@@ -42,6 +44,7 @@ export function MixerPanel({
   separateDetail: string;
   separateHint: string;
   separateBlocked: string;
+  resumeCheckpoint?: Pick<CheckpointSummary, "completedSegments" | "totalSegments"> | null;
   canSeparate: boolean;
   backingName: string;
   audioOn: boolean;
@@ -110,7 +113,7 @@ export function MixerPanel({
           />
         </label>
         <button type="button" className="btn primary" disabled={!canSeparate || separating} onClick={onSeparate}>
-          {separating ? "Separando trilhas…" : "Separar trilhas"}
+          {separateButtonLabel(separating, resumeCheckpoint)}
         </button>
         {separating && onCancelSeparate ? (
           <button type="button" className="btn" onClick={onCancelSeparate}>
