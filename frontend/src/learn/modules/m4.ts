@@ -1,5 +1,5 @@
 import { defineModule } from "../factory";
-import { cell, hatEighths, layer, rideEighths, rockBackbeat } from "../patterns";
+import { altHands, cell, hatEighths, layer, rideEighths, rockBackbeat, sixteenthTripletOffsets } from "../patterns";
 
 const hatBark = [
   ...hatEighths().filter((hit) => hit.quarter !== 3.5),
@@ -7,19 +7,31 @@ const hatBark = [
   ...rockBackbeat(),
 ];
 
+/**
+ * You Could Be Mine intro: 16th-note quad around the toms, kick on every quarter,
+ * snare accents answering the toms — not a slow descending scale.
+ */
 const mineIntro = [
-  cell(0, "tom_a", { hand: "R", velocity: 100 }),
-  cell(0, "kick", { velocity: 112 }),
-  cell(0.5, "tom_a", { hand: "L", velocity: 102 }),
-  cell(1, "tom_m", { hand: "R", velocity: 108 }),
-  cell(1, "kick", { velocity: 110 }),
-  cell(1.5, "tom_m", { hand: "L", velocity: 110 }),
-  cell(2, "surdo", { hand: "R", velocity: 114 }),
+  ...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75].map((quarter, i) => {
+    const lane = i < 4 ? "tom_a" : i < 8 ? "tom_m" : i < 12 ? "surdo" : i < 14 ? "tom_a" : "tom_m";
+    return cell(quarter, lane, { hand: altHands(i), velocity: i % 4 === 0 ? 118 : 104 });
+  }),
+  cell(0, "kick", { velocity: 116 }),
+  cell(1, "kick", { velocity: 114 }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(3, "kick", { velocity: 114 }),
+  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+];
+
+const mineGroove = [
+  cell(0, "crash", { hand: "R", velocity: 122 }),
+  ...hatEighths().slice(1),
+  cell(0, "kick", { velocity: 118 }),
+  cell(1.5, "kick", { velocity: 108 }),
   cell(2, "kick", { velocity: 114 }),
-  cell(2.5, "surdo", { hand: "L", velocity: 116 }),
-  cell(3, "hihat", { hand: "R", velocity: 96 }),
-  cell(3, "kick", { velocity: 112 }),
-  cell(3.5, "hihat", { hand: "R", velocity: 78 }),
+  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
 ];
 
 const sloshy = [
@@ -67,28 +79,65 @@ const chorusDyn = [
   cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
 ];
 
-const comeTogether = [
-  ...hatEighths(),
-  cell(0, "surdo", { hand: "R", velocity: 108 }),
-  cell(0.5, "surdo", { hand: "L", velocity: 92 }),
-  cell(1.5, "kick", { velocity: 104 }),
-  cell(2, "surdo", { hand: "R", velocity: 110 }),
-  cell(3, "snare", { hand: "L", velocity: 114 }),
-];
+/**
+ * Come Together intro/verse lick: ride+kick eighths on 1, hi-hat ruff on 2,
+ * 16th-triplet tom run, then high-tom/floor-tom ruff on 4.
+ */
+const comeTogether = (() => {
+  const trip = sixteenthTripletOffsets();
+  const cells = [
+    cell(0, "ride", { hand: "R", velocity: 100 }),
+    cell(0, "kick", { velocity: 112 }),
+    cell(0.5, "ride", { hand: "R", velocity: 88 }),
+    cell(0.5, "kick", { velocity: 104 }),
+  ];
+  const hatHands: Array<"L" | "R"> = ["L", "R", "L", "R"];
+  [trip[0], trip[1], trip[2], 0.5].forEach((offset, i) => {
+    cells.push(cell(1 + offset, "hihat", { hand: hatHands[i], velocity: i === 3 ? 108 : 78 }));
+  });
+  trip.forEach((offset, i) => {
+    cells.push(cell(2 + offset, i === 5 ? "tom_m" : "tom_a", { hand: hatHands[i % 2], velocity: i === 5 ? 110 : 96 }));
+  });
+  const ruffLanes = ["tom_a", "surdo", "tom_a", "surdo"] as const;
+  [trip[0], trip[1], trip[2], 0.5].forEach((offset, i) => {
+    cells.push(
+      cell(3 + offset, ruffLanes[i], {
+        hand: hatHands[i],
+        velocity: i === 3 ? 118 : 94,
+        flags: i === 3 ? { accent: true } : undefined,
+      }),
+    );
+  });
+  return cells;
+})();
 
-const sundayMarch = [
-  cell(0, "snare", { hand: "R", velocity: 118, flags: { accent: true } }),
-  cell(0.5, "snare", { hand: "L", velocity: 88 }),
-  cell(1, "snare", { hand: "R", velocity: 96 }),
-  cell(1.5, "snare", { hand: "L", velocity: 88 }),
-  cell(2, "snare", { hand: "R", velocity: 118, flags: { accent: true } }),
-  cell(2.5, "snare", { hand: "L", velocity: 88 }),
-  cell(3, "snare", { hand: "R", velocity: 96 }),
-  cell(3.5, "snare", { hand: "L", velocity: 88 }),
-  cell(0, "kick", { velocity: 114 }),
-  cell(2, "kick", { velocity: 112 }),
-  cell(0, "crash", { hand: "R", velocity: 110 }),
-];
+/**
+ * Sunday Bloody Sunday: RLRL 16ths moving between hat and snare,
+ * kick on every quarter, open-hat bark on 4&.
+ * Snare accents: 1, 1a, 2&, 3, 4 plus the two-note pickups.
+ */
+const sundayMarch = (() => {
+  const snareAt = new Set([0, 0.75, 1.5, 2, 3, 3.75]);
+  const cells = [0, 1, 2, 3].map((beat) => cell(beat, "kick", { velocity: 114 }));
+  for (let i = 0; i < 16; i += 1) {
+    const quarter = i * 0.25;
+    const hand = altHands(i);
+    if (snareAt.has(quarter)) {
+      cells.push(
+        cell(quarter, "snare", {
+          hand,
+          velocity: quarter === 0 || quarter === 2 || quarter === 3 ? 120 : 108,
+          flags: quarter === 0 || quarter === 2 || quarter === 3 ? { accent: true } : undefined,
+        }),
+      );
+    } else if (quarter === 3.5) {
+      cells.push(cell(quarter, "hihat", { hand, velocity: 108, flags: { open: true } }));
+    } else {
+      cells.push(cell(quarter, "hihat", { hand, velocity: Number.isInteger(quarter) ? 86 : 68 }));
+    }
+  }
+  return cells;
+})();
 
 export const MODULE_4 = defineModule(
   {
@@ -139,13 +188,13 @@ export const MODULE_4 = defineModule(
     {
       id: "pegada-you-could-be-mine",
       title: "Pegada de Música: You Could Be Mine — entrada",
-      description: "Descida marcante nos tons com o bumbo conduzindo até o chimbal.",
+      description: "Quad em semicolcheias nos tons, bumbo em cada tempo e caixa marcada, no andamento da faixa.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 124,
-      bpmTarget: 130,
+      bpmMin: 146,
+      bpmTarget: 152,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(mineIntro)] },
+      chart: { kind: "pattern", layers: [layer(mineIntro, [0, 1]), layer(mineGroove, [2, 3])] },
     },
     {
       id: "m4-sloshy",
@@ -190,22 +239,22 @@ export const MODULE_4 = defineModule(
     {
       id: "pegada-come-together",
       title: "Pegada de Música: Come Together — tons e chimbal",
-      description: "Surdo conversando com o chimbal, bumbo no meio e caixa no 4.",
+      description: "Ride e bumbo no 1, rufo de chimbal no 2 e a descida dos tons em tercinas de semicolcheia.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 82,
-      bpmTarget: 86,
+      bpmMin: 80,
+      bpmTarget: 82,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(comeTogether)] },
     },
     {
       id: "pegada-sunday-bloody-sunday",
       title: "Pegada de Música: Sunday Bloody Sunday — marcha",
-      description: "Marcha de caixa com bumbo no 1 e no 3 e crash no tempo 1.",
+      description: "Marcha militar: caixa em 1, 1a, 2&, 3 e 4, bumbo em cada tempo e chimbal aberto no 'e' do 4.",
       badge: "pegada",
       pegada: true,
       bpmMin: 100,
-      bpmTarget: 104,
+      bpmTarget: 102,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(sundayMarch)] },
     },

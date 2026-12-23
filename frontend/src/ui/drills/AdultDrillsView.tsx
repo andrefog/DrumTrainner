@@ -2,8 +2,6 @@ import { useMemo, useState } from "react";
 import { formatStickingSequence } from "../../notation/sticking";
 import type { PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
-import type { ThemeId } from "../../theme/themes";
-import { FinalBossCard } from "../FinalBossCard";
 import { PlatinumStar } from "../PlatinumStar";
 import { DrillStaffPreview } from "./DrillStaffPreview";
 import { BackIcon } from "../toolIcons";
@@ -27,7 +25,6 @@ const STATUSES: readonly { id: DrillStatusFilter; label: string }[] = [
 ];
 
 export function AdultDrillsView({
-  theme,
   catalog,
   warmupDrills,
   colors,
@@ -38,12 +35,8 @@ export function AdultDrillsView({
   onTogglePreview,
   onOpenTrainer,
   onStartWarmup,
-  onFinalBoss,
-  extraStageUnlocked = false,
-  onExtraStage,
   onBack,
 }: {
-  theme?: ThemeId;
   catalog: readonly DrillItem[];
   warmupDrills: readonly DrillItem[];
   colors: PieceColors;
@@ -54,9 +47,6 @@ export function AdultDrillsView({
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
   onStartWarmup: (drills: readonly DrillItem[]) => void;
-  onFinalBoss?: () => void;
-  extraStageUnlocked?: boolean;
-  onExtraStage?: () => void;
   onBack: () => void;
 }) {
   const [category, setCategory] = useState<ExerciseCategory>("grooves");
@@ -327,27 +317,6 @@ export function AdultDrillsView({
               ))}
             </div>
           )}
-
-          {onFinalBoss ? (
-            <section style={{ marginTop: "22px", display: "grid", gap: "14px" }} aria-label="Desafios Especiais">
-              <FinalBossCard
-                theme={theme ?? (isDark ? "studio-dark" : "studio-light")}
-                experienceMode="adult"
-                stage="final-boss"
-                variant="banner"
-                onLaunch={onFinalBoss}
-              />
-              {extraStageUnlocked && onExtraStage ? (
-                <FinalBossCard
-                  theme={theme ?? (isDark ? "studio-dark" : "studio-light")}
-                  experienceMode="adult"
-                  stage="extra-stage"
-                  variant="banner"
-                  onLaunch={onExtraStage}
-                />
-              ) : null}
-            </section>
-          ) : null}
         </div>
       </main>
 

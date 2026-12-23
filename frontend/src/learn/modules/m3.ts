@@ -26,21 +26,25 @@ const displacedSnare = [
   cell(3.25, "snare", { hand: "L", velocity: 116 }),
 ];
 
+/**
+ * Walk This Way intro: open-hat bark on 1, closed eighths after,
+ * kick on 1, 2a, 3 and 3&, snare on 2 and 4.
+ */
 const walkIntro = [
-  cell(0, "hihat", { hand: "R", velocity: 100, flags: { open: true } }),
-  cell(0, "kick", { velocity: 114 }),
+  cell(0, "hihat", { hand: "R", velocity: 112, flags: { open: true, accent: true } }),
+  cell(0, "kick", { velocity: 118 }),
   cell(0.5, "hihat", { hand: "R", velocity: 78 }),
+  cell(1, "hihat", { hand: "R", velocity: 90 }),
   cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
-  cell(1.25, "snare", { hand: "R", velocity: 88 }),
-  cell(1.5, "kick", { velocity: 100 }),
-  cell(1.5, "hihat", { hand: "R", velocity: 96, flags: { open: true } }),
-  cell(2, "kick", { velocity: 112 }),
-  cell(2, "hihat", { hand: "R", velocity: 90 }),
-  cell(2.5, "hihat", { hand: "R", velocity: 74 }),
+  cell(1.5, "hihat", { hand: "R", velocity: 74 }),
+  cell(1.75, "kick", { velocity: 104 }),
+  cell(2, "hihat", { hand: "R", velocity: 92 }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(2.5, "hihat", { hand: "R", velocity: 76 }),
+  cell(2.5, "kick", { velocity: 108 }),
+  cell(3, "hihat", { hand: "R", velocity: 90 }),
   cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
-  cell(3.25, "snare", { hand: "R", velocity: 90 }),
-  cell(3.5, "snare", { hand: "L", velocity: 100 }),
-  cell(3.75, "snare", { hand: "R", velocity: 108 }),
+  cell(3.5, "hihat", { hand: "R", velocity: 74 }),
 ];
 
 const fill16 = [
@@ -81,16 +85,20 @@ const groove16FillBar = [
   cell(3, "snare", { hand: "L", velocity: 116 }),
 ];
 
+/** Everlong verse: alternating 16th hats, snare on 2 and 4, kick on 1&, 3 and 3&. */
 const everlong = [
-  ...hatEighths(),
-  cell(0, "kick", { velocity: 116 }),
-  cell(0.5, "kick", { velocity: 100 }),
-  cell(1.5, "kick", { velocity: 104 }),
-  cell(2, "kick", { velocity: 114 }),
-  cell(2.5, "kick", { velocity: 100 }),
-  cell(3.5, "kick", { velocity: 104 }),
-  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-  cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+  ...hatSixteenths(),
+  cell(0.5, "kick", { velocity: 112 }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(2.5, "kick", { velocity: 108 }),
+  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+];
+
+const everlongTurn = [
+  ...everlong.filter((hit) => hit.quarter < 3.5),
+  cell(3.5, "snare", { hand: "R", velocity: 110 }),
+  cell(3.75, "snare", { hand: "L", velocity: 114 }),
 ];
 
 export const MODULE_3 = defineModule(
@@ -144,11 +152,11 @@ export const MODULE_3 = defineModule(
     {
       id: "pegada-walk-this-way",
       title: "Pegada de Música: Walk This Way — intro",
-      description: "Abertura de chimbal, bumbo sincopado e caixa estalada em semicolcheias.",
+      description: "Chimbal aberto no 1, bumbo no 1, no 'a' do 2, no 3 e no 'e' do 3, caixa no 2 e no 4.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 104,
-      bpmTarget: 108,
+      bpmMin: 106,
+      bpmTarget: 109,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(walkIntro)] },
     },
@@ -185,13 +193,13 @@ export const MODULE_3 = defineModule(
     {
       id: "pegada-everlong",
       title: "Pegada de Música: Everlong — resistência",
-      description: "Levada rápida e constante. Segure o pulso sem endurecer os ombros.",
+      description: "Chimbal em semicolcheias RLRL, caixa no 2 e no 4, bumbo no 'e' do 1, no 3 e no 'e' do 3.",
       badge: "pegada",
       pegada: true,
       bpmMin: 150,
       bpmTarget: 158,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(everlong)] },
+      chart: { kind: "pattern", layers: [layer(everlong, [0, 1, 2]), layer(everlongTurn, [3])] },
     },
   ],
 );

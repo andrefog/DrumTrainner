@@ -72,10 +72,30 @@ export function rideEighths(span = 4, hand: Hand = "R"): PatternCell[] {
 }
 
 export function swingRide(beats: number, hand: Hand = "R"): PatternCell[] {
+  return swingCymbal("ride", beats, hand, 90, 74);
+}
+
+/** Half-time shuffle hats: first and third partial of each eighth-note triplet. */
+export function swingHat(beats: number, hand: Hand = "R"): PatternCell[] {
+  return swingCymbal("hihat", beats, hand, 88, 70);
+}
+
+/** 16th-note triplet offsets inside one quarter-note beat. */
+export function sixteenthTripletOffsets(): number[] {
+  return [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6].map(roundQuarter);
+}
+
+function swingCymbal(
+  lane: "ride" | "hihat",
+  beats: number,
+  hand: Hand,
+  downbeatVelocity: number,
+  skipVelocity: number,
+): PatternCell[] {
   const cells: PatternCell[] = [];
   for (let beat = 0; beat < beats; beat += 1) {
-    cells.push(cell(beat, "ride", { hand, velocity: 90 }));
-    cells.push(cell(roundQuarter(beat + 2 / 3), "ride", { hand, velocity: 74 }));
+    cells.push(cell(beat, lane, { hand, velocity: downbeatVelocity }));
+    cells.push(cell(roundQuarter(beat + 2 / 3), lane, { hand, velocity: skipVelocity }));
   }
   return cells;
 }
