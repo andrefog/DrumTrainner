@@ -1,16 +1,18 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AudioClock } from "../audio/AudioClock";
-import { Synth, shouldScheduleFlamHit } from "../audio/Synth";
+import { Synth, armEarlySamplePreload, shouldScheduleFlamHit } from "../audio/Synth";
 import { defaultGlobalSettings } from "../prefs/globalSettings";
 import { GlobalAudioTab } from "../ui/settings/GlobalAudioTab";
 import {
   CANONICAL_DRUM_SAMPLE_VOICES,
+  DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS,
   DEFAULT_ROOM_AMBIENCE,
+  DRUM_VOICE_LOAD_PRIORITY,
   DrumSampleEngine,
   FLAM_GRACE_GAIN_RATIO,
   FLAM_GRACE_LEAD_SEC,
@@ -22,6 +24,7 @@ import {
   computeVelocityGain,
   findLeadingSilenceOffsetSec,
   generateRoomImpulseResponse,
+  orderManifestVoicesByPriority,
   parseSampleManifestText,
   resolveSampleFileUrl,
   selectVelocityLayer,
@@ -778,5 +781,482 @@ describe("Manifest file, subpath URL resolution, Synth integration & Audio Setti
     expect(html).toContain('aria-label="Ambiência (Sala)"');
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain(`${Math.round(DEFAULT_ROOM_AMBIENCE * 100)}%`);
+  });
+});
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function flushAsyncWork(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe("DrumSampleEngine resilient retry, priority loading, early preload & hihat_pedal", () => {
+  it("retries after a failed manifest fetch without page reload once monotonic backoff elapses", async () => {
+    let clockMs = 0;
+    let manifestAttempts = 0;
+    const manifest = JSON.stringify({
+      version: 1,
+      voices: { kick: ["kick_1.wav"], snare: ["snare_1.wav"] },
+    });
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/samples/kit-acoustic/manifest.json") {
+        manifestAttempts += 1;
+        if (manifestAttempts === 1) {
+          throw new TypeError("Failed to fetch");
+        }
+        return makeResponse(manifest, { contentType: "application/json" });
+      }
+      if (url === "/samples/kit-acoustic/kick_1.wav") {
+        return makeResponse("AUDIO:kick_1", { contentType: "audio/wav" });
+      }
+      if (url === "/samples/kit-acoustic/snare_1.wav") {
+        return makeResponse("AUDIO:snare_1", { contentType: "audio/wav" });
+      }
+      return makeResponse("Not found", { status: 404, contentType: "text/plain" });
+    }) as unknown as typeof fetch;
+
+    const fallback = vi.fn(() => true);
+    const ctx = new MockAudioContext();
+    const engine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      fallback,
+      nowMs: () => clockMs,
+    });
+
+    expect(await engine.preload(ctx as unknown as AudioContext)).toBe(false);
+    expect(manifestAttempts).toBe(1);
+
+    // During cooldown (< 1000 ms), hits fall back to synth without re-fetching manifest
+    clockMs = 500;
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.1, 100);
+    await flushAsyncWork();
+    expect(manifestAttempts).toBe(1);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(ctx.sources).toHaveLength(0);
+
+    // Once backoff elapses, a hit triggers recovery without page reload
+    clockMs = 1_200;
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.4, 100);
+    await flushAsyncWork();
+    expect(manifestAttempts).toBe(2);
+    expect(engine.hasLoadedVoice("kick")).toBe(true);
+    expect(engine.hasLoadedVoice("snare")).toBe(true);
+
+    // Subsequent hits play decoded WAV samples instead of synth
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.8, 100);
+    engine.playHit(ctx as unknown as AudioContext, "snare", 2.0, 100);
+    expect(ctx.sources).toHaveLength(2);
+    expect(ctx.sources[0].buffer?.tag).toBe("AUDIO:kick_1");
+    expect(ctx.sources[1].buffer?.tag).toBe("AUDIO:snare_1");
+  });
+
+  it("retries only the failed voice without re-fetching or re-decoding already-loaded assets", async () => {
+    let clockMs = 0;
+    const fetchCounts = new Map<string, number>();
+    const manifest = JSON.stringify({
+      version: 1,
+      voices: {
+        kick: ["kick_1.wav", "kick_2.wav"],
+        snare: ["snare_1.wav"],
+        hihat_closed: ["hihat_closed_1.wav"],
+      },
+    });
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const count = (fetchCounts.get(url) ?? 0) + 1;
+      fetchCounts.set(url, count);
+      if (url === "/samples/kit-acoustic/manifest.json") {
+        return makeResponse(manifest, { contentType: "application/json" });
+      }
+      if ((url.endsWith("kick_1.wav") || url.endsWith("kick_2.wav")) && count === 1) {
+        return makeResponse("Gateway error", { status: 503, contentType: "text/plain" });
+      }
+      return makeResponse(`AUDIO:${url.split("/").pop()}`, { contentType: "audio/wav" });
+    }) as unknown as typeof fetch;
+
+    const decodedTags: string[] = [];
+    const ctx = new MockAudioContext(async (bytes) => {
+      const tag = new TextDecoder().decode(bytes);
+      decodedTags.push(tag);
+      const buf = new MockAudioBuffer(1, 48000, 48000, tag);
+      buf.getChannelData(0)[0] = 0.8;
+      return buf;
+    });
+    const fallback = vi.fn(() => true);
+    const engine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      fallback,
+      nowMs: () => clockMs,
+    });
+
+    expect(await engine.preload(ctx as unknown as AudioContext)).toBe(true);
+    expect(engine.hasLoadedVoice("kick")).toBe(false);
+    expect(engine.hasLoadedVoice("snare")).toBe(true);
+    expect(engine.hasLoadedVoice("hihat_closed")).toBe(true);
+
+    // Kick falls back to synth while snare plays acoustic WAV
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.1, 100);
+    engine.playHit(ctx as unknown as AudioContext, "snare", 1.2, 100);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0].buffer?.tag).toBe("AUDIO:snare_1.wav");
+
+    // Advance past backoff and retry: ONLY kick_1.wav and kick_2.wav are fetched & decoded
+    clockMs = 1_500;
+    expect(await engine.preload(ctx as unknown as AudioContext)).toBe(true);
+    expect(engine.hasLoadedVoice("kick")).toBe(true);
+    expect(fetchCounts.get("/samples/kit-acoustic/manifest.json")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/snare_1.wav")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/hihat_closed_1.wav")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/kick_1.wav")).toBe(2);
+    expect(fetchCounts.get("/samples/kit-acoustic/kick_2.wav")).toBe(2);
+    expect(decodedTags.filter((t) => t.includes("snare_1"))).toHaveLength(1);
+    expect(decodedTags.filter((t) => t.includes("hihat_closed_1"))).toHaveLength(1);
+
+    // Kick now plays acoustic WAVs with round-robin
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.5, 100);
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.8, 100);
+    expect(ctx.sources).toHaveLength(3);
+    expect(ctx.sources[1].buffer?.tag).not.toBe(ctx.sources[2].buffer?.tag);
+    expect(ctx.sources[1].buffer?.tag).toMatch(/^AUDIO:kick_[12]\.wav$/);
+  });
+
+  it("bounds retries with monotonic backoff so a permanently missing file never causes a request storm", async () => {
+    let clockMs = 0;
+    const fetchCounts = new Map<string, number>();
+    const manifest = JSON.stringify({
+      version: 1,
+      voices: {
+        kick: ["kick_1.wav"],
+        crash: ["missing_crash.wav"],
+      },
+    });
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
+      if (url === "/samples/kit-acoustic/manifest.json") {
+        return makeResponse(manifest, { contentType: "application/json" });
+      }
+      if (url === "/samples/kit-acoustic/kick_1.wav") {
+        return makeResponse("AUDIO:kick_1", { contentType: "audio/wav" });
+      }
+      return makeResponse("Not found", { status: 404, contentType: "text/plain" });
+    }) as unknown as typeof fetch;
+
+    const fallback = vi.fn(() => true);
+    const ctx = new MockAudioContext();
+    const engine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      fallback,
+      nowMs: () => clockMs,
+    });
+
+    await engine.preload(ctx as unknown as AudioContext);
+    expect(fetchCounts.get("/samples/kit-acoustic/missing_crash.wav")).toBe(1);
+
+    // Rapid hits inside the first cooldown window trigger zero additional requests
+    for (let i = 0; i < 30; i++) {
+      clockMs = i * 25; // 0..725 ms (< 1000 ms backoff)
+      engine.playHit(ctx as unknown as AudioContext, "crash", 1 + i * 0.05, 100);
+    }
+    await flushAsyncWork();
+    expect(fetchCounts.get("/samples/kit-acoustic/missing_crash.wav")).toBe(1);
+
+    // Across an entire long session (100+ hits across minutes), retries cap at DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS
+    for (let step = 1; step <= 120; step++) {
+      clockMs += 1_000;
+      engine.playHit(ctx as unknown as AudioContext, "crash", 5 + step * 0.2, 100);
+      await flushAsyncWork();
+    }
+    expect(fetchCounts.get("/samples/kit-acoustic/missing_crash.wav")).toBe(
+      DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS,
+    );
+    expect(fetchCounts.get("/samples/kit-acoustic/manifest.json")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/kick_1.wav")).toBe(1);
+
+    // Connectivity restoration via notifyOnline resets exhausted state cleanly without reload
+    engine.notifyOnline();
+    await flushAsyncWork();
+    expect(fetchCounts.get("/samples/kit-acoustic/missing_crash.wav")).toBe(
+      DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS + 1,
+    );
+  });
+
+  it("loads voices in groove-first priority order and makes each voice available as soon as its files decode", async () => {
+    const manifest = JSON.stringify({
+      version: 1,
+      // Deliberately declared in reverse priority order
+      voices: {
+        crash: ["crash_1.wav"],
+        ride: ["ride_1.wav"],
+        tom_floor: ["tom_floor_1.wav"],
+        hihat_open: ["hihat_open_1.wav"],
+        hihat_pedal: { file: "hihat_closed_soft_1.wav", gain: 0.6 },
+        hihat_closed: {
+          soft: ["hihat_closed_soft_1.wav"],
+          normal: ["hihat_closed_1.wav"],
+        },
+        snare: {
+          soft: ["snare_soft_1.wav"],
+          normal: ["snare_normal_1.wav"],
+        },
+        kick: ["kick_1.wav"],
+      },
+    });
+
+    const parsed = parseSampleManifestText(manifest)!;
+    const orderedKeys = orderManifestVoicesByPriority(parsed).map(([voice]) => voice);
+    expect(orderedKeys.slice(0, 3)).toEqual(["kick", "snare", "hihat_closed"]);
+    expect(orderedKeys).toEqual(
+      DRUM_VOICE_LOAD_PRIORITY.filter((voice) => orderedKeys.includes(voice)),
+    );
+
+    const requestedUrls: string[] = [];
+    const slowRide = createDeferred<Response>();
+    const slowCrash = createDeferred<Response>();
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.endsWith("manifest.json")) {
+        return makeResponse(manifest, { contentType: "application/json" });
+      }
+      if (url.endsWith("ride_1.wav")) return slowRide.promise;
+      if (url.endsWith("crash_1.wav")) return slowCrash.promise;
+      return makeResponse(`AUDIO:${url.split("/").pop()}`, { contentType: "audio/wav" });
+    }) as unknown as typeof fetch;
+
+    const fallback = vi.fn(() => true);
+    const ctx = new MockAudioContext();
+    const engine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      fallback,
+    });
+
+    const preloadTask = engine.preload(ctx as unknown as AudioContext);
+    await flushAsyncWork();
+
+    // Basic groove pieces (kick, snare, hihat_closed) are already decoded and playable while ride/crash are still pending
+    expect(engine.hasLoadedVoice("kick")).toBe(true);
+    expect(engine.hasLoadedVoice("snare")).toBe(true);
+    expect(engine.hasLoadedVoice("hihat_closed")).toBe(true);
+    expect(engine.hasLoadedVoice("hihat_pedal")).toBe(true);
+    expect(engine.hasLoadedVoice("ride")).toBe(false);
+    expect(engine.hasLoadedVoice("crash")).toBe(false);
+
+    // Verify groove pieces were requested strictly before ride and crash
+    const kickIdx = requestedUrls.indexOf("/samples/kit-acoustic/kick_1.wav");
+    const snareIdx = requestedUrls.indexOf("/samples/kit-acoustic/snare_normal_1.wav");
+    const hatIdx = requestedUrls.indexOf("/samples/kit-acoustic/hihat_closed_1.wav");
+    const rideIdx = requestedUrls.indexOf("/samples/kit-acoustic/ride_1.wav");
+    expect(kickIdx).toBeGreaterThan(0);
+    expect(snareIdx).toBeGreaterThan(kickIdx);
+    expect(hatIdx).toBeGreaterThan(snareIdx);
+    expect(rideIdx).toBeGreaterThan(hatIdx);
+    // Crash hasn't even competed for bandwidth yet while ride is still pending
+    expect(requestedUrls).not.toContain("/samples/kit-acoustic/crash_1.wav");
+
+    // Playing basic groove right now uses WAVs; playing crash still falls back cleanly to synth
+    engine.playHit(ctx as unknown as AudioContext, "kick", 1.1, 100);
+    engine.playHit(ctx as unknown as AudioContext, "snare", 1.2, 100);
+    engine.playHit(ctx as unknown as AudioContext, "hihat_closed", 1.3, 100);
+    engine.playHit(ctx as unknown as AudioContext, "crash", 1.4, 100);
+    expect(ctx.sources).toHaveLength(3);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledWith("crash", 1.4, 100, 1);
+
+    // Finish the slow trailing voices
+    slowRide.resolve(makeResponse("AUDIO:ride_1.wav", { contentType: "audio/wav" }));
+    slowCrash.resolve(makeResponse("AUDIO:crash_1.wav", { contentType: "audio/wav" }));
+    expect(await preloadTask).toBe(true);
+    expect(engine.hasLoadedVoice("ride")).toBe(true);
+    expect(engine.hasLoadedVoice("crash")).toBe(true);
+
+    engine.playHit(ctx as unknown as AudioContext, "crash", 2.0, 100);
+    expect(ctx.sources).toHaveLength(4);
+    expect(ctx.sources[3].buffer?.tag).toBe("AUDIO:crash_1.wav");
+  });
+
+  it("early preloads raw WAV bytes without touching AudioContext, decodes on first user gesture, and skips in synth mode", async () => {
+    const manifest = JSON.stringify({
+      version: 1,
+      voices: { kick: ["kick_1.wav"] },
+    });
+    const fetchCounts = new Map<string, number>();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
+      if (url.endsWith("manifest.json")) {
+        return makeResponse(manifest, { contentType: "application/json" });
+      }
+      if (url.endsWith("kick_1.wav")) {
+        return makeResponse("AUDIO:kick_1", { contentType: "audio/wav" });
+      }
+      return makeResponse("Not found", { status: 404, contentType: "text/plain" });
+    }) as unknown as typeof fetch;
+
+    const listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+    const fakeTarget = {
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(listener);
+      },
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        listeners.get(type)?.delete(listener);
+      },
+      emit(type: string) {
+        for (const fn of [...(listeners.get(type) ?? [])]) {
+          if (typeof fn === "function") fn(new Event(type));
+          else fn.handleEvent(new Event(type));
+        }
+      },
+    };
+
+    const ctx = new MockAudioContext();
+    const clock = new AudioClock();
+    const ensureSpy = vi.spyOn(clock, "ensure").mockImplementation(() => {
+      clock.ctx = ctx as unknown as AudioContext;
+      return clock.ctx;
+    });
+    const sampleEngine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      mode: "acoustic",
+    });
+    const synth = new Synth(clock, sampleEngine);
+
+    // 1. On mount: prefetches bytes immediately WITHOUT creating/resuming AudioContext (autoplay-safe)
+    const cleanup = armEarlySamplePreload(synth, fakeTarget);
+    await flushAsyncWork();
+    expect(ensureSpy).not.toHaveBeenCalled();
+    expect(clock.ctx).toBeNull();
+    expect(fetchCounts.get("/samples/kit-acoustic/manifest.json")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/kick_1.wav")).toBe(1);
+
+    // 2. First user gesture (e.g. clicking profile before Play or pad hit): unlocks AudioContext & decodes cached bytes (0 re-fetches)
+    fakeTarget.emit("pointerdown");
+    await flushAsyncWork();
+    expect(ensureSpy).toHaveBeenCalledTimes(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/manifest.json")).toBe(1);
+    expect(fetchCounts.get("/samples/kit-acoustic/kick_1.wav")).toBe(1);
+    expect(sampleEngine.hasLoadedVoice("kick")).toBe(true);
+
+    // 3. Cold pad hit BEFORE first Play uses the decoded acoustic WAV sample, not the synth oscillator
+    synth.hit("kick", null, 100, true);
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0].buffer?.tag).toBe("AUDIO:kick_1");
+    expect(ctx.oscillators).toHaveLength(0);
+    cleanup();
+
+    // 4. Synth mode (`Sintetizado`): early preload does zero network fetches and keeps playing synth
+    const synthFetch = vi.fn();
+    const synthFallback = vi.fn(() => true);
+    const synthClock = new AudioClock();
+    const synthCtx = new MockAudioContext();
+    synthClock.ctx = synthCtx as unknown as AudioContext;
+    const synthModeEngine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl: synthFetch as unknown as typeof fetch,
+      mode: "synth",
+      fallback: synthFallback,
+    });
+    const synthOnly = new Synth(synthClock, synthModeEngine);
+    synthOnly.setMix({ drumKitMode: "synth" });
+    const cleanupSynth = armEarlySamplePreload(synthOnly, fakeTarget);
+    await flushAsyncWork();
+    expect(synthFetch).not.toHaveBeenCalled();
+    synthOnly.hit("kick", 1.1, 100, true);
+    expect(synthCtx.sources).toHaveLength(0);
+    expect(synthFallback).toHaveBeenCalledTimes(1);
+    cleanupSynth();
+
+    // Also verify real Synth oscillator path stays intact in Sintetizado mode
+    const defaultSynthClock = new AudioClock();
+    const defaultSynthCtx = new MockAudioContext();
+    defaultSynthClock.ctx = defaultSynthCtx as unknown as AudioContext;
+    const defaultSynth = new Synth(defaultSynthClock);
+    defaultSynth.setMix({ drumKitMode: "synth" });
+    defaultSynth.hit("kick", 1.1, 100, true);
+    expect(defaultSynthCtx.sources).toHaveLength(0);
+    expect(defaultSynthCtx.oscillators.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("resolves hihat_pedal from the committed manifest to an existing soft closed hi-hat sample at lower gain", async () => {
+    const kitDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../../public/samples/kit-acoustic",
+    );
+    const rawManifest = readFileSync(path.join(kitDir, "manifest.json"), "utf8");
+    const parsed = parseSampleManifestText(rawManifest);
+    expect(parsed).not.toBeNull();
+
+    const pedalManifest = parsed!.voices.hihat_pedal;
+    expect(pedalManifest).toBeDefined();
+    const pedalDescriptors = [
+      ...pedalManifest!.layers.soft,
+      ...pedalManifest!.layers.normal,
+      ...pedalManifest!.layers.accent,
+    ];
+    expect(pedalDescriptors.length).toBeGreaterThanOrEqual(1);
+    expect(pedalDescriptors[0].file).toMatch(/^hihat_closed_soft_\d+\.wav$/);
+    expect(pedalDescriptors[0].gain).toBeLessThan(1);
+    expect(existsSync(path.join(kitDir, pedalDescriptors[0].file))).toBe(true);
+
+    const fetchCounts = new Map<string, number>();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
+      if (url === "/samples/kit-acoustic/manifest.json") {
+        return makeResponse(rawManifest, { contentType: "application/json" });
+      }
+      return makeResponse(`AUDIO:${url.split("/").pop()}`, { contentType: "audio/wav" });
+    }) as unknown as typeof fetch;
+
+    const fallback = vi.fn(() => true);
+    const ctx = new MockAudioContext();
+    const engine = new DrumSampleEngine({
+      manifestUrl: "/samples/kit-acoustic/manifest.json",
+      fetchImpl,
+      fallback,
+      random: () => 0,
+    });
+
+    expect(await engine.preload(ctx as unknown as AudioContext)).toBe(true);
+    expect(engine.hasLoadedVoice("hihat_pedal")).toBe(true);
+
+    // Reused soft closed hi-hat file is fetched only once across hihat_closed and hihat_pedal
+    expect(fetchCounts.get(`/samples/kit-acoustic/${pedalDescriptors[0].file}`)).toBe(1);
+
+    // Playing hihat_pedal uses the WAV sample (never synth fallback) at lower gain than hihat_closed
+    engine.playHit(ctx as unknown as AudioContext, "hihat_open", 1.0, 100);
+    engine.playHit(ctx as unknown as AudioContext, "hihat_pedal", 1.2, 100);
+    engine.playHit(ctx as unknown as AudioContext, "hihat_closed", 1.5, 100);
+
+    expect(fallback).not.toHaveBeenCalled();
+    expect(ctx.sources).toHaveLength(3);
+    expect(ctx.sources[1].buffer?.tag).toBe(`AUDIO:${pedalDescriptors[0].file}`);
+    // Open hi-hat was choked by hihat_pedal
+    expect(ctx.sources[0].stops).toHaveLength(1);
+
+    const pedalVoiceGain = (ctx.sources[1].connections[0] as MockGainNode).gain.value;
+    const closedVoiceGain = (ctx.sources[2].connections[0] as MockGainNode).gain.value;
+    expect(pedalVoiceGain).toBeCloseTo(closedVoiceGain * pedalDescriptors[0].gain, 5);
+    expect(pedalVoiceGain).toBeLessThan(closedVoiceGain);
   });
 });

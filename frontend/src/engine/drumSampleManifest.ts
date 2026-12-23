@@ -9,9 +9,35 @@ export type CanonicalDrumSampleVoice = (typeof CANONICAL_DRUM_SAMPLE_VOICES)[num
 export type DrumVelocityLayer = "soft" | "normal" | "accent";
 export const DRUM_VELOCITY_LAYERS: readonly DrumVelocityLayer[] = ["soft", "normal", "accent"];
 
+/** Load order within each multi-layer voice: normal first (pad/guide default), then soft and accent. */
+export const DRUM_LAYER_LOAD_PRIORITY: readonly DrumVelocityLayer[] = ["normal", "soft", "accent"];
+
+/**
+ * Load order across acoustic kit voices: basic groove pieces (`kick`, `snare`, `hihat_closed`)
+ * first so the core groove becomes playable immediately on slow connections.
+ */
+export const DRUM_VOICE_LOAD_PRIORITY: readonly PieceId[] = [
+  "kick",
+  "snare",
+  "hihat_closed",
+  "hihat_pedal",
+  "hihat_open",
+  "tom_high",
+  "tom_mid",
+  "tom_floor",
+  "ride",
+  "crash",
+];
+
+const VOICE_PRIORITY_INDEX = new Map<string, number>(
+  DRUM_VOICE_LOAD_PRIORITY.map((voice, index) => [voice, index]),
+);
+
 export const DEFAULT_ACOUSTIC_MANIFEST_PATH = "samples/kit-acoustic/manifest.json";
 export const DEFAULT_SILENCE_THRESHOLD = 0.004;
 export const DEFAULT_MAX_TRIM_SEC = 0.08;
+export const DEFAULT_SAMPLE_RETRY_DELAYS_MS: readonly number[] = [1_000, 4_000, 15_000];
+export const DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS = 4;
 const MAX_MANIFEST_BYTES = 128 * 1024;
 const MAX_VARIATIONS_PER_LAYER = 16;
 const PRE_ATTACK_MARGIN_SEC = 0.0005;
@@ -219,35 +245,170 @@ export function findLeadingSilenceOffsetSec(
   return Math.min(offsetSec, safeMax);
 }
 
+/** Monotonic timestamp in ms backed by `performance.now()` (never `Date.now()`). */
+export function defaultMonotonicNowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : 0;
+}
+
+/** Order manifest voices by loading priority (basic groove pieces first, then remaining kit). */
+export function orderManifestVoicesByPriority(
+  manifest: NormalizedSampleManifest,
+): Array<[PieceId, NormalizedVoiceManifest]> {
+  const entries = Object.entries(manifest.voices) as Array<[PieceId, NormalizedVoiceManifest]>;
+  return entries.sort(([a], [b]) => {
+    const idxA = VOICE_PRIORITY_INDEX.get(a) ?? Number.MAX_SAFE_INTEGER;
+    const idxB = VOICE_PRIORITY_INDEX.get(b) ?? Number.MAX_SAFE_INTEGER;
+    return idxA - idxB;
+  });
+}
+
+export type AssetCacheState =
+  | { readonly status: "missing" }
+  | { readonly status: "pending" }
+  | { readonly status: "loaded" }
+  | { readonly status: "failed"; readonly nextRetryAtMs: number; readonly exhausted: boolean };
+
+export type SampleAssetCacheOptions = {
+  /** Monotonic clock in milliseconds (defaults to `performance.now()`). */
+  nowMs?: () => number;
+  /** Backoff delays in ms after consecutive failures. */
+  retryDelaysMs?: readonly number[];
+  /** Maximum total fetch attempts per URL before suppressing automatic retries. */
+  maxAttempts?: number;
+};
+
+type CacheEntry<T> =
+  | { status: "pending"; promise: Promise<T | null>; failures: number }
+  | { status: "loaded"; value: T }
+  | { status: "failed"; failures: number; nextRetryAtMs: number; exhausted: boolean };
+
 /**
  * In-memory fetch cache for manifest JSON and raw sample ArrayBuffers.
- * Stores negative results (`null`) so missing files (404 or Cloudflare SPA HTML 200)
- * are never re-fetched repeatedly during playback.
+ * Caches loaded assets indefinitely, deduplicates in-flight requests, and
+ * retries failed fetches with bounded monotonic backoff so transient errors
+ * recover without a reload while permanently missing files never cause retry storms.
  */
 export class SampleAssetCache {
-  private manifests = new Map<string, Promise<NormalizedSampleManifest | null>>();
-  private files = new Map<string, Promise<ArrayBuffer | null>>();
+  private manifests = new Map<string, CacheEntry<NormalizedSampleManifest>>();
+  private files = new Map<string, CacheEntry<ArrayBuffer>>();
+  private readonly nowMs: () => number;
+  private readonly retryDelaysMs: readonly number[];
+  private readonly maxAttempts: number;
+  private resetGeneration = 0;
+
+  constructor(options: SampleAssetCacheOptions = {}) {
+    this.nowMs = options.nowMs ?? defaultMonotonicNowMs;
+    this.retryDelaysMs =
+      options.retryDelaysMs && options.retryDelaysMs.length > 0
+        ? options.retryDelaysMs
+        : DEFAULT_SAMPLE_RETRY_DELAYS_MS;
+    this.maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS));
+  }
 
   fetchManifest(manifestUrl: string, fetchImpl: typeof fetch): Promise<NormalizedSampleManifest | null> {
-    const existing = this.manifests.get(manifestUrl);
-    if (existing) return existing;
-    const task = loadManifestSafe(manifestUrl, fetchImpl);
-    this.manifests.set(manifestUrl, task);
-    return task;
+    return this.fetchAsset(this.manifests, manifestUrl, () => loadManifestSafe(manifestUrl, fetchImpl));
   }
 
   fetchAudioBytes(fileUrl: string, fetchImpl: typeof fetch): Promise<ArrayBuffer | null> {
-    const existing = this.files.get(fileUrl);
-    if (existing) return existing;
-    const task = loadAudioBytesSafe(fileUrl, fetchImpl);
-    this.files.set(fileUrl, task);
-    return task;
+    return this.fetchAsset(this.files, fileUrl, () => loadAudioBytesSafe(fileUrl, fetchImpl));
+  }
+
+  getManifestState(manifestUrl: string): AssetCacheState {
+    return entryToState(this.manifests.get(manifestUrl));
+  }
+
+  getAudioBytesState(fileUrl: string): AssetCacheState {
+    return entryToState(this.files.get(fileUrl));
+  }
+
+  getLoadedManifest(manifestUrl: string): NormalizedSampleManifest | null {
+    const entry = this.manifests.get(manifestUrl);
+    return entry?.status === "loaded" ? entry.value : null;
+  }
+
+  getResetGeneration(): number {
+    return this.resetGeneration;
+  }
+
+  /** Clear failed/exhausted entries (e.g. when the browser regains connectivity) while keeping loaded assets. */
+  resetFailed(): void {
+    let changed = false;
+    for (const [key, entry] of this.manifests) {
+      if (entry.status === "failed") {
+        this.manifests.delete(key);
+        changed = true;
+      }
+    }
+    for (const [key, entry] of this.files) {
+      if (entry.status === "failed") {
+        this.files.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) this.resetGeneration += 1;
   }
 
   clear(): void {
     this.manifests.clear();
     this.files.clear();
+    this.resetGeneration += 1;
   }
+
+  private fetchAsset<T>(
+    store: Map<string, CacheEntry<T>>,
+    key: string,
+    loader: () => Promise<T | null>,
+  ): Promise<T | null> {
+    const existing = store.get(key);
+    let prevFailures = 0;
+
+    if (existing) {
+      if (existing.status === "loaded") return Promise.resolve(existing.value);
+      if (existing.status === "pending") return existing.promise;
+      if (existing.exhausted || this.nowMs() < existing.nextRetryAtMs) {
+        return Promise.resolve(null);
+      }
+      prevFailures = existing.failures;
+    }
+
+    const promise = loader().then((result) => {
+      const current = store.get(key);
+      if (!current || current.status !== "pending" || current.promise !== promise) {
+        return result;
+      }
+      if (result !== null) {
+        store.set(key, { status: "loaded", value: result });
+        return result;
+      }
+      const failures = prevFailures + 1;
+      const exhausted = failures >= this.maxAttempts;
+      const delayMs =
+        this.retryDelaysMs[Math.min(failures - 1, this.retryDelaysMs.length - 1)] ?? 15_000;
+      store.set(key, {
+        status: "failed",
+        failures,
+        nextRetryAtMs: exhausted ? Number.POSITIVE_INFINITY : this.nowMs() + delayMs,
+        exhausted,
+      });
+      return null;
+    });
+
+    store.set(key, { status: "pending", promise, failures: prevFailures });
+    return promise;
+  }
+}
+
+function entryToState<T>(entry: CacheEntry<T> | undefined): AssetCacheState {
+  if (!entry) return { status: "missing" };
+  if (entry.status === "loaded") return { status: "loaded" };
+  if (entry.status === "pending") return { status: "pending" };
+  return {
+    status: "failed",
+    nextRetryAtMs: entry.nextRetryAtMs,
+    exhausted: entry.exhausted,
+  };
 }
 
 export const SHARED_SAMPLE_ASSET_CACHE = new SampleAssetCache();

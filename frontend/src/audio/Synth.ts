@@ -75,6 +75,60 @@ export function bindSynthToGlobalAudio(
   return store.subscribe(apply);
 }
 
+export type EarlyPreloadTarget = Pick<Window, "addEventListener" | "removeEventListener">;
+
+/**
+ * Start non-blocking acoustic sample loading before the first Play or pad hit,
+ * strictly within browser autoplay rules:
+ * 1. Immediately prefetches manifest + WAV bytes (no AudioContext created).
+ * 2. Decodes into AudioBuffers as soon as an AudioContext exists or on the
+ *    first user gesture (`pointerdown` / `keydown`).
+ * 3. Recovers failed fetches automatically when the browser fires `online`.
+ */
+export function armEarlySamplePreload(
+  synth: Synth,
+  target: EarlyPreloadTarget | null = typeof window !== "undefined" ? window : null,
+): () => void {
+  if (synth.getMix().drumKitMode !== "acoustic") return () => {};
+
+  void synth.prefetchSamples();
+  if (synth.hasAudioContext()) {
+    void synth.preloadSamples();
+  }
+
+  if (!target) return () => {};
+
+  let gestureArmed = !synth.hasAudioContext();
+  const gestureOpts: AddEventListenerOptions = { capture: true, passive: true };
+
+  const onFirstGesture = () => {
+    if (!gestureArmed) return;
+    gestureArmed = false;
+    target.removeEventListener("pointerdown", onFirstGesture, gestureOpts);
+    target.removeEventListener("keydown", onFirstGesture, gestureOpts);
+    void synth.preloadSamples();
+  };
+
+  if (gestureArmed) {
+    target.addEventListener("pointerdown", onFirstGesture, gestureOpts);
+    target.addEventListener("keydown", onFirstGesture, gestureOpts);
+  }
+
+  const onOnline = () => {
+    synth.sampleEngine.notifyOnline();
+  };
+  target.addEventListener("online", onOnline);
+
+  return () => {
+    if (gestureArmed) {
+      gestureArmed = false;
+      target.removeEventListener("pointerdown", onFirstGesture, gestureOpts);
+      target.removeEventListener("keydown", onFirstGesture, gestureOpts);
+    }
+    target.removeEventListener("online", onOnline);
+  };
+}
+
 /**
  * True when a note carries `graceHand` AND does not already have a separate companion grace note
  * immediately preceding it on the same piece (as in rudiment exercises like `flam-facil`).
@@ -134,6 +188,7 @@ export class Synth {
   }
 
   setMix(patch: Partial<SynthMix>) {
+    const prevMode = this.mix.drumKitMode;
     this.mix = {
       masterVolume: patch.masterVolume !== undefined ? clamp01(patch.masterVolume) : this.mix.masterVolume,
       metronomeVolume: patch.metronomeVolume !== undefined ? clamp01(patch.metronomeVolume) : this.mix.metronomeVolume,
@@ -147,19 +202,33 @@ export class Synth {
     };
     this.sampleEngine.setMode(this.mix.drumKitMode);
     this.sampleEngine.setRoomAmbience(this.mix.roomAmbience);
+    if (prevMode !== "acoustic" && this.mix.drumKitMode === "acoustic" && this.clock.ctx) {
+      void this.sampleEngine.preload(this.clock.ctx);
+    }
   }
 
   getMix(): SynthMix {
     return { ...this.mix };
   }
 
-  /** Warm up acoustic drum sample loading after a user gesture (non-blocking). */
-  preloadSamples() {
-    if (this.mix.drumKitMode !== "acoustic") return;
+  hasAudioContext(): boolean {
+    return this.clock.ctx !== null;
+  }
+
+  /** Prefetch acoustic drum manifest and WAV bytes without touching AudioContext (autoplay-safe). */
+  prefetchSamples(): Promise<boolean> {
+    if (this.mix.drumKitMode !== "acoustic") return Promise.resolve(false);
+    return this.sampleEngine.prefetch();
+  }
+
+  /** Warm up acoustic drum sample decoding after a user gesture (non-blocking). */
+  preloadSamples(): Promise<boolean> {
+    if (this.mix.drumKitMode !== "acoustic") return Promise.resolve(false);
     try {
-      void this.sampleEngine.preload(this.clock.ensure());
+      return this.sampleEngine.preload(this.clock.ensure());
     } catch {
       /* AudioContext unavailable */
+      return Promise.resolve(false);
     }
   }
 

@@ -8,33 +8,46 @@ import {
 import {
   CANONICAL_DRUM_SAMPLE_VOICES,
   DEFAULT_ACOUSTIC_MANIFEST_PATH,
+  DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS,
+  DEFAULT_SAMPLE_RETRY_DELAYS_MS,
+  DRUM_LAYER_LOAD_PRIORITY,
   DRUM_VELOCITY_LAYERS,
+  DRUM_VOICE_LOAD_PRIORITY,
   SHARED_SAMPLE_ASSET_CACHE,
   SampleAssetCache,
+  defaultMonotonicNowMs,
   findLeadingSilenceOffsetSec,
   isHtmlContentType,
   isNonAudioContentType,
   isSafeRelativeSamplePath,
   looksLikeHtmlPayload,
   normalizeSampleManifest,
+  orderManifestVoicesByPriority,
   parseSampleManifestText,
   resolveDefaultManifestUrl,
   resolveSampleFileUrl,
+  type AssetCacheState,
   type CanonicalDrumSampleVoice,
   type DrumVelocityLayer,
   type NormalizedSampleManifest,
   type NormalizedVoiceManifest,
+  type SampleAssetCacheOptions,
   type SampleFileDescriptor,
 } from "./drumSampleManifest";
 
 export {
   CANONICAL_DRUM_SAMPLE_VOICES,
   DEFAULT_ACOUSTIC_MANIFEST_PATH,
+  DEFAULT_MAX_SAMPLE_FETCH_ATTEMPTS,
   DEFAULT_ROOM_AMBIENCE,
+  DEFAULT_SAMPLE_RETRY_DELAYS_MS,
+  DRUM_LAYER_LOAD_PRIORITY,
   DRUM_VELOCITY_LAYERS,
+  DRUM_VOICE_LOAD_PRIORITY,
   ROOM_REVERB_DURATION_SEC,
   SHARED_SAMPLE_ASSET_CACHE,
   SampleAssetCache,
+  defaultMonotonicNowMs,
   findLeadingSilenceOffsetSec,
   generateRoomImpulseResponse,
   isHtmlContentType,
@@ -42,15 +55,18 @@ export {
   isSafeRelativeSamplePath,
   looksLikeHtmlPayload,
   normalizeSampleManifest,
+  orderManifestVoicesByPriority,
   parseSampleManifestText,
   resolveDefaultManifestUrl,
   resolveSampleFileUrl,
 };
 export type {
+  AssetCacheState,
   CanonicalDrumSampleVoice,
   DrumVelocityLayer,
   NormalizedSampleManifest,
   NormalizedVoiceManifest,
+  SampleAssetCacheOptions,
   SampleFileDescriptor,
 };
 
@@ -97,6 +113,8 @@ export type DrumSampleEngineOptions = {
   microVariationEnabled?: boolean;
   random?: () => number;
   assetCache?: SampleAssetCache;
+  /** Monotonic clock in milliseconds (defaults to `performance.now()`). */
+  nowMs?: () => number;
 };
 
 export type FlamSchedulePlan = {
@@ -234,6 +252,18 @@ const LAYER_FALLBACK_ORDER: Readonly<Record<DrumVelocityLayer, readonly DrumVelo
   accent: ["accent", "normal", "soft"],
 };
 
+const MAX_CONCURRENT_FILES_PER_VOICE = 2;
+const MAX_DECODE_ATTEMPTS = 2;
+const DECODE_RETRY_DELAY_MS = 4_000;
+
+type DecodeFailureState = {
+  readonly failures: number;
+  readonly nextRetryAtMs: number;
+  readonly exhausted: boolean;
+};
+
+type VoiceSlotTable = Record<DrumVelocityLayer, Array<DecodedSample | null>>;
+
 /**
  * Decoupled acoustic drum sample engine powered by Web Audio AudioBuffers.
  * Supports velocity layers, non-repeating round-robin, hi-hat choke groups,
@@ -247,6 +277,7 @@ export class DrumSampleEngine {
   private readonly fallback: DrumSynthFallback | null;
   private readonly onChokeOpenHat: ((when: number) => void) | null;
   private readonly random: () => number;
+  private readonly nowMs: () => number;
   private readonly assetCache: SampleAssetCache;
   private readonly bus: DrumMasterBus;
   private readonly roundRobin: RoundRobinPicker;
@@ -255,7 +286,15 @@ export class DrumSampleEngine {
   private microVariationEnabled: boolean;
   private decodedCtx: AudioContext | null = null;
   private decodedVoices = new Map<PieceId, DecodedVoiceKit>();
-  private loadPromise: Promise<boolean> | null = null;
+  private decodedSlots = new Map<PieceId, VoiceSlotTable>();
+  private decodedBuffers = new Map<string, AudioBuffer>();
+  private decodeInFlight = new Map<string, Promise<AudioBuffer | null>>();
+  private decodeFailures = new Map<string, DecodeFailureState>();
+  private inFlightPreload: Promise<boolean> | null = null;
+  private inFlightPrefetch: Promise<boolean> | null = null;
+  private fullyLoaded = false;
+  private nextRetryAtMs = 0;
+  private seenCacheResetGen = -1;
   private loadGeneration = 0;
   private activeOpenHats: ActiveOpenHat[] = [];
   private lastPreviewVoice: PieceId | null = null;
@@ -269,9 +308,11 @@ export class DrumSampleEngine {
     this.fallback = options.fallback ?? null;
     this.onChokeOpenHat = options.onChokeOpenHat ?? null;
     this.random = options.random ?? Math.random;
+    this.nowMs = options.nowMs ?? defaultMonotonicNowMs;
     // Isolate test/custom fetchers automatically unless a cache is explicitly passed
     this.assetCache =
-      options.assetCache ?? (options.fetchImpl ? new SampleAssetCache() : SHARED_SAMPLE_ASSET_CACHE);
+      options.assetCache ??
+      (options.fetchImpl ? new SampleAssetCache({ nowMs: this.nowMs }) : SHARED_SAMPLE_ASSET_CACHE);
     this.mode = options.mode === "synth" ? "synth" : "acoustic";
     this.microVariationEnabled = options.microVariationEnabled ?? true;
     this.bus = new DrumMasterBus(options.roomAmbience ?? DEFAULT_ROOM_AMBIENCE);
@@ -323,31 +364,80 @@ export class DrumSampleEngine {
   }
 
   /**
-   * Lazily load and decode the manifest and all available sample files for `ctx`.
-   * Safe against 404, Cloudflare Pages SPA 200 HTML fallback, malformed JSON,
-   * and decodeAudioData errors — never throws an unhandled rejection.
+   * Prefetch manifest JSON and raw WAV ArrayBuffers into `SampleAssetCache`
+   * in priority order without creating or touching an `AudioContext`
+   * (non-blocking and safe under browser autoplay policies).
    */
-  preload(ctx: AudioContext): Promise<boolean> {
-    if (this.decodedCtx === ctx && this.loadPromise) {
-      return this.loadPromise;
+  prefetch(): Promise<boolean> {
+    if (this.mode !== "acoustic" || !this.fetchImpl) {
+      return Promise.resolve(false);
+    }
+    if (this.fullyLoaded) {
+      return Promise.resolve(true);
+    }
+    if (this.inFlightPrefetch) {
+      return this.inFlightPrefetch;
     }
 
+    const task = this.prefetchAssets()
+      .catch(() => false)
+      .finally(() => {
+        if (this.inFlightPrefetch === task) this.inFlightPrefetch = null;
+      });
+    this.inFlightPrefetch = task;
+    return task;
+  }
+
+  /**
+   * Lazily load and decode the manifest and missing sample files for `ctx`
+   * in priority order (`kick`, `snare`, `hihat_closed` first). Already-loaded
+   * assets stay cached; transient failures are retried with monotonic backoff
+   * without a page reload while permanently missing files never cause retry storms.
+   */
+  preload(ctx: AudioContext): Promise<boolean> {
     if (this.decodedCtx !== ctx) {
-      this.decodedCtx = ctx;
-      this.decodedVoices.clear();
-      this.activeOpenHats = [];
-      this.loadGeneration += 1;
+      this.resetDecodedContext(ctx);
+    }
+
+    if (this.fullyLoaded) {
+      return Promise.resolve(true);
+    }
+
+    if (this.inFlightPreload) {
+      return this.inFlightPreload;
     }
 
     if (!this.fetchImpl) {
-      this.loadPromise = Promise.resolve(false);
-      return this.loadPromise;
+      this.nextRetryAtMs = Number.POSITIVE_INFINITY;
+      return Promise.resolve(false);
+    }
+
+    if (!this.hasRetryableWork()) {
+      return Promise.resolve(this.hasAnyLoadedVoice());
     }
 
     const generation = this.loadGeneration;
-    const task = this.loadIntoContext(ctx, generation).catch(() => false);
-    this.loadPromise = task;
+    const task = this.loadIntoContext(ctx, generation)
+      .catch(() => this.hasAnyLoadedVoice())
+      .finally(() => {
+        if (this.inFlightPreload === task) this.inFlightPreload = null;
+      });
+    this.inFlightPreload = task;
     return task;
+  }
+
+  /** Clear failed/exhausted entries when network connectivity returns and resume loading missing assets. */
+  notifyOnline(): void {
+    this.assetCache.resetFailed();
+    this.decodeFailures.clear();
+    this.nextRetryAtMs = 0;
+    this.seenCacheResetGen = -1;
+    if (this.mode !== "acoustic" || this.fullyLoaded) return;
+    if (this.decodedCtx) {
+      void this.preload(this.decodedCtx);
+    } else {
+      void this.prefetch();
+    }
   }
 
   /**
@@ -368,7 +458,10 @@ export class DrumSampleEngine {
     const gainScale = clampPositive(options.gainScale, 1);
     const isPreview = Boolean(options.isPreview);
 
-    if (this.mode === "acoustic" && (this.decodedCtx !== ctx || !this.loadPromise)) {
+    if (
+      this.mode === "acoustic" &&
+      (this.decodedCtx !== ctx || (!this.fullyLoaded && !this.inFlightPreload && this.hasRetryableWork()))
+    ) {
       void this.preload(ctx);
     }
 
@@ -440,7 +533,15 @@ export class DrumSampleEngine {
     this.bus.dispose();
     this.decodedCtx = null;
     this.decodedVoices.clear();
-    this.loadPromise = null;
+    this.decodedSlots.clear();
+    this.decodedBuffers.clear();
+    this.decodeInFlight.clear();
+    this.decodeFailures.clear();
+    this.inFlightPreload = null;
+    this.inFlightPrefetch = null;
+    this.fullyLoaded = false;
+    this.nextRetryAtMs = 0;
+    this.seenCacheResetGen = -1;
     this.activeOpenHats = [];
     this.roundRobin.reset();
     this.lastPreviewVoice = null;
@@ -593,67 +694,199 @@ export class DrumSampleEngine {
     return true;
   }
 
+  private resetDecodedContext(ctx: AudioContext): void {
+    this.decodedCtx = ctx;
+    this.decodedVoices.clear();
+    this.decodedSlots.clear();
+    this.decodedBuffers.clear();
+    this.decodeInFlight.clear();
+    this.decodeFailures.clear();
+    this.inFlightPreload = null;
+    this.fullyLoaded = false;
+    this.nextRetryAtMs = 0;
+    this.seenCacheResetGen = -1;
+    this.activeOpenHats = [];
+    this.loadGeneration += 1;
+  }
+
+  private hasAnyLoadedVoice(): boolean {
+    return this.decodedVoices.size > 0;
+  }
+
+  private hasRetryableWork(): boolean {
+    if (this.fullyLoaded) return false;
+    if (this.seenCacheResetGen !== this.assetCache.getResetGeneration()) return true;
+    return this.nowMs() >= this.nextRetryAtMs;
+  }
+
+  private async prefetchAssets(): Promise<boolean> {
+    if (!this.fetchImpl || this.mode !== "acoustic") return false;
+    const manifest = await this.assetCache.fetchManifest(this.manifestUrl, this.fetchImpl);
+    if (!manifest || this.mode !== "acoustic") return false;
+
+    let fetchedAny = false;
+    const orderedVoices = orderManifestVoicesByPriority(manifest);
+    const seenUrls = new Set<string>();
+
+    for (const [, voiceManifest] of orderedVoices) {
+      if (this.mode !== "acoustic") return fetchedAny;
+      const urls: string[] = [];
+      for (const layerName of DRUM_LAYER_LOAD_PRIORITY) {
+        for (const desc of voiceManifest.layers[layerName]) {
+          const url = resolveSampleFileUrl(this.manifestUrl, desc.file);
+          if (url && !seenUrls.has(url)) {
+            seenUrls.add(url);
+            urls.push(url);
+          }
+        }
+      }
+
+      await runBounded(urls, MAX_CONCURRENT_FILES_PER_VOICE, async (url) => {
+        if (this.mode !== "acoustic" || !this.fetchImpl) return;
+        const bytes = await this.assetCache.fetchAudioBytes(url, this.fetchImpl);
+        if (bytes) fetchedAny = true;
+      });
+    }
+
+    return fetchedAny;
+  }
+
   private async loadIntoContext(ctx: AudioContext, generation: number): Promise<boolean> {
     if (!this.fetchImpl) return false;
     const manifest = await this.assetCache.fetchManifest(this.manifestUrl, this.fetchImpl);
-    if (!manifest || generation !== this.loadGeneration || this.decodedCtx !== ctx) {
+    if (generation !== this.loadGeneration || this.decodedCtx !== ctx) {
       return false;
     }
+    if (!manifest) {
+      this.recomputeLoadState(null);
+      return this.hasAnyLoadedVoice();
+    }
 
-    const decodedFileCache = new Map<string, Promise<AudioBuffer | null>>();
-    const decodeOnce = (url: string): Promise<AudioBuffer | null> => {
-      const cached = decodedFileCache.get(url);
-      if (cached) return cached;
-      const promise = this.fetchAndDecodeAudio(ctx, url);
-      decodedFileCache.set(url, promise);
-      return promise;
-    };
+    const orderedVoices = orderManifestVoicesByPriority(manifest);
 
-    let loadedAny = false;
-    const voiceEntries = Object.entries(manifest.voices) as Array<[PieceId, NormalizedVoiceManifest]>;
+    for (const [voiceId, voiceManifest] of orderedVoices) {
+      if (generation !== this.loadGeneration || this.decodedCtx !== ctx) return false;
 
-    await Promise.all(
-      voiceEntries.map(async ([voiceId, voiceManifest]) => {
-        const layers: Record<DrumVelocityLayer, DecodedSample[]> = {
-          soft: [],
-          normal: [],
-          accent: [],
+      let slots = this.decodedSlots.get(voiceId);
+      if (!slots) {
+        slots = {
+          soft: new Array<DecodedSample | null>(voiceManifest.layers.soft.length).fill(null),
+          normal: new Array<DecodedSample | null>(voiceManifest.layers.normal.length).fill(null),
+          accent: new Array<DecodedSample | null>(voiceManifest.layers.accent.length).fill(null),
         };
+        this.decodedSlots.set(voiceId, slots);
+      }
 
-        await Promise.all(
-          DRUM_VELOCITY_LAYERS.map(async (layerName) => {
-            const descriptors = voiceManifest.layers[layerName];
-            const results = await Promise.all(
-              descriptors.map((desc) =>
-                this.decodeDescriptor(desc, voiceManifest, manifest, decodeOnce),
-              ),
-            );
-            for (const decoded of results) {
-              if (decoded) layers[layerName].push(decoded);
-            }
-          }),
-        );
+      const missingTasks: Array<{
+        readonly layerName: DrumVelocityLayer;
+        readonly index: number;
+        readonly desc: SampleFileDescriptor;
+      }> = [];
 
-        if (generation !== this.loadGeneration || this.decodedCtx !== ctx) return;
-        if (layers.soft.length > 0 || layers.normal.length > 0 || layers.accent.length > 0) {
-          this.decodedVoices.set(voiceId, { layers });
-          loadedAny = true;
+      for (const layerName of DRUM_LAYER_LOAD_PRIORITY) {
+        const descriptors = voiceManifest.layers[layerName];
+        const layerSlots = slots[layerName];
+        for (let i = 0; i < descriptors.length; i++) {
+          if (layerSlots[i] !== null) continue;
+          missingTasks.push({ layerName, index: i, desc: descriptors[i] });
         }
-      }),
-    );
+      }
 
-    return loadedAny;
+      if (missingTasks.length === 0) continue;
+
+      const voiceSlots = slots;
+      await runBounded(missingTasks, MAX_CONCURRENT_FILES_PER_VOICE, async (item) => {
+        if (generation !== this.loadGeneration || this.decodedCtx !== ctx) return;
+        const decoded = await this.decodeDescriptor(ctx, item.desc, voiceManifest, manifest, generation);
+        if (!decoded || generation !== this.loadGeneration || this.decodedCtx !== ctx) return;
+        voiceSlots[item.layerName][item.index] = decoded;
+        this.publishVoiceFromSlots(voiceId, voiceSlots);
+      });
+    }
+
+    if (generation !== this.loadGeneration || this.decodedCtx !== ctx) return false;
+    this.recomputeLoadState(manifest);
+    return this.hasAnyLoadedVoice();
+  }
+
+  private publishVoiceFromSlots(voiceId: PieceId, slots: VoiceSlotTable): void {
+    const soft = compactSlots(slots.soft);
+    const normal = compactSlots(slots.normal);
+    const accent = compactSlots(slots.accent);
+    if (soft.length > 0 || normal.length > 0 || accent.length > 0) {
+      this.decodedVoices.set(voiceId, {
+        layers: { soft, normal, accent },
+      });
+    }
+  }
+
+  private recomputeLoadState(manifest: NormalizedSampleManifest | null): void {
+    this.seenCacheResetGen = this.assetCache.getResetGeneration();
+    if (!manifest) {
+      this.fullyLoaded = false;
+      const manifestState = this.assetCache.getManifestState(this.manifestUrl);
+      if (manifestState.status === "failed") {
+        this.nextRetryAtMs = manifestState.exhausted
+          ? Number.POSITIVE_INFINITY
+          : manifestState.nextRetryAtMs;
+      } else {
+        this.nextRetryAtMs = 0;
+      }
+      return;
+    }
+
+    let allLoaded = true;
+    let earliestRetry = Number.POSITIVE_INFINITY;
+
+    for (const [voiceId, voiceManifest] of orderManifestVoicesByPriority(manifest)) {
+      const slots = this.decodedSlots.get(voiceId);
+      for (const layerName of DRUM_VELOCITY_LAYERS) {
+        const descriptors = voiceManifest.layers[layerName];
+        for (let i = 0; i < descriptors.length; i++) {
+          if (slots && slots[layerName][i] !== null) continue;
+          const fileUrl = resolveSampleFileUrl(this.manifestUrl, descriptors[i].file);
+          if (!fileUrl) continue;
+
+          allLoaded = false;
+          if (this.decodedBuffers.has(fileUrl)) {
+            earliestRetry = 0;
+            continue;
+          }
+
+          const decodeFailure = this.decodeFailures.get(fileUrl);
+          if (decodeFailure) {
+            if (!decodeFailure.exhausted) {
+              earliestRetry = Math.min(earliestRetry, decodeFailure.nextRetryAtMs);
+            }
+            continue;
+          }
+
+          const assetState = this.assetCache.getAudioBytesState(fileUrl);
+          if (assetState.status === "failed") {
+            if (!assetState.exhausted) {
+              earliestRetry = Math.min(earliestRetry, assetState.nextRetryAtMs);
+            }
+          } else {
+            earliestRetry = 0;
+          }
+        }
+      }
+    }
+
+    this.fullyLoaded = allLoaded;
+    this.nextRetryAtMs = allLoaded ? Number.POSITIVE_INFINITY : earliestRetry;
   }
 
   private async decodeDescriptor(
+    ctx: AudioContext,
     desc: SampleFileDescriptor,
     voiceManifest: NormalizedVoiceManifest,
     manifest: NormalizedSampleManifest,
-    decodeOnce: (url: string) => Promise<AudioBuffer | null>,
+    generation: number,
   ): Promise<DecodedSample | null> {
     const fileUrl = resolveSampleFileUrl(this.manifestUrl, desc.file);
     if (!fileUrl) return null;
-    const buffer = await decodeOnce(fileUrl);
+    const buffer = await this.decodeOnce(ctx, fileUrl, generation);
     if (!buffer) return null;
 
     const startOffsetSec =
@@ -674,19 +907,93 @@ export class DrumSampleEngine {
     };
   }
 
-  private async fetchAndDecodeAudio(ctx: AudioContext, fileUrl: string): Promise<AudioBuffer | null> {
+  private decodeOnce(
+    ctx: AudioContext,
+    fileUrl: string,
+    generation: number,
+  ): Promise<AudioBuffer | null> {
+    const cached = this.decodedBuffers.get(fileUrl);
+    if (cached) return Promise.resolve(cached);
+
+    const inflight = this.decodeInFlight.get(fileUrl);
+    if (inflight) return inflight;
+
+    const prevFailure = this.decodeFailures.get(fileUrl);
+    if (prevFailure && (prevFailure.exhausted || this.nowMs() < prevFailure.nextRetryAtMs)) {
+      return Promise.resolve(null);
+    }
+
+    const promise = this.fetchAndDecodeAudio(ctx, fileUrl, generation)
+      .finally(() => {
+        if (this.decodeInFlight.get(fileUrl) === promise) {
+          this.decodeInFlight.delete(fileUrl);
+        }
+      });
+    this.decodeInFlight.set(fileUrl, promise);
+    return promise;
+  }
+
+  private async fetchAndDecodeAudio(
+    ctx: AudioContext,
+    fileUrl: string,
+    generation: number,
+  ): Promise<AudioBuffer | null> {
     if (!this.fetchImpl) return null;
     const bytes = await this.assetCache.fetchAudioBytes(fileUrl, this.fetchImpl);
-    if (!bytes) return null;
+    if (!bytes || generation !== this.loadGeneration || this.decodedCtx !== ctx) return null;
+
     try {
       // Slice before decodeAudioData so the cached ArrayBuffer is never detached for other AudioContexts
       const buffer = await ctx.decodeAudioData(bytes.slice(0));
-      if (!buffer || !(buffer.length > 0) || !(buffer.numberOfChannels > 0)) return null;
-      return buffer;
+      if (generation !== this.loadGeneration || this.decodedCtx !== ctx) return null;
+      if (buffer && buffer.length > 0 && buffer.numberOfChannels > 0) {
+        this.decodedBuffers.set(fileUrl, buffer);
+        this.decodeFailures.delete(fileUrl);
+        return buffer;
+      }
     } catch {
-      return null;
+      /* recorded below */
     }
+
+    if (generation === this.loadGeneration && this.decodedCtx === ctx) {
+      const prev = this.decodeFailures.get(fileUrl);
+      const failures = (prev?.failures ?? 0) + 1;
+      const exhausted = failures >= MAX_DECODE_ATTEMPTS;
+      this.decodeFailures.set(fileUrl, {
+        failures,
+        nextRetryAtMs: exhausted ? Number.POSITIVE_INFINITY : this.nowMs() + DECODE_RETRY_DELAY_MS,
+        exhausted,
+      });
+    }
+    return null;
   }
+}
+
+function compactSlots(slots: readonly (DecodedSample | null)[]): DecodedSample[] {
+  const out: DecodedSample[] = [];
+  for (const item of slots) {
+    if (item !== null) out.push(item);
+  }
+  return out;
+}
+
+async function runBounded<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const current = items[nextIndex++];
+      await worker(current);
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 }
 
 function clampSampleOffset(offsetSec: number, durationSec: number): number {

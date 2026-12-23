@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { armEarlySamplePreload } from "../audio/Synth";
 import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
 import { downloadChart } from "../enchor/client";
@@ -143,6 +144,10 @@ export function Shell() {
   useEffect(() => {
     trainer.engine.applyGlobalSettings(global.settings);
   }, [trainer.engine, global.settings, trainer.hud.midiDevices]);
+  useEffect(() => {
+    if (global.settings.audio.drumKitMode !== "acoustic") return;
+    return armEarlySamplePreload(trainer.engine.synth);
+  }, [trainer.engine, global.settings.audio.drumKitMode]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.playing = playing ? "1" : "0";
@@ -960,6 +965,9 @@ export function Shell() {
             onChange={profiles.refresh}
             onDone={() => {
               startTheme.fadeOut();
+              if (global.settings.audio.drumKitMode === "acoustic") {
+                void trainer.engine.synth.preloadSamples();
+              }
               setPicking(false);
             }}
           />
