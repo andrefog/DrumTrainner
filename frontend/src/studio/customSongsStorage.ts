@@ -28,18 +28,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Drop unknown keys and reject records that fail chart validation. */
-export function sanitizeCustomSongRecord(input: unknown): CustomSongRecord | null {
-  if (!isRecord(input)) return null;
-  if (typeof input.id !== "string" || !input.id.trim()) return null;
-  if (typeof input.ownerProfileId !== "string" || !input.ownerProfileId.trim()) return null;
-  if (typeof input.ownerNameSnapshot !== "string") return null;
-  if (!isSongVisibility(input.visibility) || !isSongOrigin(input.origin)) return null;
+export type CustomSongRecordValidation =
+  | { ok: true; record: CustomSongRecord }
+  | { ok: false; errors: string[] };
+
+function formatChartValidationErrors(errors: readonly string[]): string[] {
+  return errors.map((entry) =>
+    entry === "title é obrigatório" ? "Informe um título para salvar a música." : entry,
+  );
+}
+
+/** Validate and sanitize a custom song record, returning specific PT-BR errors on failure. */
+export function validateCustomSongRecord(input: unknown): CustomSongRecordValidation {
+  if (!isRecord(input)) return { ok: false, errors: ["Registro de música inválido."] };
+  if (typeof input.id !== "string" || !input.id.trim()) {
+    return { ok: false, errors: ["Identificador da música inválido."] };
+  }
+  if (typeof input.ownerProfileId !== "string" || !input.ownerProfileId.trim()) {
+    return { ok: false, errors: ["Perfil do autor inválido."] };
+  }
+  if (typeof input.ownerNameSnapshot !== "string") {
+    return { ok: false, errors: ["Nome do autor inválido."] };
+  }
+  if (!isSongVisibility(input.visibility) || !isSongOrigin(input.origin)) {
+    return { ok: false, errors: ["Visibilidade ou origem da música inválida."] };
+  }
   const createdAt = typeof input.createdAt === "number" && Number.isFinite(input.createdAt) ? input.createdAt : null;
   const updatedAt = typeof input.updatedAt === "number" && Number.isFinite(input.updatedAt) ? input.updatedAt : null;
-  if (createdAt == null || updatedAt == null) return null;
+  if (createdAt == null || updatedAt == null) {
+    return { ok: false, errors: ["Data do registro de música inválida."] };
+  }
   const parsed = parseChartJson(input.chart);
-  if (!parsed.ok) return null;
+  if (!parsed.ok) {
+    return { ok: false, errors: formatChartValidationErrors(parsed.errors) };
+  }
   const record: CustomSongRecord = {
     id: input.id.trim(),
     ownerProfileId: input.ownerProfileId.trim(),
@@ -56,7 +78,13 @@ export function sanitizeCustomSongRecord(input: unknown): CustomSongRecord | nul
   if (typeof input.sourceOwnerNameSnapshot === "string" && input.sourceOwnerNameSnapshot.trim()) {
     record.sourceOwnerNameSnapshot = input.sourceOwnerNameSnapshot.trim();
   }
-  return record;
+  return { ok: true, record };
+}
+
+/** Drop unknown keys and reject records that fail chart validation. */
+export function sanitizeCustomSongRecord(input: unknown): CustomSongRecord | null {
+  const result = validateCustomSongRecord(input);
+  return result.ok ? result.record : null;
 }
 
 export function filterSongsForViewer(
@@ -90,9 +118,9 @@ export function createMemoryCustomSongsRepository(
       return row ? sanitizeCustomSongRecord(row) : null;
     },
     async put(record) {
-      const clean = sanitizeCustomSongRecord(record);
-      if (!clean) throw new Error("Registro de música inválido.");
-      rows.set(clean.id, clean);
+      const checked = validateCustomSongRecord(record);
+      if (!checked.ok) throw new Error(checked.errors.join(" "));
+      rows.set(checked.record.id, checked.record);
     },
     async delete(id) {
       rows.delete(id);
@@ -126,6 +154,38 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
+function formatIndexedDbError(err: unknown): Error {
+  if (err instanceof DOMException && err.name === "QuotaExceededError") {
+    return new Error("Espaço de armazenamento cheio no navegador. Exclua músicas antigas para salvar.");
+  }
+  if (err instanceof Error && err.message) return err;
+  return new Error("Não foi possível gravar a música no armazenamento local.");
+}
+
+function runWriteTransaction(
+  db: IDBDatabase,
+  work: (store: IDBObjectStore) => IDBRequest,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    let settled = false;
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(formatIndexedDbError(err));
+    };
+    tx.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    tx.onerror = () => fail(tx.error);
+    tx.onabort = () => fail(tx.error);
+    const req = work(tx.objectStore(STORE));
+    req.onerror = () => fail(req.error);
+  });
+}
+
 export function createIndexedDbCustomSongsRepository(): CustomSongsRepository {
   return {
     async list(query) {
@@ -151,12 +211,14 @@ export function createIndexedDbCustomSongsRepository(): CustomSongsRepository {
       }
     },
     async put(record) {
-      const clean = sanitizeCustomSongRecord(record);
-      if (!clean) throw new Error("Registro de música inválido.");
-      if (typeof indexedDB === "undefined") throw new Error("IndexedDB indisponível.");
+      const checked = validateCustomSongRecord(record);
+      if (!checked.ok) throw new Error(checked.errors.join(" "));
+      if (typeof indexedDB === "undefined") {
+        throw new Error("Armazenamento local indisponível neste navegador.");
+      }
       const db = await openDb();
       try {
-        await request(db.transaction(STORE, "readwrite").objectStore(STORE).put(clean));
+        await runWriteTransaction(db, (store) => store.put(checked.record));
       } finally {
         db.close();
       }
@@ -165,7 +227,7 @@ export function createIndexedDbCustomSongsRepository(): CustomSongsRepository {
       if (typeof indexedDB === "undefined") return;
       const db = await openDb();
       try {
-        await request(db.transaction(STORE, "readwrite").objectStore(STORE).delete(id));
+        await runWriteTransaction(db, (store) => store.delete(id));
       } finally {
         db.close();
       }
@@ -174,7 +236,7 @@ export function createIndexedDbCustomSongsRepository(): CustomSongsRepository {
       if (typeof indexedDB === "undefined") return;
       const db = await openDb();
       try {
-        await request(db.transaction(STORE, "readwrite").objectStore(STORE).clear());
+        await runWriteTransaction(db, (store) => store.clear());
       } finally {
         db.close();
       }
