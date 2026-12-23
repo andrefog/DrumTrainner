@@ -24,6 +24,8 @@ export function decideAutoSeparate(input: {
   roles: readonly AudioRole[];
   supportOk: boolean;
   cached: boolean;
+  /** Partial checkpoints NEVER trigger automatic separation on song open; user must tap "Continuar separação". */
+  hasCheckpoint?: boolean;
 }): AutoSeparateDecision {
   if (input.training) return { run: false, reason: "training" };
   if (!isLoneFullMix(input.roles)) return { run: false, reason: "not-full-mix" };

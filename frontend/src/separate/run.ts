@@ -1,9 +1,16 @@
-import { channelsToStereo, DEMUCS_SAMPLE_RATE, resampleStereo } from "./audio";
-import { separateStems, terminateSeparator, type SeparationHandlers, type SeparationOutput } from "./client";
+import { channelsToStereo, DEMUCS_SAMPLE_RATE, DEMUCS_WINDOW, padStereo, resampleStereo, type Stereo } from "./audio";
 import { reuseCachedStems } from "./cacheReuse";
+import {
+  clearCheckpoints,
+  deleteCheckpointByHash,
+  isQuotaError,
+  peekCheckpointSummary,
+  type CheckpointSummary,
+} from "./checkpoint";
+import { separateStems, terminateSeparator, type SeparationHandlers, type SeparationOutput } from "./client";
 import { sha256Hex } from "./hash";
 import { clearSeparations, listSeparationUsage, readSeparation, separationBytes, writeSeparation, type StoredSeparation } from "./idb";
-import { cachedModelBytes, clearModelCache } from "./modelCache";
+import { cachedModelBytes, clearModelCache, MODEL_URL } from "./modelCache";
 
 export type ReadySeparation = SeparationOutput & {
   hash: string;
@@ -13,6 +20,64 @@ export type ReadySeparation = SeparationOutput & {
   source: ArrayBuffer;
   sourceType: string;
 };
+
+/**
+ * Decodes and resamples the user audio into a transfer-ready 44.1 kHz stereo pair
+ * inside a tightly scoped helper so the intermediate `AudioBuffer` (~116 MB for a 5:30 song)
+ * is eligible for GC before the separation worker starts.
+ */
+async function decodeToDemucsStereo(
+  context: AudioContext,
+  source: ArrayBuffer,
+): Promise<{ stereo: Stereo; originalLength: number }> {
+  const decoded = await context.decodeAudioData(source.slice(0));
+  const channels: Float32Array[] = [];
+  for (let i = 0; i < decoded.numberOfChannels; i++) channels.push(decoded.getChannelData(i));
+  const resampled = resampleStereo(channelsToStereo(channels), decoded.sampleRate, DEMUCS_SAMPLE_RATE);
+  const padded = padStereo(resampled, DEMUCS_WINDOW);
+  return { stereo: padded.stereo, originalLength: padded.length };
+}
+
+export async function inspectCheckpointForHash(hash: string): Promise<CheckpointSummary | null> {
+  return peekCheckpointSummary(hash, MODEL_URL);
+}
+
+export async function inspectSeparationCheckpoint(file: File): Promise<CheckpointSummary | null> {
+  try {
+    const hash = await sha256Hex(await file.arrayBuffer());
+    return await inspectCheckpointForHash(hash);
+  } catch {
+    return null;
+  }
+}
+
+export async function persistSeparationAndCleanupCheckpoint(options: {
+  record: StoredSeparation;
+  hash: string;
+  writeStems?: (record: StoredSeparation) => Promise<void>;
+  deleteCheckpoint?: (hash: string) => Promise<void>;
+}): Promise<boolean> {
+  const write = options.writeStems ?? writeSeparation;
+  const removeCheckpoint = options.deleteCheckpoint ?? deleteCheckpointByHash;
+
+  try {
+    await write(options.record);
+    await removeCheckpoint(options.hash).catch(() => {});
+    return true;
+  } catch (err) {
+    if (isQuotaError(err)) {
+      // Final stems are already in memory; reclaim checkpoint space (~236 MB) and retry once.
+      await removeCheckpoint(options.hash).catch(() => {});
+      try {
+        await write(options.record);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+}
 
 export async function separateFile(options: {
   file: File;
@@ -24,27 +89,27 @@ export async function separateFile(options: {
 }): Promise<{ cancel: () => void; done: Promise<ReadySeparation> }> {
   const source = await options.file.arrayBuffer();
   const hash = await sha256Hex(source);
-  const fullMix = await options.context.decodeAudioData(source.slice(0));
-  const channels: Float32Array[] = [];
-  for (let i = 0; i < fullMix.numberOfChannels; i++) channels.push(fullMix.getChannelData(i).slice());
-  const stereo = resampleStereo(channelsToStereo(channels), fullMix.sampleRate, DEMUCS_SAMPLE_RATE);
 
   const cached = await readSeparation(hash).catch(() => null);
   if (options.cacheOnly && !reuseCachedStems(cached, options.keepFour)) {
     throw new Error("Essa separação ainda não está no cache deste navegador.");
   }
   if (cached && reuseCachedStems(cached, options.keepFour)) {
-    options.handlers.onProgress?.(1, 1, 1);
+    const fullMix = await options.context.decodeAudioData(source.slice(0));
+    void deleteCheckpointByHash(hash).catch(() => {});
+    options.handlers.onProgress?.(1, 1, 1, 1, 0);
     return {
       cancel: () => {},
       done: Promise.resolve(fromStored(cached, fullMix, options.keepFour)),
     };
   }
 
-  const job = separateStems(stereo.left, stereo.right, options.handlers, options.keepFour);
+  const { stereo, originalLength } = await decodeToDemucsStereo(options.context, source);
+  const job = separateStems(hash, stereo.left, stereo.right, options.handlers, options.keepFour, originalLength);
   const done = job.done.then(async (output) => {
+    const fullMix = await options.context.decodeAudioData(source.slice(0));
     const record: StoredSeparation = {
-      key: "",
+      key: `stems:${hash}`,
       hash,
       fileName: options.file.name,
       createdAt: Date.now(),
@@ -59,9 +124,8 @@ export async function separateFile(options: {
       sourceType: options.file.type,
       bytes: 0,
     };
-    record.key = `stems:${hash}`;
     record.bytes = separationBytes(record);
-    await writeSeparation(record).catch(() => {});
+    await persistSeparationAndCleanupCheckpoint({ record, hash });
     return { ...output, hash, fileName: options.file.name, fromCache: false, fullMix, source, sourceType: options.file.type };
   });
   return { cancel: job.cancel, done };
@@ -77,7 +141,11 @@ export async function localCacheUsage(): Promise<{ modelBytes: number; stemBytes
 
 export async function clearLocalCache(): Promise<void> {
   terminateSeparator();
-  await Promise.all([clearModelCache().catch(() => {}), clearSeparations().catch(() => {})]);
+  await Promise.all([
+    clearModelCache().catch(() => {}),
+    clearSeparations().catch(() => {}),
+    clearCheckpoints().catch(() => {}),
+  ]);
 }
 
 function fromStored(record: StoredSeparation, fullMix: AudioBuffer, keepFour: boolean): ReadySeparation {

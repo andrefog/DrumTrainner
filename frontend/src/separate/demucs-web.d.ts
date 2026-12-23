@@ -1,9 +1,40 @@
 declare module "demucs-web" {
   export const CONSTANTS: {
     SAMPLE_RATE: number;
+    FFT_SIZE: number;
+    HOP_SIZE: number;
     TRAINING_SAMPLES: number;
+    MODEL_SPEC_BINS: number;
+    MODEL_SPEC_FRAMES: number;
+    SEGMENT_OVERLAP: number;
+    TRACKS: readonly ["drums", "bass", "other", "vocals"];
     DEFAULT_MODEL_URL: string;
   };
+
+  export type TrackSpectrogram = {
+    leftReal: Float32Array;
+    leftImag: Float32Array;
+    rightReal: Float32Array;
+    rightImag: Float32Array;
+  };
+
+  export function prepareModelInput(
+    leftChannel: Float32Array,
+    rightChannel: Float32Array,
+  ): {
+    waveform: Float32Array;
+    magSpec: Float32Array;
+    numBins: number;
+    numFrames: number;
+    originalLength: number;
+  };
+
+  export function standaloneMask(freqOutput: Float32Array): TrackSpectrogram[];
+
+  export function standaloneIspec(
+    trackSpec: TrackSpectrogram,
+    targetLength: number,
+  ): { left: Float32Array; right: Float32Array };
 
   export class DemucsProcessor {
     constructor(options: {

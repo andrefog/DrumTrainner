@@ -3,9 +3,21 @@ import { decideAutoSeparate, isLoneFullMix } from "./autoSeparate";
 import { reuseCachedStems } from "./cacheReuse";
 
 describe("on-demand separation & cached stem restore", () => {
-  it("never starts automatic separation for an uncached song", () => {
+  it("never starts automatic separation for an uncached song, even when a partial checkpoint exists", () => {
     expect(isLoneFullMix(["mix"])).toBe(true);
     expect(decideAutoSeparate({ training: false, roles: ["mix"], supportOk: true, cached: false })).toEqual({
+      run: false,
+      reason: "on-demand",
+    });
+    expect(
+      decideAutoSeparate({
+        training: false,
+        roles: ["mix"],
+        supportOk: true,
+        cached: false,
+        hasCheckpoint: true,
+      }),
+    ).toEqual({
       run: false,
       reason: "on-demand",
     });
