@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "tsc -p tsconfig.vitest.json --noEmit && vitest run",
     "preview": "vite preview",
+    "avatars:normalize": "node scripts/normalize-avatars.ts",
     "pages:deploy": "wrangler pages deploy"
   },
   "dependencies": {

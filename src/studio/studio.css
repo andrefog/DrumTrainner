@@ -249,14 +249,76 @@
   box-shadow: inset 0 0 0 2px #fff;
 }
 
+.studio-key-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 3vw, 24px);
+  background: rgba(5, 10, 22, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 .studio-key-modal {
+  width: min(520px, 100%);
+  max-height: min(90dvh, 680px);
+  overflow-y: auto;
+  display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: 12px;
+  padding: clamp(16px, 2.5vw, 22px);
+  border-radius: var(--dt-radius-card, 20px);
+  background: var(--dt-card-bg, var(--dt-elevated-bg, #ffffff));
+  color: var(--dt-text-primary, var(--text));
+  border: 1.5px solid var(--dt-border-accent, var(--dt-border, var(--line)));
+  box-shadow: var(--dt-shadow-card, 0 24px 64px rgba(0, 0, 0, 0.5));
+  font-family: var(--dt-font-body, var(--font-ui));
+}
+
+.studio-key-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.studio-key-header h2 {
+  margin: 0;
+  font-size: clamp(1.05rem, 2vw, 1.25rem);
+  line-height: 1.25;
+}
+
+.studio-key-intro {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--dt-text-secondary, var(--dt-text-primary, var(--text)));
+}
+
+.studio-key-intro code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--dt-elevated-bg, rgba(148, 163, 184, 0.16));
+  font-size: 0.84em;
 }
 
 .studio-key-steps {
   margin: 0;
-  padding-left: 1.2rem;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.studio-key-steps a {
+  color: var(--dt-brand-primary, #2563eb);
+  font-weight: 700;
 }
 
 .studio-key-field,
@@ -266,14 +328,39 @@
   gap: 6px;
 }
 
+.studio-key-field {
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
 .studio-key-input-row {
   flex-direction: row;
+  gap: 8px;
 }
 
 .studio-key-input-row input {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 8px 12px;
+  border-radius: var(--dt-button-radius, 12px);
+  border: 1.5px solid var(--dt-ctrl-secondary-border, var(--dt-border, var(--line)));
+  background: var(--dt-bg-app, var(--dt-elevated-bg, #ffffff));
+  color: var(--dt-text-primary, var(--text));
+  font: inherit;
+}
+
+.studio-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+:root[data-color-scheme="dark"] .studio-key-modal .studio-btn.is-danger {
+  border-color: #f87171;
+  color: #fca5a5;
 }
 
 .studio-error {

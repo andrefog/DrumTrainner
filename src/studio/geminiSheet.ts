@@ -2,6 +2,10 @@ import { parseChartJson } from "./chartIo";
 import { readGeminiApiKey } from "./geminiKeyStorage";
 import type { ChartParseResult } from "./types";
 
+export const GEMINI_SHEET_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_SHEET_ENDPOINT =
+  `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SHEET_MODEL}:generateContent`;
+
 export const GEMINI_SHEET_PROMPT = `Transcribe this drum sheet music into DrumTrainer Chart JSON v1.0 only.
 Return a single JSON object with:
 version "1.0", title, artist, bpm (30-260), timeSignature [numerator, denominator],
@@ -36,13 +40,13 @@ export function parseGeminiVisionText(text: string): ChartParseResult {
 }
 
 export function geminiHttpErrorMessage(status: number, payload?: GeminiResponse): string {
-  if (status === 400 || status === 401 || status === 403) {
+  const detail = payload?.error?.message?.trim();
+  if (status === 401 || status === 403 || (status === 400 && (!detail || /api.?key/i.test(detail)))) {
     return "A chave do Gemini parece inválida. Abra Configurar chave e cole uma chave nova do Google AI Studio.";
   }
   if (status === 429) {
     return "O limite gratuito do Gemini foi atingido. Espere um pouco e tente de novo.";
   }
-  const detail = payload?.error?.message?.trim();
   return detail ? `Não foi possível ler a partitura: ${detail}` : "Não foi possível ler a imagem da partitura.";
 }
 
@@ -56,26 +60,23 @@ export async function transcribeSheetImage(options: {
   if (!apiKey) return { ok: false, errors: [MISSING_GEMINI_KEY_MESSAGE] };
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
-    const response = await fetchImpl(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: GEMINI_SHEET_PROMPT },
-                { inline_data: { mime_type: options.mimeType, data: options.imageBase64 } },
-              ],
-            },
-          ],
-        }),
+    const response = await fetchImpl(GEMINI_SHEET_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    );
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: GEMINI_SHEET_PROMPT },
+              { inline_data: { mime_type: options.mimeType, data: options.imageBase64 } },
+            ],
+          },
+        ],
+      }),
+    });
     const payload = (await response.json()) as GeminiResponse;
     if (!response.ok) return { ok: false, errors: [geminiHttpErrorMessage(response.status, payload)] };
     return parseGeminiVisionText(extractGeminiText(payload));

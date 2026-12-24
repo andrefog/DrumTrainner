@@ -77,6 +77,7 @@ describe("Profile name input placeholder & accessibility", () => {
     // 2. SettingsDialog ("Identidade e Visual do Perfil")
     const settingsHtml = renderToStaticMarkup(
       <SettingsDialog
+        initialTab="profile"
         profileName="Baterista"
         mascotId="liz"
         experienceMode="adult"

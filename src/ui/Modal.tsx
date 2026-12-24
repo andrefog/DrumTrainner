@@ -3,11 +3,12 @@ import { CloseIcon } from "./toolIcons";
 
 type Props = {
   title: string;
+  className?: string;
   onClose: () => void;
   children: ReactNode;
 };
 
-export function Modal({ title, onClose, children }: Props) {
+export function Modal({ title, className, onClose, children }: Props) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -20,7 +21,7 @@ export function Modal({ title, onClose, children }: Props) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal"
+        className={`modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -32,7 +33,7 @@ export function Modal({ title, onClose, children }: Props) {
             <CloseIcon />
           </button>
         </div>
-        {children}
+        <div className="modal-body">{children}</div>
       </div>
     </div>
   );

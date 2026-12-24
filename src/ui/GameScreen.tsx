@@ -736,6 +736,8 @@ export function GameScreen({
                 combo={hud.combo}
                 score={hud.score}
                 slot={perspectiveHudSlot}
+                pro={pro}
+                hud={hud}
               />
             ) : null}
             {trainer.mode === "rockband" ? (

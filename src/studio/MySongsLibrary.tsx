@@ -201,24 +201,30 @@ export function MySongsLibrary({
 
       <div className="studio-cards">
         {visible.length === 0 ? (
-          <div className="studio-empty-state" role="status">
-            <span className="studio-empty-icon" aria-hidden="true">
-              <NoteIcon size={28} />
-            </span>
-            <p className="studio-empty-copy">
-              Nenhuma música salva ainda. Crie do zero, edite uma música do jogo ou importe um arquivo.
-            </p>
-            <div className="studio-empty-actions">
-              <button type="button" className="studio-btn is-primary" onClick={onCreate}>
-                <PlusIcon />
-                <span>Nova música</span>
-              </button>
-              <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
-                <ImportIcon />
-                <span>Importar JSON</span>
-              </button>
+          filter === "public-others" ? (
+            <div className="studio-empty-state is-public-empty" role="status">
+              <p className="studio-empty-copy">Não há publicações dos outros usuários desse dispositivo</p>
             </div>
-          </div>
+          ) : (
+            <div className="studio-empty-state" role="status">
+              <span className="studio-empty-icon" aria-hidden="true">
+                <NoteIcon size={28} />
+              </span>
+              <p className="studio-empty-copy">
+                Nenhuma música salva ainda. Crie do zero, edite uma música do jogo ou importe um arquivo.
+              </p>
+              <div className="studio-empty-actions">
+                <button type="button" className="studio-btn is-primary" onClick={onCreate}>
+                  <PlusIcon />
+                  <span>Nova música</span>
+                </button>
+                <button type="button" className="studio-btn" onClick={() => fileRef.current?.click()}>
+                  <ImportIcon />
+                  <span>Importar JSON</span>
+                </button>
+              </div>
+            </div>
+          )
         ) : null}
         {visible.map((song) => (
           <SongCard

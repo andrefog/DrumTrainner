@@ -1085,7 +1085,7 @@ export function Shell() {
           </Modal>
         ) : null}
         {!hasNavigationKind(navStack, "learn") && trainer.openSummary ? (
-          <Modal title="Resumo da música" onClose={handleCloseSummary}>
+          <Modal title="Resumo da música" className="is-summary-modal" onClose={handleCloseSummary}>
             <SummaryModal
               summary={trainer.openSummary}
               mascotId={activeSessionMascot}

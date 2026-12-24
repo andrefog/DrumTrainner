@@ -162,7 +162,8 @@ describe("studio upgrades", () => {
     expect(geminiHttpErrorMessage(403)).toMatch(/chave/i);
     expect(geminiHttpErrorMessage(429)).toMatch(/limite/i);
 
-    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      expect(String(url)).toContain("models/gemini-3.5-flash-lite:generateContent");
       expect(String(init?.headers && (init.headers as Record<string, string>)["x-goog-api-key"])).toBe("gemini-test-key-1234567890");
       return new Response(
         JSON.stringify({

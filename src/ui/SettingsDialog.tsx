@@ -39,7 +39,7 @@ import { GlobalMidiTab } from "./settings/GlobalMidiTab";
 import { GlobalSystemTab } from "./settings/GlobalSystemTab";
 import "./settings/settingsModal.css";
 
-export type SettingsTabId = "profile" | "gameplay" | "visual" | "device";
+export type SettingsTabId = "gameplay" | "visual" | "device" | "profile";
 type DeviceSubTab = "keyboard" | "midi" | "audio" | "system";
 
 const EXPERIENCE_MODE_OPTIONS: readonly { id: ExperienceMode; label: string }[] = [
@@ -56,7 +56,7 @@ const SHEET_BG_SWATCHES: readonly { hex: string; label: string }[] = [
 ];
 
 export function SettingsDialog({
-  initialTab = "profile",
+  initialTab = "gameplay",
   profileName,
   mascotId,
   experienceMode,
@@ -246,48 +246,51 @@ export function SettingsDialog({
   }
 
   return (
-    <Modal title="Configurações" onClose={onClose}>
+    <Modal title="Configurações" className="is-settings-modal" onClose={onClose}>
       <div className="settings-modal-root" data-screen="settings" data-settings-tab={activeTab}>
-        <div className="settings-level-tabs is-four" role="tablist" aria-label="Abas de configurações">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "profile"}
-            className={`settings-level-tab${activeTab === "profile" ? " is-active" : ""}`}
-            onClick={() => setActiveTab("profile")}
-          >
-            Perfil
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "gameplay"}
-            className={`settings-level-tab${activeTab === "gameplay" ? " is-active" : ""}`}
-            onClick={() => setActiveTab("gameplay")}
-          >
-            Jogabilidade
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "visual"}
-            className={`settings-level-tab${activeTab === "visual" ? " is-active" : ""}`}
-            onClick={() => setActiveTab("visual")}
-          >
-            Visual
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "device"}
-            className={`settings-level-tab${activeTab === "device" ? " is-active" : ""}`}
-            onClick={() => setActiveTab("device")}
-          >
-            Dispositivo
-          </button>
+        <div className="settings-tabs-bar">
+          <div className="settings-level-tabs is-four" role="tablist" aria-label="Abas de configurações">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "gameplay"}
+              className={`settings-level-tab${activeTab === "gameplay" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("gameplay")}
+            >
+              Jogabilidade
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "visual"}
+              className={`settings-level-tab${activeTab === "visual" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("visual")}
+            >
+              Visual
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "device"}
+              className={`settings-level-tab${activeTab === "device" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("device")}
+            >
+              Dispositivo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "profile"}
+              className={`settings-level-tab${activeTab === "profile" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("profile")}
+            >
+              Perfil
+            </button>
+          </div>
         </div>
 
-        {/* ABA 1: PERFIL — apenas dados básicos definidos na criação do perfil (sem Tema) */}
+        <div className="settings-tab-scroll">
+        {/* ABA 4: PERFIL — apenas dados básicos definidos na criação do perfil (sem Tema) */}
         {activeTab === "profile" ? (
           <div className="settings" data-settings-panel="profile">
             <h3 className="settings-section-title">Dados do Perfil</h3>
@@ -511,24 +514,6 @@ export function SettingsDialog({
                 ))}
               </select>
             </label>
-            <div className="choice-row" role="group" aria-label="Pistas">
-              <button
-                type="button"
-                className={`choice${laneLayout === "song" ? " is-on" : ""}`}
-                aria-pressed={laneLayout === "song"}
-                onClick={() => onLaneLayout("song")}
-              >
-                Só o que a música usa
-              </button>
-              <button
-                type="button"
-                className={`choice${laneLayout === "kit" ? " is-on" : ""}`}
-                aria-pressed={laneLayout === "kit"}
-                onClick={() => onLaneLayout("kit")}
-              >
-                Meu kit
-              </button>
-            </div>
             <label className="touch-check">
               <input type="checkbox" checked={colored} onChange={(event) => onColored(event.target.checked)} />
               Notas coloridas
@@ -536,7 +521,7 @@ export function SettingsDialog({
           </div>
         ) : null}
 
-        {/* ABA 3: VISUAL (nova aba) */}
+        {/* ABA 2: VISUAL */}
         {activeTab === "visual" ? (
           <div className="settings" data-settings-panel="visual">
             <h3 className="settings-section-title">Tema</h3>
@@ -550,6 +535,26 @@ export function SettingsDialog({
                 ariaLabel="Tema do perfil"
                 onChange={onTheme}
               />
+            </div>
+
+            <h3 className="settings-section-title">Exibição de trilhas</h3>
+            <div className="choice-row" role="group" aria-label="Exibição de trilhas">
+              <button
+                type="button"
+                className={`choice${laneLayout === "song" ? " is-on" : ""}`}
+                aria-pressed={laneLayout === "song"}
+                onClick={() => onLaneLayout("song")}
+              >
+                Exibir apenas as trilhas da música
+              </button>
+              <button
+                type="button"
+                className={`choice${laneLayout === "kit" ? " is-on" : ""}`}
+                aria-pressed={laneLayout === "kit"}
+                onClick={() => onLaneLayout("kit")}
+              >
+                Seguir configuração do meu dispositivo
+              </button>
             </div>
 
             <h3 className="settings-section-title">Mascote e Efeitos</h3>
@@ -775,6 +780,7 @@ export function SettingsDialog({
             )}
           </div>
         ) : null}
+        </div>
       </div>
     </Modal>
   );
