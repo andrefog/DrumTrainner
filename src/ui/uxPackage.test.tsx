@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyBook } from "../input/bindings";
 import { DEFAULT_JUDGE_DIFFICULTY } from "../judge/difficulty";
+import { computePerspectiveHudSlot } from "../layout/perspectiveHudSlot";
 import { computeViewportLayoutBudget } from "../layout/viewportBudget";
+import { getHighwayTrapezoid } from "../render/arcadePads";
+import { emptyHud } from "./emptyHud";
+import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { DEFAULT_COLORS } from "../pieces/colors";
 import { defaultGlobalSettings } from "../prefs/globalSettings";
 import { defaultPrefs } from "../profiles/prefs";
@@ -106,24 +110,40 @@ describe("Settings 4-tab layout & profile visual defaults", () => {
     expect(adult.sheetBgColor).toBeNull();
   });
 
-  it("renders 4 tabs (Perfil, Jogabilidade, Visual, Dispositivo) and moves Theme to Visual and Keyboard to Dispositivo", () => {
-    const profileHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} initialTab="profile" />);
-    expect(profileHtml).toContain(">Perfil<");
-    expect(profileHtml).toContain(">Jogabilidade<");
-    expect(profileHtml).toContain(">Visual<");
-    expect(profileHtml).toContain(">Dispositivo<");
-    // Theme picker must NOT be on Perfil tab
-    expect(profileHtml).not.toContain('data-component="theme-picker"');
+  it("renders 4 tabs in order (Jogabilidade, Visual, Dispositivo, Perfil) with fixed tab bar outside scroll and restores track display on Visual", () => {
+    const gameplayHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} />);
+    const idxGameplay = gameplayHtml.indexOf(">Jogabilidade<");
+    const idxVisual = gameplayHtml.indexOf(">Visual<");
+    const idxDevice = gameplayHtml.indexOf(">Dispositivo<");
+    const idxProfile = gameplayHtml.indexOf(">Perfil<");
+    expect(idxGameplay).toBeGreaterThan(-1);
+    expect(idxVisual).toBeGreaterThan(idxGameplay);
+    expect(idxDevice).toBeGreaterThan(idxVisual);
+    expect(idxProfile).toBeGreaterThan(idxDevice);
 
-    const gameplayHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} initialTab="gameplay" />);
+    // Tab bar must live outside the scrollable panel body
+    const idxTabsBar = gameplayHtml.indexOf("settings-tabs-bar");
+    const idxScrollBody = gameplayHtml.indexOf("settings-tab-scroll");
+    expect(idxTabsBar).toBeGreaterThan(-1);
+    expect(idxScrollBody).toBeGreaterThan(idxTabsBar);
+    expect(idxProfile).toBeLessThan(idxScrollBody);
+
     expect(gameplayHtml).toContain("Notação universal");
     expect(gameplayHtml).toContain("Modo Pro");
     expect(gameplayHtml).not.toContain("Atalhos de teclado");
+    expect(gameplayHtml).not.toContain("Exibição de trilhas");
+
+    const profileHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} initialTab="profile" />);
+    // Theme picker must NOT be on Perfil tab
+    expect(profileHtml).not.toContain('data-component="theme-picker"');
 
     const visualSkyHtml = renderToStaticMarkup(
       <SettingsDialog {...baseSettingsProps()} initialTab="visual" theme="kids-sky" />,
     );
     expect(visualSkyHtml).toContain('data-component="theme-picker"');
+    expect(visualSkyHtml).toContain("Exibição de trilhas");
+    expect(visualSkyHtml).toContain("Exibir apenas as trilhas da música");
+    expect(visualSkyHtml).toContain("Seguir configuração do meu dispositivo");
     expect(visualSkyHtml).toContain("Mascote ao lado");
     expect(visualSkyHtml).toContain("Mascote no count-in");
     expect(visualSkyHtml).toContain("Estrelinhas/partículas junto das notas");
@@ -143,6 +163,73 @@ describe("Settings 4-tab layout & profile visual defaults", () => {
 
     const deviceHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} initialTab="device" />);
     expect(deviceHtml).toContain("Atalhos de teclado");
+  });
+
+  it("places Adult/Pro HUD telemetry strictly below combo and prevents duplicate overlay overlap when PerspectiveMascotHud is active", () => {
+    const hud = { ...emptyHud, score: 1200, combo: 14, mult: 2, accuracy: 96, perfect: 12, good: 2, miss: 0, msText: "Δ 0 ms" };
+    const slot = computePerspectiveHudSlot({
+      trapezoid: getHighwayTrapezoid(1366, 740, 6),
+      stageWidth: 1366,
+      stageHeight: 740,
+    });
+
+    const perspectiveHtml = renderToStaticMarkup(
+      <PerspectiveMascotHud
+        id="daddy"
+        expression="animated"
+        meter={75}
+        combo={hud.combo}
+        score={hud.score}
+        slot={slot}
+        pro
+        hud={hud}
+      />,
+    );
+    const mascotIdx = perspectiveHtml.indexOf("stage-mascot");
+    const comboIdx = perspectiveHtml.indexOf('data-hud-block="combo"');
+    const telemetryIdx = perspectiveHtml.indexOf('data-hud-block="telemetry"');
+    expect(mascotIdx).toBeGreaterThan(-1);
+    expect(comboIdx).toBeGreaterThan(mascotIdx);
+    expect(telemetryIdx).toBeGreaterThan(comboIdx);
+    expect(perspectiveHtml).toContain("timing-gauge");
+    expect(perspectiveHtml).toContain("Δ 0 ms");
+
+    // When PerspectiveMascotHud owns the corner, PlayOverlay must not render overlapping telemetry/combo
+    const suppressedOverlay = renderToStaticMarkup(
+      <PlayOverlay
+        hud={hud}
+        pro
+        anchor="spread"
+        experienceMode="adult"
+        theme="studio-dark"
+        mascot={null}
+        expression="animated"
+        meter={75}
+        hideCombo
+        hudMode="perspective-corner"
+      />,
+    );
+    expect(suppressedOverlay).not.toContain('data-hud-block="combo"');
+    expect(suppressedOverlay).not.toContain('data-hud-block="telemetry"');
+
+    // When PerspectiveMascotHud is off, PlayOverlay places telemetry cleanly below combo
+    const standaloneOverlay = renderToStaticMarkup(
+      <PlayOverlay
+        hud={hud}
+        pro
+        anchor="spread"
+        experienceMode="adult"
+        theme="studio-dark"
+        mascot={null}
+        expression="normal"
+        meter={50}
+        hideCombo={false}
+        hudMode="edge-dock"
+      />,
+    );
+    expect(standaloneOverlay.indexOf('data-hud-block="telemetry"')).toBeGreaterThan(
+      standaloneOverlay.indexOf('data-hud-block="combo"'),
+    );
   });
 
   it("computes readable ink automatically for custom light and dark sheet background colors", () => {
@@ -184,6 +271,7 @@ describe("Summary modal contrast & mascot mood rules", () => {
         onReplay={() => {}}
       />,
     );
+    expect(html).toContain("summary has-mascot");
     expect(html).toContain('data-mascot="liz"');
     expect(html).toContain('data-expression="frustrated"');
     expect(html).toContain("summary-card is-perfect");

@@ -487,8 +487,26 @@
 .settings-modal-root {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-tabs-bar {
+  flex: 0 0 auto;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.24));
+}
+
+.settings-tab-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding-top: 12px;
+  padding-right: 4px;
 }
 
 .settings-level-tabs {

@@ -9,6 +9,7 @@ import { WaitModeHeader } from "../ui/wait/WaitModeHeader";
 import { buildLibrarySongs, matchesLibraryFilter, officialLibrarySongs } from "./catalog";
 import { createMemoryCustomSongsRepository } from "./customSongsStorage";
 import { EditScopeModal } from "./EditScopeModal";
+import { GeminiKeyModal } from "./GeminiKeyModal";
 import { MySongsLibrary } from "./MySongsLibrary";
 import { openExcerptForkSession, openFullSongEditorSession } from "./session";
 import { decideEditInStudioEntry, resolveActiveStudioSource, sliceChartByBars } from "./sliceChart";
@@ -132,6 +133,39 @@ describe("A. Estúdio · Minhas Músicas custom-only catalog & filter pill contr
     expect(html).toContain("Importar JSON");
     expect(html).not.toContain("Oficial");
     expect(html).not.toContain("Apex Strike");
+  });
+
+  it("shows only the device-scoped empty message on empty Públicas (outros perfis) tab without create/import buttons", () => {
+    const html = renderToStaticMarkup(
+      <MySongsLibrary
+        profile={ana}
+        songs={[]}
+        filter="public-others"
+        error=""
+        onFilter={() => {}}
+        onClose={() => {}}
+        onCreate={() => {}}
+        onImport={async () => {}}
+        onPlay={() => {}}
+        onEdit={() => {}}
+        onFork={() => {}}
+        onToggleVisibility={() => {}}
+        onDelete={() => {}}
+      />,
+    );
+    expect(html).toContain("Não há publicações dos outros usuários desse dispositivo");
+    expect(html).not.toContain("Nenhuma música salva ainda");
+    expect(html).not.toContain("Nova música");
+    expect(html).not.toContain("Importar JSON");
+  });
+
+  it("renders GeminiKeyModal as a centered popup dialog with dark backdrop and close button", () => {
+    const html = renderToStaticMarkup(<GeminiKeyModal onClose={() => {}} />);
+    expect(html).toContain("studio-key-backdrop");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('aria-label="Fechar"');
+    expect(html).toContain("gemini-3.5-flash-lite");
   });
 
   it("defines explicit --dt-controls-tab-* tokens with >= 4.5:1 contrast across all 4 themes", () => {

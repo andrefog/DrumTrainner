@@ -260,10 +260,18 @@ html, body, #root {
   align-items: flex-start;
   padding: 7vh 16px 16px;
 }
+.modal-backdrop:has(.modal.is-summary-modal) {
+  align-items: center;
+  overflow-y: auto;
+  padding: clamp(16px, 4vh, 48px) clamp(18px, 5vw, 72px);
+}
 .modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(760px, 100%);
-  max-height: min(78vh, 760px);
-  overflow: auto;
+  max-height: min(84dvh, 760px);
+  overflow: hidden;
   background: var(--bg1);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -271,6 +279,7 @@ html, body, #root {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 .modal-head {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -280,6 +289,33 @@ html, body, #root {
 .modal-head h2 {
   font-size: 1rem;
   font-weight: 750;
+}
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.modal.is-settings-modal .modal-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.modal.is-summary-modal {
+  width: min(540px, 100%);
+  max-height: none;
+  overflow: visible;
+}
+.modal.is-summary-modal .modal-head {
+  position: relative;
+  z-index: 2;
+}
+.modal.is-summary-modal .modal-body {
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 
 .jobbar {
@@ -501,18 +537,53 @@ html, body, #root {
 .counters strong { display: block; font-size: 1.25rem; line-height: 1.15; }
 .counters span { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 
-/* High-contrast Summary Modal cards & mascot (WCAG AA+ across all light, kids, and dark themes) */
+/* High-contrast Summary Modal cards & side-peeking mascot (WCAG AA+ across all light, kids, and dark themes) */
+.summary {
+  position: relative;
+}
+.summary.has-mascot {
+  padding-right: clamp(38px, 6vw, 58px);
+}
+.summary-metrics,
+.summary-counters,
+.summary-detail,
+.summary-actions {
+  position: relative;
+  z-index: 2;
+}
 .summary-mascot {
+  position: absolute;
+  right: clamp(-88px, -11vw, -64px);
+  bottom: -14px;
+  z-index: 1;
+  width: clamp(118px, 18vw, 152px);
+  height: clamp(118px, 18vw, 152px);
   display: flex;
+  align-items: flex-end;
   justify-content: center;
-  align-items: center;
-  margin-bottom: 2px;
+  pointer-events: none;
+  user-select: none;
+  transform: rotate(-5deg);
+  transform-origin: bottom center;
 }
 .summary-mascot img {
-  width: clamp(88px, 16vw, 120px);
-  height: clamp(88px, 16vw, 120px);
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 8px 16px rgba(15, 23, 42, 0.28));
+  object-position: bottom center;
+  filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.34));
+}
+@media (max-width: 640px) {
+  .summary.has-mascot {
+    padding-right: 0;
+  }
+  .summary-mascot {
+    right: -18px;
+    bottom: -14px;
+    width: clamp(84px, 24vw, 108px);
+    height: clamp(84px, 24vw, 108px);
+    transform: rotate(-4deg);
+  }
 }
 .summary-metrics {
   display: flex;
@@ -1121,26 +1192,47 @@ html, body, #root {
   color: #fff;
 }
 .play-overlay.is-spread { inset: 0; }
-.play-overlay.is-spread .combo-card { position: absolute; top: 12px; left: 14px; }
-.play-overlay.is-spread .judgment-pop { position: absolute; left: 50%; top: 18%; }
-.play-overlay.is-spread .timing-gauge { position: absolute; top: 132px; left: 16px; }
-.play-overlay.is-spread .pro-stats { position: absolute; top: 156px; left: 16px; }
+.play-overlay.is-spread .hud-corner-stack {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.play-overlay.is-spread .judgment-pop { position: absolute; left: 50%; top: 18%; z-index: 4; }
 .play-overlay.is-spread.has-mascot .combo-card {
-  left: 96px;
-  top: 16px;
   max-width: 9.5rem;
   margin-left: 0;
 }
 .play-overlay.is-spread.has-mascot .combo-play {
   font-size: clamp(1.35rem, 2.2vw, 1.8rem);
 }
-.play-overlay.is-spread.has-mascot .timing-gauge,
-.play-overlay.is-spread.has-mascot .pro-stats { left: 96px; top: 92px; }
 .play-overlay.is-left { top: 12px; left: 12px; width: 108px; }
 .play-overlay.is-right { top: 12px; right: 12px; width: 108px; align-items: flex-end; }
 .stage.is-rail-left .sheet-scroll { padding-left: 112px; }
 .stage.is-rail-right .sheet-scroll { padding-right: 112px; }
-.combo-card { min-width: 4.2rem; }
+.hud-corner-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.combo-card {
+  position: relative;
+  z-index: 3;
+  min-width: 4.2rem;
+}
+.hud-telemetry {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .combo-num,
 .score-num,
 .combo-play {
@@ -1242,9 +1334,8 @@ html, body, #root {
 .stage.is-sheet .play-overlay { color: #2a1848; }
 .stage.is-sheet .combo-num { color: #7c3aed; text-shadow: none; }
 .stage-mascot {
-  position: absolute;
-  top: 6px;
-  left: 6px;
+  position: relative;
+  z-index: 1;
   width: 92px;
   height: 92px;
   overflow: visible;
@@ -3723,6 +3814,14 @@ html[data-experience-mode="kids"] {
   border-radius: 14px;
   background: rgba(8, 12, 20, 0.38);
 }
+.highway-pane[data-highway="melodics"] .play-overlay .hud-corner-stack,
+.highway-pane[data-highway="melodics"] .play-overlay .hud-telemetry {
+  position: static;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
 .highway-pane[data-highway="melodics"] .play-overlay .combo-card,
 .highway-pane[data-highway="melodics"] .play-overlay .judgment-pop,
 .highway-pane[data-highway="melodics"] .play-overlay .pro-stats,
@@ -4052,37 +4151,46 @@ html[data-experience-mode="kids"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 248px;
+  width: min(210px, 28vw);
   pointer-events: none;
 }
 .mascot-stack .stage-mascot {
   position: relative;
   top: 0;
   left: 0;
-  width: 232px;
-  height: 232px;
+  z-index: 1;
+  width: clamp(112px, 14vw, 152px);
+  height: clamp(112px, 14vw, 152px);
 }
 .mascot-stack .mascot-halo {
-  left: 16px;
-  top: 16px;
-  width: 200px;
-  height: 200px;
+  inset: 10%;
+  width: auto;
+  height: auto;
+}
+.mascot-stack-combo {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .mascot-stack .song-progress {
-  width: 180px;
-  height: 14px;
-  margin-top: -6px;
+  width: 160px;
+  height: 12px;
+  margin-top: -2px;
   border: 2px solid rgba(255, 255, 255, 0.7);
   background: rgba(255, 255, 255, 0.28);
 }
 .mascot-stack .combo-play {
   margin-top: 4px;
-  font-size: 1.45rem;
+  font-size: 1.35rem;
   letter-spacing: 0.02em;
 }
 .mascot-stack .score-quiet { color: #fffdf5; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
-[data-experience-mode="kids"] .play-overlay.is-spread.has-mascot .timing-gauge,
-[data-experience-mode="kids"] .play-overlay.is-spread.has-mascot .pro-stats { left: 16px; top: 340px; }
+.mascot-stack .hud-telemetry {
+  align-items: center;
+  margin-top: 6px;
+}
 
 [data-experience-mode="kids"] .piece-dock:not(.is-column):not(.lane-rail-extra) {
   background: linear-gradient(
@@ -4726,23 +4834,58 @@ html[data-experience-mode="kids"] {
   position: relative;
   top: 0;
   left: 0;
-  width: 100cqi;
-  height: 100cqi;
+  z-index: 1;
+  width: clamp(88px, 78cqi, 152px);
+  height: clamp(88px, 78cqi, 152px);
   flex-shrink: 0;
 }
 
 .perspective-hud .mascot-halo {
-  inset: 7%;
+  inset: 9%;
   width: auto;
   height: auto;
 }
 
 .perspective-hud-footer {
-  width: 90cqi;
+  position: relative;
+  z-index: 3;
+  width: 92cqi;
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: -2cqi;
+  margin-top: 2px;
+}
+
+.perspective-hud .hud-telemetry {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.perspective-hud .timing-gauge {
+  width: min(88cqi, 112px);
+  height: 10px;
+  border: 0;
+  background: linear-gradient(90deg, #fb923c, #f8fafc 50%, #38bdf8);
+}
+
+.perspective-hud .timing-needle {
+  left: 0;
+  width: 4px;
+  height: 16px;
+  margin: 0;
+  background: #2a1848;
+}
+
+.perspective-hud .pro-stats {
+  width: 100%;
+  max-width: 100%;
+  justify-content: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  font-size: clamp(0.72rem, 6.2cqi, 0.84rem);
 }
 
 .perspective-hud .song-progress {
@@ -4779,9 +4922,12 @@ html[data-experience-mode="kids"] {
 }
 
 /* Compact edge-dock degradation on narrow/low viewports where full mascot HUD < minWidth */
-.play-overlay[data-hud-mode="edge-dock"] .combo-card {
+.play-overlay[data-hud-mode="edge-dock"] .hud-corner-stack {
   top: 8px;
   left: 10px;
+  gap: 4px;
+}
+.play-overlay[data-hud-mode="edge-dock"] .combo-card {
   padding: 4px 8px;
   border-radius: 10px;
   background: rgba(10, 14, 26, 0.34);

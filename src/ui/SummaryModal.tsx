@@ -18,9 +18,11 @@ export function SummaryModal({ summary, mascotId = null, showMascot = false, onC
       : `${summary.tendency} ${Math.abs(summary.averageMs)} ms`;
   const expression = summaryMascotExpression(summary.accuracy);
 
+  const hasMascot = Boolean(showMascot && mascotId);
+
   return (
-    <div className="summary" data-screen="summary">
-      {showMascot && mascotId ? (
+    <div className={`summary${hasMascot ? " has-mascot" : ""}`} data-screen="summary">
+      {hasMascot && mascotId ? (
         <div
           className="summary-mascot"
           data-mascot={mascotId}
