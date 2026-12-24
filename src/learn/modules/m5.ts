@@ -1,5 +1,5 @@
 import { defineModule } from "../factory";
-import { cell, hatEighths, hatSixteenths, layer, swingRide } from "../patterns";
+import { cell, hatEighths, layer, swingHat, swingRide } from "../patterns";
 
 const halfTimeShuffle = [
   ...swingRide(4),
@@ -26,16 +26,45 @@ const oneDrop = [
   cell(2, "snare", { hand: "L", velocity: 116 }),
 ];
 
+/** Superstition: four-on-the-floor, snare 2 and 4, funky 16th-hat chatter. */
+const superstitionHats = [
+  cell(0, "hihat", { hand: "R", velocity: 92 }),
+  cell(0.5, "hihat", { hand: "R", velocity: 70 }),
+  cell(1, "hihat", { hand: "R", velocity: 88 }),
+  cell(1.5, "hihat", { hand: "R", velocity: 68 }),
+  cell(1.75, "hihat", { hand: "R", velocity: 64 }),
+  cell(2, "hihat", { hand: "R", velocity: 90 }),
+  cell(2.25, "hihat", { hand: "R", velocity: 62 }),
+  cell(2.5, "hihat", { hand: "R", velocity: 70 }),
+  cell(3, "hihat", { hand: "R", velocity: 88 }),
+  cell(3.5, "hihat", { hand: "R", velocity: 68 }),
+  cell(3.75, "hihat", { hand: "R", velocity: 64 }),
+];
+
 const superstition = [
-  ...hatSixteenths(),
-  cell(0, "kick", { velocity: 114 }),
-  cell(0.75, "kick", { velocity: 96 }),
-  cell(1.5, "kick", { velocity: 100 }),
-  cell(2.5, "kick", { velocity: 98 }),
-  cell(1, "snare", { hand: "L", velocity: 118, flags: { accent: true } }),
-  cell(1.25, "snare", { hand: "L", velocity: 44, flags: { ghost: true } }),
-  cell(2.75, "snare", { hand: "L", velocity: 42, flags: { ghost: true } }),
-  cell(3, "snare", { hand: "L", velocity: 118, flags: { accent: true } }),
+  ...superstitionHats,
+  cell(0, "kick", { velocity: 116 }),
+  cell(1, "kick", { velocity: 112 }),
+  cell(2, "kick", { velocity: 114 }),
+  cell(3, "kick", { velocity: 112 }),
+  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+  cell(1.25, "snare", { hand: "L", velocity: 42, flags: { ghost: true } }),
+  cell(2.75, "snare", { hand: "L", velocity: 40, flags: { ghost: true } }),
+  cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+];
+
+const superstitionTurn = [
+  ...superstitionHats.filter((hit) => hit.quarter !== 3.5),
+  cell(3.5, "hihat", { hand: "R", velocity: 104, flags: { open: true } }),
+  cell(0, "kick", { velocity: 116 }),
+  cell(1, "kick", { velocity: 112 }),
+  cell(1.75, "kick", { velocity: 100 }),
+  cell(2, "kick", { velocity: 114 }),
+  cell(3, "kick", { velocity: 112 }),
+  cell(3.75, "kick", { velocity: 98 }),
+  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
+  cell(2.5, "snare", { hand: "L", velocity: 108 }),
+  cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
 ];
 
 const jazzRide = [
@@ -59,21 +88,32 @@ const baiao = [
   cell(3, "snare", { hand: "L", velocity: 112 }),
 ];
 
+/** Rosanna half-time shuffle on the HI-HAT, ghost notes, Bo Diddley kick. */
 const rosanna = [
-  ...swingRide(4),
+  ...swingHat(4),
   cell(0, "kick", { velocity: 114 }),
-  cell(1.333, "kick", { velocity: 96 }),
+  cell(1.667, "kick", { velocity: 100 }),
+  cell(3.667, "kick", { velocity: 98 }),
   cell(2, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-  cell(0.667, "snare", { hand: "L", velocity: 40, flags: { ghost: true } }),
-  cell(2.667, "snare", { hand: "L", velocity: 42, flags: { ghost: true } }),
-  cell(3.333, "snare", { hand: "L", velocity: 44, flags: { ghost: true } }),
+  cell(0.333, "snare", { hand: "L", velocity: 40, flags: { ghost: true } }),
+  cell(1.333, "snare", { hand: "L", velocity: 38, flags: { ghost: true } }),
+  cell(2.333, "snare", { hand: "L", velocity: 42, flags: { ghost: true } }),
+  cell(2.667, "snare", { hand: "L", velocity: 40, flags: { ghost: true } }),
+  cell(3.333, "snare", { hand: "L", velocity: 40, flags: { ghost: true } }),
 ];
 
+/** Three Little Birds one-drop: empty 1, kick+snare together on 3, hats with offbeat openings. */
 const threeBirds = [
-  ...hatEighths(),
+  cell(0, "hihat", { hand: "R", velocity: 78 }),
+  cell(0.5, "hihat", { hand: "R", velocity: 70, flags: { open: true } }),
+  cell(1, "hihat", { hand: "R", velocity: 76 }),
+  cell(1.5, "hihat", { hand: "R", velocity: 68, flags: { open: true } }),
+  cell(2, "hihat", { hand: "R", velocity: 80 }),
+  cell(2.5, "hihat", { hand: "R", velocity: 70, flags: { open: true } }),
+  cell(3, "hihat", { hand: "R", velocity: 76 }),
+  cell(3.5, "hihat", { hand: "R", velocity: 68, flags: { open: true } }),
   cell(2, "kick", { velocity: 112 }),
-  cell(2, "snare", { hand: "L", velocity: 110 }),
-  cell(0.5, "hihat", { hand: "R", velocity: 78, flags: { open: true } }),
+  cell(2, "snare", { hand: "L", velocity: 114, flags: { accent: true } }),
 ];
 
 export const MODULE_5 = defineModule(
@@ -146,13 +186,13 @@ export const MODULE_5 = defineModule(
     {
       id: "pegada-superstition",
       title: "Pegada de Música: Superstition — funk",
-      description: "Chimbal em semicolcheias, bumbo sincopado e fantasmas no funk.",
+      description: "Bumbo nos quatro tempos, chimbal funk em semicolcheias, caixa no 2 e no 4 e virada com chimbal aberto.",
       badge: "pegada",
       pegada: true,
       bpmMin: 98,
-      bpmTarget: 102,
+      bpmTarget: 101,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(superstition)] },
+      chart: { kind: "pattern", layers: [layer(superstition, [0, 1, 2]), layer(superstitionTurn, [3])] },
     },
     {
       id: "samba-facil",
@@ -206,22 +246,22 @@ export const MODULE_5 = defineModule(
     {
       id: "pegada-rosanna",
       title: "Pegada de Música: Rosanna — half-time shuffle",
-      description: "Shuffle de meio-tempo com fantasmas e bumbo sincopado.",
+      description: "Half-time shuffle no chimbal (não no ride): caixa no 3, fantasmas nas tercinas e bumbo 1, 2-let, 4-let.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 86,
-      bpmTarget: 90,
+      bpmMin: 82,
+      bpmTarget: 86,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(rosanna)] },
     },
     {
       id: "pegada-three-little-birds",
       title: "Pegada de Música: Three Little Birds — one-drop",
-      description: "One-drop leve: o 1 respira e o 3 segura o groove.",
+      description: "One-drop: o tempo 1 fica vazio, bumbo e caixa caem juntos no 3, chimbal abrindo nos contratempos.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 74,
-      bpmTarget: 78,
+      bpmMin: 72,
+      bpmTarget: 74,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(threeBirds)] },
     },

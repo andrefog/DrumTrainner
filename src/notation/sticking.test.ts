@@ -161,6 +161,8 @@ describe("pedagogical sticking coverage in Drills and Learn", () => {
       for (const note of score.notes) {
         if (isFootPiece(note.piece)) {
           expect(note.hand, `${lesson.id} foot note`).toBeUndefined();
+        } else if (lesson.id === "pegada-teen-spirit-entrada" && note.bar === 1 && note.piece === "snare") {
+          expect(note.hand, `${lesson.id} author chart leaves bar 1 snare hands open`).toBeUndefined();
         } else {
           expect(note.hand, `${lesson.id} hand note`).toMatch(/^[RL]$/);
         }

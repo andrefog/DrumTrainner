@@ -29,19 +29,33 @@ const sambaFeet = [
   cell(3.5, "snare", { hand: "R", velocity: 84 }),
 ];
 
+/**
+ * Chop Suey verse: half-open quarter hats, kick and snare on the downbeat
+ * and the "a" of each beat — the 16th-note gallop, not an eighth-note +.
+ */
 const chopVerse = [
+  ...[0, 1, 2, 3].map((beat) => cell(beat, "hihat", { hand: "R", velocity: 96, flags: { open: true } })),
+  cell(0, "kick", { velocity: 118 }),
+  cell(0.75, "kick", { velocity: 108 }),
+  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(1.75, "snare", { hand: "R", velocity: 110 }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(2.75, "kick", { velocity: 108 }),
+  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(3.75, "snare", { hand: "R", velocity: 112 }),
+];
+
+const chopChorus = [
+  ...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75].map((quarter, i) =>
+    cell(quarter, "ride", { hand: "R", velocity: i % 4 === 0 ? 100 : 74 }),
+  ),
   cell(0, "kick", { velocity: 116 }),
-  cell(0.25, "kick", { velocity: 100 }),
-  cell(0.5, "kick", { velocity: 104 }),
-  cell(0, "crash", { hand: "R", velocity: 118 }),
-  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-  cell(1.5, "kick", { velocity: 108 }),
-  cell(1.75, "kick", { velocity: 100 }),
+  cell(0.75, "kick", { velocity: 104 }),
   cell(2, "kick", { velocity: 114 }),
-  cell(2, "hihat", { hand: "R", velocity: 90 }),
-  cell(2.5, "hihat", { hand: "R", velocity: 74 }),
+  cell(2.75, "kick", { velocity: 104 }),
+  cell(1, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
   cell(3, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-  cell(3.5, "kick", { velocity: 102 }),
+  cell(0, "crash", { hand: "R", velocity: 118 }),
 ];
 
 const kickPerm = [
@@ -73,19 +87,46 @@ const jazzComping = [
   cell(3.5, "snare", { hand: "L", velocity: 76 }),
 ];
 
-const fiftyWays = [
-  cell(0, "snare", { hand: "R", velocity: 100 }),
-  cell(0.5, "snare", { hand: "L", velocity: 78 }),
-  cell(1, "snare", { hand: "R", velocity: 112, flags: { accent: true } }),
-  cell(1.5, "snare", { hand: "L", velocity: 76 }),
-  cell(2, "snare", { hand: "R", velocity: 96 }),
-  cell(2.5, "snare", { hand: "L", velocity: 78 }),
-  cell(3, "snare", { hand: "R", velocity: 112, flags: { accent: true } }),
-  cell(3.5, "snare", { hand: "L", velocity: 80 }),
-  cell(0, "kick", { velocity: 110 }),
-  cell(2, "kick", { velocity: 106 }),
-  cell(0, "hihat", { hand: "R", velocity: 84 }),
-  cell(2, "hihat", { hand: "R", velocity: 80 }),
+/**
+ * Steve Gadd linear 16ths: kick+hat chick on 1, left-hand hats, snare,
+ * kick pickups into 3, floor tom on bar 1 beat 3, toms + 32nd doubles on bar 2.
+ */
+const fiftyWaysBar1 = [
+  cell(0, "kick", { velocity: 112 }),
+  cell(0, "hihat", { velocity: 86, flags: { pedal: true } }),
+  cell(0.25, "hihat", { hand: "L", velocity: 78 }),
+  cell(0.5, "snare", { hand: "R", velocity: 96 }),
+  cell(0.75, "hihat", { velocity: 84, flags: { pedal: true } }),
+  cell(1, "hihat", { hand: "L", velocity: 80 }),
+  cell(1.25, "snare", { hand: "R", velocity: 108, flags: { accent: true } }),
+  cell(1.5, "hihat", { hand: "L", velocity: 76 }),
+  cell(1.75, "kick", { velocity: 104 }),
+  cell(2, "kick", { velocity: 114 }),
+  cell(2, "surdo", { hand: "R", velocity: 110 }),
+  cell(2.25, "hihat", { hand: "L", velocity: 78 }),
+  cell(2.5, "snare", { hand: "R", velocity: 100 }),
+  cell(2.75, "hihat", { hand: "L", velocity: 76 }),
+  cell(3, "hihat", { hand: "L", velocity: 82 }),
+  cell(3.125, "hihat", { hand: "L", velocity: 74 }),
+  cell(3.25, "snare", { hand: "R", velocity: 112, flags: { accent: true } }),
+  cell(3.5, "snare", { hand: "R", velocity: 100 }),
+  cell(3.625, "snare", { hand: "R", velocity: 92 }),
+  cell(3.75, "snare", { hand: "L", velocity: 96 }),
+  cell(3.875, "snare", { hand: "L", velocity: 98 }),
+];
+
+const fiftyWaysBar2 = [
+  ...fiftyWaysBar1.filter((hit) => hit.quarter < 2),
+  cell(2, "kick", { velocity: 114 }),
+  cell(2.25, "hihat", { hand: "L", velocity: 78 }),
+  cell(2.5, "snare", { hand: "R", velocity: 100 }),
+  cell(2.75, "hihat", { hand: "L", velocity: 76 }),
+  cell(3, "surdo", { hand: "R", velocity: 116, flags: { accent: true } }),
+  cell(3, "tom_m", { hand: "L", velocity: 112 }),
+  cell(3.5, "snare", { hand: "R", velocity: 104 }),
+  cell(3.625, "snare", { hand: "R", velocity: 96 }),
+  cell(3.75, "snare", { hand: "L", velocity: 100 }),
+  cell(3.875, "snare", { hand: "L", velocity: 102 }),
 ];
 
 export const MODULE_7 = defineModule(
@@ -129,13 +170,13 @@ export const MODULE_7 = defineModule(
     {
       id: "pegada-chop-suey-verso",
       title: "Pegada de Música: Chop Suey! — groove do verso",
-      description: "Rajadas de bumbo contra caixa e pratos, com trocas rápidas de seção.",
+      description: "Chimbal meio aberto em semínimas, bumbo e caixa no tempo e no 'a'; o refrão vai para o ride.",
       badge: "pegada",
       pegada: true,
       bpmMin: 124,
-      bpmTarget: 128,
+      bpmTarget: 127,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(chopVerse)] },
+      chart: { kind: "pattern", layers: [layer(chopVerse, [0, 1]), layer(chopChorus, [2, 3])] },
     },
     {
       id: "m7-kick-perm",
@@ -170,13 +211,16 @@ export const MODULE_7 = defineModule(
     {
       id: "pegada-50-ways",
       title: "Pegada de Música: 50 Ways to Leave Your Lover — marcha",
-      description: "Marcha de caixa com bumbo e chimbal marcando o passo.",
+      description: "Groove linear de Steve Gadd: chimbal de mão e de pé, caixa, bumbo e surdo em semicolcheias.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 104,
-      bpmTarget: 108,
+      bpmMin: 100,
+      bpmTarget: 102,
       bars: 4,
-      chart: { kind: "pattern", layers: [layer(fiftyWays)] },
+      chart: {
+        kind: "pattern",
+        layers: [layer(fiftyWaysBar1, [0, 2]), layer(fiftyWaysBar2, [1, 3])],
+      },
     },
   ],
 );

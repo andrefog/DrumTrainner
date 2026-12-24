@@ -2,9 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { formatHandLabel, HAND_VISUAL_COLORS, resolveDisplayHand } from "../../notation/sticking";
 import { DEFAULT_COLORS, type PieceColors } from "../../pieces/colors";
 import type { ExerciseCategory, ExerciseLevel } from "../../train/library";
-import { DEFAULT_THEME_ID, type ThemeId } from "../../theme/themes";
 import { DrumPieceIcon, type DrumPieceId } from "../DrumPieceIcon";
-import { FinalBossCard } from "../FinalBossCard";
 import { PlatinumStar } from "../PlatinumStar";
 import { playMascotArt, playMascotLabel } from "../mascot/art";
 import { resolveMascotForSession, type MascotChoice } from "../mascot/mood";
@@ -51,7 +49,6 @@ function levelBolts(level: ExerciseLevel): { count: number; tone: "easy" | "medi
 }
 
 export function KidsDrillsView({
-  theme = DEFAULT_THEME_ID,
   catalog,
   dailyChallenge,
   colors,
@@ -61,14 +58,10 @@ export function KidsDrillsView({
   previewDrillId,
   onTogglePreview,
   onOpenTrainer,
-  onFinalBoss,
-  extraStageUnlocked = false,
-  onExtraStage,
   navContext,
   onNavContextChange,
   onBack,
 }: {
-  theme?: ThemeId;
   catalog: readonly DrillItem[];
   dailyChallenge: DrillItem | null;
   colors: PieceColors;
@@ -78,9 +71,6 @@ export function KidsDrillsView({
   previewDrillId: string | null;
   onTogglePreview: (drill: DrillItem) => void;
   onOpenTrainer: (drill: DrillItem) => void;
-  onFinalBoss?: () => void;
-  extraStageUnlocked?: boolean;
-  onExtraStage?: () => void;
   navContext?: DrillsNavContext;
   onNavContextChange?: (patch: Partial<DrillsNavContext>) => void;
   onBack: () => void;
@@ -430,15 +420,6 @@ export function KidsDrillsView({
               })}
             </div>
           )}
-
-          {onFinalBoss ? (
-            <section style={{ marginTop: "20px", display: "grid", gap: "14px" }} aria-label="Desafios Especiais">
-              <FinalBossCard theme={theme} experienceMode="kids" stage="final-boss" variant="banner" onLaunch={onFinalBoss} />
-              {extraStageUnlocked && onExtraStage ? (
-                <FinalBossCard theme={theme} experienceMode="kids" stage="extra-stage" variant="banner" onLaunch={onExtraStage} />
-              ) : null}
-            </section>
-          ) : null}
         </div>
       </main>
     </div>

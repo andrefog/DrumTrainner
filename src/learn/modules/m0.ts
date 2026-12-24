@@ -14,25 +14,33 @@ const rlrlKit = [
   cell(3.5, "surdo", { hand: "L" }),
 ];
 
+/** We Will Rock You: two eighth-note stomps, then the clap — boom-boom-clap. */
 const stompClap = [
-  cell(0, "kick", { velocity: 114 }),
+  cell(0, "kick", { velocity: 118 }),
+  cell(0.5, "kick", { velocity: 114 }),
+  cell(1, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
+  cell(2, "kick", { velocity: 118 }),
+  cell(2.5, "kick", { velocity: 114 }),
+  cell(3, "snare", { hand: "L", velocity: 124, flags: { accent: true } }),
+];
+
+/** Seven Nation Army verse: kick + floor tom on every quarter, hat chick on the foot. */
+const nationVerse = [0, 1, 2, 3].flatMap((beat) => [
+  cell(beat, "kick", { velocity: 116 }),
+  cell(beat, "surdo", { hand: "R", velocity: 112 }),
+  cell(beat, "hihat", { velocity: 78, flags: { pedal: true } }),
+]);
+
+/** Chorus opens the backbeat: snare on 2 and 4, crash on 1, kick still four-on-the-floor. */
+const nationChorus = [
+  cell(0, "crash", { hand: "R", velocity: 122, flags: { accent: true } }),
+  cell(0, "kick", { velocity: 118 }),
   cell(1, "kick", { velocity: 114 }),
-  cell(2, "snare", { hand: "L", velocity: 120, flags: { accent: true } }),
-];
-
-const marchKick = [
-  cell(0, "kick", { velocity: 108 }),
-  cell(1, "kick", { velocity: 108 }),
-  cell(2, "kick", { velocity: 110 }),
-  cell(3, "kick", { velocity: 110 }),
-  cell(1, "snare", { hand: "L", velocity: 116 }),
-  cell(3, "snare", { hand: "L", velocity: 116 }),
-];
-
-const marchFloor = [
-  ...marchKick,
-  cell(0, "surdo", { hand: "R", velocity: 100 }),
-  cell(2, "surdo", { hand: "R", velocity: 104 }),
+  cell(1, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(2, "kick", { velocity: 116 }),
+  cell(3, "kick", { velocity: 114 }),
+  cell(3, "snare", { hand: "L", velocity: 122, flags: { accent: true } }),
+  cell(3.5, "hihat", { hand: "R", velocity: 96, flags: { open: true } }),
 ];
 
 export const MODULE_0 = defineModule(
@@ -61,11 +69,11 @@ export const MODULE_0 = defineModule(
     {
       id: "pegada-we-will-rock-you",
       title: "Pegada de Música: We Will Rock You — batida de palmas no kit",
-      description: "Bumbo, bumbo e caixa em loop. Coordenação de dois membros, bem marcado.",
+      description: "Bumbo-bumbo-caixa em colcheias: o stomp-stomp-clap, sem chimbal.",
       badge: "pegada",
       pegada: true,
-      bpmMin: 76,
-      bpmTarget: 82,
+      bpmMin: 78,
+      bpmTarget: 81,
       bars: 4,
       chart: { kind: "pattern", layers: [layer(stompClap)] },
     },
@@ -93,7 +101,7 @@ export const MODULE_0 = defineModule(
     {
       id: "pegada-seven-nation-army",
       title: "Pegada de Música: Seven Nation Army — bumbo marchado",
-      description: "Bumbo em semínimas, caixa no 2 e no 4, crescendo até o surdo.",
+      description: "Bumbo e surdo juntos em cada tempo; no refrão a caixa entra no 2 e no 4 com crash.",
       badge: "pegada",
       pegada: true,
       bpmMin: 120,
@@ -101,7 +109,7 @@ export const MODULE_0 = defineModule(
       bars: 4,
       chart: {
         kind: "pattern",
-        layers: [layer(marchKick, [0, 1]), layer(marchFloor, [2, 3])],
+        layers: [layer(nationVerse, [0, 1]), layer(nationChorus, [2, 3])],
       },
     },
   ],
