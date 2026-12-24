@@ -1,22 +1,22 @@
 # Publicar o DrumTrainner no Cloudflare Pages
 
-O plano gratuito serve. O site publicado é só o `frontend/` (Vite). O backend Python não entra nesse build. A função `/api/geo` usa o país que a própria Cloudflare já conhece. Não há conta de terceiros nem banco.
+O plano gratuito serve. O projeto inteiro é um app estático Vite + Pages Functions na raiz do repositório. A função `/api/geo` usa o país que a própria Cloudflare já conhece. Não há servidor próprio, conta de terceiros nem banco.
 
 Web MIDI só funciona em contexto seguro. O endereço `https://` do Pages serve. Não abra o build por `file://` nem por HTTP sem certificado.
 
 ## Pelo painel (integração Git)
 
-1. Em [Cloudflare Pages](https://dash.cloudflare.com/), crie um projeto ligado a este repositório.
-2. Raiz do projeto: `frontend`
+1. Em [Cloudflare Pages](https://dash.cloudflare.com/), crie ou configure o projeto ligado a este repositório.
+2. Raiz do projeto (*Root directory*): deixe em branco (ou `/`, raiz do repositório)
 3. Comando de build: `npm ci && npm run build`
 4. Diretório de saída: `dist`
 5. Variável opcional: `VITE_DEMUCS_MODEL_URL`, se o modelo HTDemucs não for o endereço padrão (Hugging Face). O arquivo passa de 25 MiB, então ele **não** entra no repositório. O app baixa o modelo na hora da separação.
 
-O `frontend/public/_headers` vai junto no `dist`. Ele manda cache longo para `/assets` e `/ort` (arquivos com hash) e os cabeçalhos `Cross-Origin-Opener-Policy: same-origin` e `Cross-Origin-Embedder-Policy: require-corp`. Sem esses dois, o navegador não liga `SharedArrayBuffer` e o Demucs no navegador não usa threads.
+O `public/_headers` vai junto no `dist`. Ele manda cache longo para `/assets` e `/ort` (arquivos com hash) e os cabeçalhos `Cross-Origin-Opener-Policy: same-origin` e `Cross-Origin-Embedder-Policy: require-corp`. Sem esses dois, o navegador não liga `SharedArrayBuffer` e o Demucs no navegador não usa threads.
 
 O wasm do ONNX com WebGPU (`ort-wasm-simd-threaded.jsep.wasm`) passa de 25 MiB. O build não o copia. O padrão é baixá-lo de `https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/`, que responde com CORS. Para outro host (precisa enviar `Cross-Origin-Resource-Policy: cross-origin` ou CORS), defina `VITE_ORT_WASM_URL` com a pasta, barra no final. O modelo HTDemucs também fica de fora: `VITE_DEMUCS_MODEL_URL`.
 
-O `frontend/public/_redirects` devolve `index.html` para caminhos desconhecidos. A função em `functions/` tem prioridade sobre esse fallback, então `/api/geo`, `/enchor-api` e `/enchor-files` não viram a página. Não foi preciso alterar `_routes.json` (não existe) nem `_headers`: o CORP de mesma origem sai das próprias funções.
+O `public/_redirects` devolve `index.html` para caminhos desconhecidos. A função em `functions/` tem prioridade sobre esse fallback, então `/api/geo`, `/enchor-api` e `/enchor-files` não viram a página. Não foi preciso alterar `_routes.json` (não existe) nem `_headers`: o CORP de mesma origem sai das próprias funções.
 
 ## Proxy do Enchor
 
@@ -25,11 +25,11 @@ A página manda `Cross-Origin-Embedder-Policy: require-corp`. `api.enchor.us` e 
 - `functions/enchor-api/[[path]].ts` → `https://api.enchor.us`
 - `functions/enchor-files/[[path]].ts` → `https://files.enchor.us`
 
-A lógica compartilhada está em `frontend/src/enchor/proxy.ts`. Só esses dois hosts são aceitos. Cookies não seguem. A busca (`POST`) sai com `Cache-Control: no-store`. Um download de arquivo com status 200 pode ficar em cache por um dia. A resposta sempre leva `Cross-Origin-Resource-Policy: same-origin`.
+A lógica compartilhada está em `src/enchor/proxy.ts`. Só esses dois hosts são aceitos. Cookies não seguem. A busca (`POST`) sai com `Cache-Control: no-store`. Um download de arquivo com status 200 pode ficar em cache por um dia. A resposta sempre leva `Cross-Origin-Resource-Policy: same-origin`.
 
 ## Pela linha de comando
 
-Na pasta `frontend`, com o Wrangler autenticado (`npx wrangler login`):
+Na raiz do repositório, com o Wrangler autenticado (`npx wrangler login`):
 
 ```bash
 npm run build

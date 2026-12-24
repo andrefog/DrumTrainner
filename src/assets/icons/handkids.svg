@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+  <defs>
+    <linearGradient id="handLeftGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60C5FF" />
+      <stop offset="100%" stop-color="#2B84EA" />
+    </linearGradient>
+    <linearGradient id="handRightGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF8A65" />
+      <stop offset="100%" stop-color="#F04E3E" />
+    </linearGradient>
+    <path id="kidsHandShape" d="M17 29V12a2.8 2.8 0 0 1 5.6 0v9V9.5a2.8 2.8 0 0 1 5.6 0V21v-9.5a2.8 2.8 0 0 1 5.6 0V23v-6.5a2.7 2.7 0 0 1 5.4 0V30a12 12 0 0 1-12 12H23a11 11 0 0 1-8.8-4.4l-5.6-7.4a3 3 0 0 1 4.4-4L17 29Z" />
+  </defs>
+
+  <g transform="translate(27 9) scale(-0.62 0.62)">
+    <use href="#kidsHandShape" fill="url(#handLeftGrad)" stroke="#1D3557" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />
+    <ellipse cx="23.5" cy="32" rx="3.4" ry="5.2" transform="rotate(-18 23.5 32)" fill="#FFFFFF" opacity="0.35" />
+  </g>
+
+  <g transform="translate(21 9) scale(0.62 0.62)">
+    <use href="#kidsHandShape" fill="url(#handRightGrad)" stroke="#5C1F1A" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />
+    <ellipse cx="23.5" cy="32" rx="3.4" ry="5.2" transform="rotate(-18 23.5 32)" fill="#FFFFFF" opacity="0.35" />
+  </g>
+</svg>
