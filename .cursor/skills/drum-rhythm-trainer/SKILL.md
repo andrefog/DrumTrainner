@@ -7,7 +7,7 @@ description: Permanent project rules for DrumTrainner — 3-phase roadmap, Audio
 
 ## When to use
 
-Apply these rules for **every** DrumTrainner change: MVP HTML, React frontend, FastAPI backend, transcription, scoring UI, or training loops.
+Apply these rules for **every** DrumTrainner change: Vite React+TS app, Cloudflare Pages Functions, scoring UI, chart import/editor, or training loops.
 
 ## Permanent project rules
 
@@ -16,11 +16,11 @@ Apply these rules for **every** DrumTrainner change: MVP HTML, React frontend, F
 | Phase | Scope | Stack / location |
 |-------|--------|------------------|
 | **1 — MVP** | Single-file rhythm trainer. Removed from the repo; the behavior lives in the Vite app. | was `mvp-phase1/index.html` |
-| **2 — AI engine + Web App** | Live app: in-browser HTDemucs, chart import, trainer. Python backend still owns BPM detection and drum-stem transcription (not ported). | Vite React+TS in `frontend/` (Cloudflare Pages). FastAPI remains in `backend/` |
-| **3 — Smart training** | Bar similarity → auto sections; section loops + count-in; 50%–100% speed without pitch change | Clustering on 16th-note matrices (cosine/Jaccard) → Groove Verso / Refrão / Viradas; time-stretch loops |
-| **4 — Chart editor** | Grid editor, groove templates, undo, preview, export | `frontend/src/editor/`; JSON, `.chart`, and channel-10 MIDI round-trip through the existing importer |
+| **2 — In-browser stems + Web App** | Live browser-only app: in-browser HTDemucs, chart import (`.chart`, MIDI, `.sng`, Enchor, sheet image), trainer. Python backend was removed. | Vite React+TS at repository root (`src/`, `functions/`, Cloudflare Pages) |
+| **3 — Smart training** | Section loops + count-in; 50%–100% speed without pitch change; Wait Mode + Call-and-Response + BPM Auto | `src/engine/`, `src/learn/`, `src/ui/wait/` |
+| **4 — Chart editor** | Grid editor, groove templates, undo, preview, export | `src/editor/`; JSON, `.chart`, and channel-10 MIDI round-trip through the existing importer |
 
-The live site is **frontend only**. Do not delete `backend/` until the browser can detect BPM and build a playable chart from a drum stem. Document the roadmap in `references/architecture-and-roadmap.md`.
+The project is **100% browser-first** (Vite + Cloudflare Pages Functions at the repository root). Document the roadmap in `references/architecture-and-roadmap.md`.
 
 ### 2. High-precision sync
 
@@ -85,7 +85,6 @@ Phases, sync model, score contract details, and folder layout: `references/archi
 
 ## Phase 2 checklist (quick)
 
-- [x] Vite React+TS frontend with modular audio / MIDI / judge / renderers
-- [x] In-browser HTDemucs (`frontend/src/separate/`) and stem mixer on `AudioContext`
-- [x] FastAPI pipeline still in `backend/`: ingest → Demucs → BPM → JSON from the drums stem. The browser does **not** call it
-- [ ] Port BPM detection and drum-stem chart generation into the browser before removing `backend/`
+- [x] Vite React+TS app at repository root with modular audio / MIDI / judge / renderers
+- [x] In-browser HTDemucs (`src/separate/`) and stem mixer on `AudioContext`
+- [x] Removed obsolete Python audio-to-chart backend; charts come from imports (`.chart`, MIDI, `.sng`, Enchor, sheet image) or the built-in editor

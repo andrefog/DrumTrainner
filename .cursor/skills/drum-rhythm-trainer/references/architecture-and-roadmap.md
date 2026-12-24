@@ -19,26 +19,16 @@ The single-file trainer (`mvp-phase1/index.html` and the root meta-refresh) is g
 - Web MIDI device selector + live note monitor + keyboard fallback
 - Visual modes: Rock Band 3D | Melodics | Partitura (live switch, music keeps playing)
 
-### Phase 2 — AI engine + Web App
+### Phase 2 — In-browser stems + Web App
 
-**Live app:** `frontend/` on Cloudflare Pages. HTDemucs runs in the browser (`frontend/src/separate/`). Charts come from imports (`.chart`, MIDI, `.sng`, Enchor) or the editor. The browser does **not** estimate BPM from audio and does **not** build notes from a drum stem.
-
-**Still only in `backend/`:** YouTube/upload ingest, `estimate_bpm` (`app/pipeline/analyze.py`), and drum-stem transcription (`app/pipeline/adt_transcribe.py`, fallback `app/pipeline/transcribe.py`), wired by `app/jobs.py`. Keep that tree until those two steps exist in the browser.
-
-**Goal:** Turn any YouTube (or audio) source into a playable JSON score + practice stems.
+**Live app:** Vite React+TS at the repository root on Cloudflare Pages. HTDemucs runs directly in the browser (`src/separate/`). Charts come from imports (`.chart`, MIDI, `.sng`, Enchor, sheet image) or the built-in editor (`src/editor/`). The legacy Python `backend/` (audio-to-chart transcription) has been permanently removed.
 
 | Concern | Technology |
 |---------|------------|
-| Frontend | Vite, React, TypeScript (`frontend/`) — modular port of Phase 1 engine |
-| Backend | Python FastAPI (`backend/app/`) |
-| Download | yt-dlp (URL) or multipart upload |
-| Separation | Demucs `htdemucs` → `drums` / `bass` / `other` / `vocals` + `drumless.mp3` (local install, or the image under `backend/services/demucs/`). The root `docker-compose.yml` was removed. |
-| Analysis | BPM + **multi-band / multi-label** onset transcription from the **drums stem only** → **same JSON score contract** (provisional; see transcription limits below) |
-| Offline demo | `POST /api/jobs` with `source=fixture` + `backend/fixtures/sample_score.json` (no GPU / Demucs) |
-
-Backend writes artifacts under `backend/storage/` (gitignored). The game engine must consume only the JSON contract + optional audio URLs — never Demucs internals.
-
-When Demucs/torch **and** `SEPARATION_SERVICE_URL` are missing, URL/upload jobs **fail honestly** (PT-BR install hints). They must not auto-load the fixture or invent a fake song score. Fixture is only `source=fixture`. The Vite app no longer calls this API.
+| Web App | Vite, React, TypeScript (`src/`) — modular port of Phase 1 engine |
+| Edge Functions | Cloudflare Pages Functions (`functions/`): `/api/geo`, `/enchor-api`, `/enchor-files` |
+| Separation | In-browser HTDemucs (`demucs-web` + `onnxruntime-web` in a Web Worker) → `drums` + `no_drums` cached in IndexedDB |
+| Charts | `.chart`, MIDI, `.sng`, Chorus Encore search, Gemini sheet image import, or built-in Studio editor |
 
 ### Phase 3 — Game and training modes
 
@@ -52,7 +42,7 @@ Shipped on top of the same JSON score contract:
 
 Bar-similarity clustering (16th-note matrices into Groove Verso / Refrão / Viradas) is still a later step. It will keep feeding `sections[]`.
 
-### Phase 4 — Chart editor and export (`frontend/src/editor/`)
+### Phase 4 — Chart editor and export (`src/editor/`)
 
 **Goal:** Edit the loaded chart, or build a short practice groove, and save it in a format the importer already reads.
 
@@ -121,48 +111,17 @@ type Note = {
 
 **Infinite loop (Phase 1):** treat the score’s bar span as a pattern length. At runtime, instantiate notes into absolute bar indices `patternBar + n * patternLength` so the queue always holds **≥ 6 future bars** relative to the playhead; drop notes whose hit time is past the miss window.
 
-### Automatic transcription limits (Phase 2)
-
-Drum piece IDs come from **multi-band onset detection** (low/mid/high) plus **soft template scores** (band ratios, peak Hz, low-band tonality, rolloff, ZCR) on ~110 ms windows of the Demucs **drums** stem. **Multi-label** emission covers common overlaps (kick/tom + hat). Canonical IDs: `kick`, `snare`, `tom_*`, `hihat_*`, `ride`, `crash`.
-
-This is **not** a trained drum transcription model (no ADTOF / torch kit net in-tree yet):
-
-- Two-way overlaps can emit two notes; denser stacks are still under-detected
-- Pedal hat vs stick hat, ghosts, and cymbal choice remain unreliable
-- Events quantize to 16th notes
-- Scores may include `meta.transcription: "provisional"`; the UI warns in PT-BR and points to the **stem mixer** as the reliable reference
-- Regression fixture: SNA-like floor tom + hat pedal (`backend/tests/test_sna_intro_transcription.py`)
-
-## Modular boundaries (SOLID / DRY)
-
-Even in the MVP single file, keep clear sections:
-
-| Module | Responsibility |
-|--------|----------------|
-| `AudioClock` | Transport, BPM, latency, scheduler |
-| `InputHub` | Web MIDI + keyboard → canonical `piece` events |
-| `HitJudge` | Window matching, combo/multiplier, miss detection |
-| `ScoreLoop` | Pattern → absolute notes, section cursor |
-| `RenderRockBand3D` / `RenderMelodics` / `RenderStaff` | Visual only |
-| `Synth` | Metronome + drum one-shots (Web Audio) |
-
-Phase 2 should promote these to real packages/modules without changing the score contract.
-
 ## Repository layout
 
 ```
 .
-├── frontend/                      # Live Vite React+TS app (Cloudflare Pages root)
-│   ├── functions/                 # Pages Functions: /api/geo, /enchor-api, /enchor-files
-│   └── src/{audio,score,judge,input,render,engine,separate,enchor,editor}/
-├── backend/                       # FastAPI BPM + drum-stem transcription (not deployed)
-│   ├── app/
-│   ├── fixtures/
-│   ├── storage/                   # runtime artifacts (gitignored)
-│   ├── requirements.txt
-│   └── requirements-demucs.txt
+├── functions/                     # Cloudflare Pages Functions: /api/geo, /enchor-api, /enchor-files
+├── public/                        # Static assets, PWA manifest, _headers, _redirects
+├── scripts/                       # Dev/fixture helper scripts
+├── src/{audio,score,judge,input,render,engine,learn,separate,enchor,editor,studio,theme,ui}/
 ├── docs/DEPLOY.md
 ├── .cursor/skills/drum-rhythm-trainer/
+├── AGENTS.md
 └── README.md
 ```
 
