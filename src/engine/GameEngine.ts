@@ -79,6 +79,8 @@ export class GameEngine {
   private restartPending = false;
   private lastEnabled: readonly PieceId[] = PIECE_ORDER;
   private lastAudioLoaded = false;
+  private lastSeparatedStems = false;
+  private lastDrumsChannelOn = true;
   private hudListeners = new Set<HudListener>();
   private sectionLabel = "Seção: —";
   private nextSection = { next: "—", current: "—", barsLeft: 0 };
@@ -443,17 +445,35 @@ export class GameEngine {
     return this.stems.playbackError;
   }
 
-  syncAudible(enabled: readonly PieceId[], audioLoaded: boolean) {
+  syncAudible(
+    enabled: readonly PieceId[],
+    audioLoaded: boolean,
+    options?: { separatedStems?: boolean; drumsChannelOn?: boolean },
+  ) {
     this.lastEnabled = enabled;
     this.lastAudioLoaded = audioLoaded;
+    const separatedStems = options?.separatedStems ?? this.lastSeparatedStems;
+    const drumsChannelOn = options?.drumsChannelOn ?? this.lastDrumsChannelOn;
+    this.lastSeparatedStems = separatedStems;
+    this.lastDrumsChannelOn = drumsChannelOn;
+
     const full = isFullKit(enabled);
-    const choice = kitAudioChoice(audioLoaded, full);
+    const choice = kitAudioChoice(audioLoaded, full, separatedStems);
     this.stems.setSuspended(choice.suspendAudio);
     if (choice.suspendAudio) this.stems.stop();
     this.instruments.setForceAllAudible(false);
-    this.loop.autoVoice = audioLoaded && !full;
+
+    // Partial kit replaces drums with WAV/synth samples ONLY when the drum channel is active.
+    const replaceDrumsWithSamples = audioLoaded && !full && drumsChannelOn;
+    this.loop.autoVoice = replaceDrumsWithSamples;
     this.loop.voiced = new Set(
-      voicedPieces({ audioLoaded, fullKit: full, guide: this.clock.guide, enabled }),
+      voicedPieces({
+        audioLoaded,
+        fullKit: full,
+        guide: this.clock.guide,
+        enabled,
+        drumsChannelOn,
+      }),
     );
     return choice;
   }
@@ -740,17 +760,23 @@ export class GameEngine {
     this.emitHud();
   }
 
-  /** Jump playhead, highway, stems, and score queue to the downbeat of `bar`. */
-  seekToBar(bar: number) {
+  /** Jump playhead, highway, stems, and score queue to an exact musical beat. */
+  seekToBeat(beat: number) {
     const wasPlaying = this.clock.playing && !this.clock.paused && !this.countIn.counting;
     if (this.countIn.counting) this.abortCountIn();
-    const safeBar = Number.isFinite(bar) ? Math.max(0, Math.floor(bar)) : 0;
-    const beat = beatForSheetBar(safeBar, this.clock.beatsPerBar);
+    const safeBeat = Number.isFinite(beat) ? Math.max(0, beat) : 0;
+    const safeBar = Math.floor(safeBeat / Math.max(1, this.clock.beatsPerBar));
     this.prepareSeek();
-    this.clock.seekBeat(beat, wasPlaying);
+    this.clock.seekBeat(safeBeat, wasPlaying);
     this.loop.resetQueue(safeBar);
-    this.loop.ensureFuture(beat);
+    this.loop.ensureFuture(safeBeat);
     this.emitHud();
+  }
+
+  /** Jump playhead, highway, stems, and score queue to the downbeat of `bar`. */
+  seekToBar(bar: number) {
+    const safeBar = Number.isFinite(bar) ? Math.max(0, Math.floor(bar)) : 0;
+    this.seekToBeat(beatForSheetBar(safeBar, this.clock.beatsPerBar));
   }
 
   positionSec(): number {

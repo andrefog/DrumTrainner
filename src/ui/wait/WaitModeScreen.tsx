@@ -11,6 +11,7 @@ import {
 } from "../../engine/practiceLearnKit";
 import {
   WaitModeEngine,
+  type CallResponsePauseId,
   type PracticeStartMode,
   type WaitChallengeProgress,
   type WaitChordMode,
@@ -216,14 +217,18 @@ export function WaitModeScreen({
     [engine.clock, engine.stems, passage.barCount, passage.beatsPerBar, passage.songAudioSpan, songAudioEnabled, stopSongAudio],
   );
 
-  // Keep original song accompaniment cleanly synced to WaitMode playing state and BPM
+  // Keep original song accompaniment (or guide drum audio fallback) cleanly synced to WaitMode state and BPM
   useEffect(() => {
-    const shouldPlay =
+    const useOriginalBacking =
       hasSongAudio &&
       songAudioEnabled &&
       snap.status === "playing" &&
-      snap.callPhase !== "listen";
-    if (!shouldPlay) {
+      snap.callPhase !== "listen" &&
+      snap.callPhase !== "pause";
+    const useGuideFallback = !hasSongAudio && songAudioEnabled;
+    wait.setGuideAudio(useGuideFallback);
+
+    if (!useOriginalBacking) {
       if (songAudioPlayingRef.current) stopSongAudio();
       return;
     }
@@ -471,11 +476,33 @@ export function WaitModeScreen({
     publishSnap();
   }, [engine.clock, publishSnap, resolvedTempoGoal.targetBpm, wait]);
 
+  const handleToggleSongAudio = useCallback(async () => {
+    const next = !songAudioEnabled;
+    if (next) {
+      await ensureAudioRunning();
+    } else {
+      stopSongAudio();
+    }
+    setSongAudioEnabled(next);
+    if (!hasSongAudio) {
+      wait.setGuideAudio(next);
+      publishSnap();
+    }
+  }, [ensureAudioRunning, hasSongAudio, publishSnap, songAudioEnabled, stopSongAudio, wait]);
+
   const handleToggleCallResponse = useCallback(() => {
     const next = !wait.callResponse;
     wait.setCallResponse(next, engine.clock.ctx?.currentTime);
     publishSnap();
   }, [engine.clock, publishSnap, wait]);
+
+  const handleCallResponsePause = useCallback(
+    (next: CallResponsePauseId) => {
+      wait.setCallResponsePause(next, engine.clock.ctx?.currentTime);
+      publishSnap();
+    },
+    [engine.clock, publishSnap, wait],
+  );
 
   const handleToggleAdaptiveTempo = useCallback(() => {
     const next = !adaptiveTempoRef.current;
@@ -652,8 +679,9 @@ export function WaitModeScreen({
         metronome={snap.metronome}
         hasSongAudio={hasSongAudio}
         songAudioEnabled={songAudioEnabled}
-        onToggleSongAudio={() => setSongAudioEnabled((prev) => !prev)}
+        onToggleSongAudio={() => void handleToggleSongAudio()}
         callResponse={snap.callResponse}
+        callResponsePause={snap.callResponsePause}
         adaptiveTempo={adaptiveTempo}
         difficulty={snap.difficulty}
         chordMode={snap.chordMode}
@@ -668,6 +696,7 @@ export function WaitModeScreen({
         onBpmReset={handleBpmReset}
         onToggleMetronome={handleToggleMetronome}
         onToggleCallResponse={handleToggleCallResponse}
+        onCallResponsePause={handleCallResponsePause}
         onToggleAdaptiveTempo={handleToggleAdaptiveTempo}
         onDifficulty={handleDifficulty}
         onChordMode={handleChordMode}
@@ -682,6 +711,8 @@ export function WaitModeScreen({
         cycleIndex={snap.cycleIndex}
         challenge={snap.challenge}
         callPhase={snap.callPhase}
+        callPauseBeatsLeft={snap.callPauseBeatsLeft}
+        callNextTurn={snap.callNextTurn}
         tempoNotice={tempoNotice}
         experienceMode={experienceMode}
         mascotId={mascotId}
@@ -725,12 +756,14 @@ export function WaitModeScreen({
             chordMode={snap.chordMode}
             startMode={startMode}
             callResponse={snap.callResponse}
+            callResponsePause={snap.callResponsePause}
             adaptiveTempo={adaptiveTempo}
             experienceMode={experienceMode}
             mascotId={mascotId}
             onChordMode={handleChordMode}
             onStartMode={handleStartMode}
             onToggleCallResponse={handleToggleCallResponse}
+            onCallResponsePause={handleCallResponsePause}
             onToggleAdaptiveTempo={handleToggleAdaptiveTempo}
             onBpmDelta={handleBpmDelta}
             onStart={() => void handleStartChallenge()}

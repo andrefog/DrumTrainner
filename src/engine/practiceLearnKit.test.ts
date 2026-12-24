@@ -117,6 +117,50 @@ describe("WaitModeEngine — Call & Response (Ouça e Repita)", () => {
     engine.play(1.0);
     expect(engine.status).toBe("counting_in");
   });
+
+  it("inserts a timed AudioContext pause between Listen and Play turns when callResponsePause is set", () => {
+    // 120 BPM = 0.5s/beat; 1-bar passage = 4 beats + 2-beat pause = 6-beat stride (3.0s per cycle)
+    const engine = new WaitModeEngine(simplePassage(120), {
+      chordMode: "free",
+      startMode: "immediate",
+      callResponse: true,
+      callResponsePause: "2-beats",
+    });
+    engine.play(0);
+    expect(engine.callPhase).toBe("listen");
+
+    // Advance into the 2-beat rest gap right after the 4-beat demo (beat 4.2 = t 2.1s)
+    engine.advance(2.1);
+    expect(engine.callPhase).toBe("pause");
+    expect(engine.callPauseBeatsLeft).toBe(2);
+    expect(engine.callNextTurn).toBe("play");
+
+    // Second beat of pause (beat 5.2 = t 2.6s)
+    engine.advance(2.6);
+    expect(engine.callPhase).toBe("pause");
+    expect(engine.callPauseBeatsLeft).toBe(1);
+
+    // Cross into the player's turn (beat 6.1 = t 3.05s)
+    engine.advance(3.05);
+    expect(engine.callPhase).toBe("play");
+    expect(engine.callPauseBeatsLeft).toBe(0);
+  });
+
+  it("schedules guide drum hits during regular playback when guideAudio is toggled ON", () => {
+    const engine = new WaitModeEngine(simplePassage(120), {
+      chordMode: "free",
+      startMode: "immediate",
+      callResponse: false,
+      guideAudio: false,
+    });
+    engine.play(0);
+    expect(engine.collectGuideHits(0, 0.25)).toHaveLength(0);
+
+    engine.setGuideAudio(true);
+    const hits = engine.collectGuideHits(0, 0.25);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]?.piece).toBe("kick");
+  });
 });
 
 describe("practiceLearnKit — Adaptive Tempo & Roadmap BPM Gate", () => {

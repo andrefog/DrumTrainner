@@ -72,6 +72,8 @@ export function collectRollingLoopWindow(input: {
   allSteps: readonly WaitStep[];
   instancesByCycle: ReadonlyMap<number, readonly MaterializedStepView[]>;
   passageTotalBeats: number;
+  /** Optional cycle stride (>= passageTotalBeats) when Call-and-Response inserts pause beats between turns. */
+  cycleStrideBeats?: number;
   beatsPerBar: number;
   sourceStartBar: number;
   bpm: number;
@@ -83,6 +85,7 @@ export function collectRollingLoopWindow(input: {
   const secPerBeat = 60 / safeBpm;
   const beatsPerSec = safeBpm / 60;
   const totalBeats = Math.max(1, input.passageTotalBeats);
+  const cycleStride = Math.max(totalBeats, input.cycleStrideBeats ?? totalBeats);
   const beatsPerBar = Math.max(1, input.beatsPerBar);
   const barCount = Math.max(1, Math.round(totalBeats / beatsPerBar));
 
@@ -94,14 +97,14 @@ export function collectRollingLoopWindow(input: {
   const minBeat = continuousBeat - pastBeats;
   const maxBeat = continuousBeat + futureBeats;
 
-  const minCycle = Math.max(0, Math.floor((minBeat - EPS) / totalBeats));
-  const maxCycle = Math.max(minCycle, Math.floor((maxBeat + EPS) / totalBeats));
+  const minCycle = Math.max(0, Math.floor((minBeat - EPS) / cycleStride));
+  const maxCycle = Math.max(minCycle, Math.floor((maxBeat + EPS) / cycleStride));
 
   const steps: RollingVisibleStep[] = [];
   const markers: RollingTimelineMarker[] = [];
 
   for (let cycle = minCycle; cycle <= maxCycle; cycle++) {
-    const cycleStartBeat = cycle * totalBeats;
+    const cycleStartBeat = cycle * cycleStride;
 
     // Emit barlines, cycle-boundary seams, and beat markers for this cycle
     for (let localBar = 0; localBar < barCount; localBar++) {
@@ -117,6 +120,33 @@ export function collectRollingLoopWindow(input: {
       }
       for (let b = 1; b < beatsPerBar; b++) {
         const beatAbs = barAbsBeat + b;
+        if (beatAbs >= minBeat - EPS && beatAbs <= maxBeat + EPS) {
+          markers.push({
+            kind: "beat",
+            cycle,
+            absBeat: beatAbs,
+            absTimeSec: beatAbs * secPerBeat,
+            barNumber: null,
+          });
+        }
+      }
+    }
+
+    // Emit subtle beat markers during any Call-and-Response rest pause between turns
+    const pauseBeats = Math.max(0, Math.round(cycleStride - totalBeats));
+    if (pauseBeats > 0) {
+      const pauseStart = cycleStartBeat + totalBeats;
+      if (pauseStart >= minBeat - EPS && pauseStart <= maxBeat + EPS) {
+        markers.push({
+          kind: "bar",
+          cycle,
+          absBeat: pauseStart,
+          absTimeSec: pauseStart * secPerBeat,
+          barNumber: null,
+        });
+      }
+      for (let b = 1; b < pauseBeats; b++) {
+        const beatAbs = pauseStart + b;
         if (beatAbs >= minBeat - EPS && beatAbs <= maxBeat + EPS) {
           markers.push({
             kind: "beat",

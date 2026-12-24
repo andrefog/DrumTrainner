@@ -4,12 +4,15 @@ import {
   type LessonConsistencyEvaluation,
 } from "../../engine/consistency";
 import {
+  CALL_RESPONSE_PAUSE_IDS,
+  CALL_RESPONSE_PAUSE_LABEL,
   PRACTICE_START_MODE_HINT,
   PRACTICE_START_MODE_IDS,
   PRACTICE_START_MODE_LABEL,
   WAIT_CHORD_MODE_HINT,
   WAIT_CHORD_MODE_IDS,
   WAIT_CHORD_MODE_LABEL,
+  type CallResponsePauseId,
   type PracticeStartMode,
   type WaitCallPhase,
   type WaitChallengeProgress,
@@ -33,6 +36,8 @@ export function WaitMiniGameHud({
   cycleIndex,
   challenge,
   callPhase = "off",
+  callPauseBeatsLeft = 0,
+  callNextTurn = null,
   tempoNotice = null,
   experienceMode,
   mascotId,
@@ -44,6 +49,8 @@ export function WaitMiniGameHud({
   cycleIndex: number;
   challenge: WaitChallengeProgress;
   callPhase?: WaitCallPhase;
+  callPauseBeatsLeft?: number;
+  callNextTurn?: "listen" | "play" | null;
   tempoNotice?: string | null;
   experienceMode: ExperienceMode;
   mascotId: PlayMascotId;
@@ -72,10 +79,16 @@ export function WaitMiniGameHud({
       <div className="wm-hud-progress">
         {callPhase !== "off" ? (
           <span
-            className={`wm-hud-call-pill${callPhase === "listen" ? " is-listen" : " is-play"}`}
+            className={`wm-hud-call-pill is-${callPhase}`}
             role="status"
           >
-            {callPhase === "listen" ? "🎧 Ouça" : "🥁 Sua vez!"}
+            {callPhase === "listen"
+              ? "🎧 Minha vez! Ouça e aprenda..."
+              : callPhase === "pause"
+                ? callNextTurn === "play"
+                  ? `⏱ Prepare-se! Sua vez em ${callPauseBeatsLeft}...`
+                  : `⏱ Pausa (${callPauseBeatsLeft})...`
+                : "🥁 Sua vez! Toque agora!"}
           </span>
         ) : null}
         <span className="wm-hud-lap">
@@ -178,12 +191,14 @@ export function WaitBriefingCard({
   chordMode,
   startMode,
   callResponse = false,
+  callResponsePause = "none",
   adaptiveTempo = false,
   experienceMode,
   mascotId,
   onChordMode,
   onStartMode,
   onToggleCallResponse,
+  onCallResponsePause,
   onToggleAdaptiveTempo,
   onBpmDelta,
   onStart,
@@ -198,12 +213,14 @@ export function WaitBriefingCard({
   chordMode: WaitChordMode;
   startMode: PracticeStartMode;
   callResponse?: boolean;
+  callResponsePause?: CallResponsePauseId;
   adaptiveTempo?: boolean;
   experienceMode: ExperienceMode;
   mascotId: PlayMascotId;
   onChordMode: (next: WaitChordMode) => void;
   onStartMode: (next: PracticeStartMode) => void;
   onToggleCallResponse?: () => void;
+  onCallResponsePause?: (next: CallResponsePauseId) => void;
   onToggleAdaptiveTempo?: () => void;
   onBpmDelta: (delta: number) => void;
   onStart: () => void;
@@ -318,6 +335,25 @@ export function WaitBriefingCard({
               </button>
             </div>
           </div>
+
+          {callResponse && onCallResponsePause ? (
+            <div className="wm-briefing-row">
+              <span className="wm-briefing-label">Pausa entre turnos</span>
+              <div className="wm-seg is-call-pause" role="group" aria-label="Pausa entre turnos">
+                {CALL_RESPONSE_PAUSE_IDS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={callResponsePause === id ? "is-on" : ""}
+                    aria-pressed={callResponsePause === id}
+                    onClick={() => onCallResponsePause(id)}
+                  >
+                    {CALL_RESPONSE_PAUSE_LABEL[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="wm-briefing-row">
             <span className="wm-briefing-label">Velocidade</span>

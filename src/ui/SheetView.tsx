@@ -12,6 +12,10 @@ import {
   type SourceBar,
 } from "../notation/compact";
 import {
+  computeBottomStripGeometry,
+  computeBottomStripPlayhead,
+} from "../notation/bottomSheetLayout";
+import {
   SHEET_GAP,
   SHEET_MEASURE_W,
   SHEET_STAFF_TOP,
@@ -24,6 +28,8 @@ import {
   playheadBox,
   sheetNoteStemAnchor,
 } from "../notation/geometry";
+import { beatInMeasureFromX, decideSheetClickAction } from "../notation/sheetSeek";
+import type { BottomSheetFlow } from "../prefs/uiPrefs";
 import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
 import { computeFlamGraceGeometry, scoreMeasureWidth } from "../notation/flamGeometry";
 import { formatHandLabel, HAND_VISUAL_COLORS, resolveDisplayHand } from "../notation/sticking";
@@ -65,11 +71,13 @@ type Props = {
   onEditInStudio?: () => void;
   /** Optional handler to move the side sheet to the bottom dock. */
   onDockBottom?: () => void;
-  /** Lean bottom-dock presentation (Practice Mode style): hides side-only controls & bar selection. */
+  /** Lean bottom-dock presentation (Practice Mode style): single horizontal strip, no vertical scroll. */
   leanBottom?: boolean;
+  /** Bottom-dock strip flow mode: continuous rolling vs. fixed paged-line. */
+  bottomFlow?: BottomSheetFlow;
   onForm: (form: SheetForm) => void;
   onSelect: (start: number, end: number) => void;
-  onSeek?: (bar: number, keepSelection?: boolean) => void;
+  onSeek?: (bar: number, keepSelection?: boolean, beatInBar?: number) => void;
   onCollapse: () => void;
   /** Hide sheet chrome when the staff is embedded as an editor navigator. */
   embedded?: boolean;
@@ -96,6 +104,7 @@ export const SheetView = memo(function SheetView({
   onEditInStudio,
   onDockBottom,
   leanBottom = false,
+  bottomFlow = "rolling",
   onForm,
   onSelect,
   onSeek,
@@ -112,19 +121,42 @@ export const SheetView = memo(function SheetView({
   const beats = score?.timeSignature[0] || 4;
   const measureW = useMemo(() => scoreMeasureWidth(bars, beats, SHEET_MEASURE_W), [bars, beats]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const stripTrackRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
-  const [viewportW, setViewportW] = useState(measureW * 4);
+  const lastSeekedBarRef = useRef<number | null>(null);
+  const [viewportSize, setViewportSize] = useState({ w: measureW * 4, h: SHEET_SYSTEM_H + 16 });
+  const viewportW = viewportSize.w;
+  const viewportH = viewportSize.h;
   const perRow = measuresPerRow(viewportW, measureW);
   const renderedMeasureW = perRow === 1 && viewportW > 0 && viewportW < measureW ? viewportW : measureW;
   const scale = measureW > 0 ? renderedMeasureW / measureW : 1;
   const systemH = Math.round(SHEET_SYSTEM_H * scale);
+  const bottomGeom = useMemo(
+    () =>
+      computeBottomStripGeometry({
+        viewportW,
+        viewportH,
+        baseMeasureW: measureW,
+        baseSystemH: SHEET_SYSTEM_H,
+        totalMeasures: layout.measures.length,
+        mode: bottomFlow,
+      }),
+    [bottomFlow, layout.measures.length, measureW, viewportH, viewportW],
+  );
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const apply = () => {
-      const next = el.clientWidth;
-      if (next > 0) setViewportW((prev) => (prev === next ? prev : next));
+      const nextW = el.clientWidth;
+      const nextH = el.clientHeight;
+      if (nextW > 0) {
+        setViewportSize((prev) =>
+          prev.w === nextW && prev.h === (nextH > 0 ? nextH : prev.h)
+            ? prev
+            : { w: nextW, h: nextH > 0 ? nextH : prev.h },
+        );
+      }
     };
     apply();
     const observer = new ResizeObserver(apply);
@@ -136,6 +168,44 @@ export const SheetView = memo(function SheetView({
     const head = headRef.current;
     const scroller = scrollRef.current;
     if (!head || !scroller || layout.measures.length === 0) return;
+
+    if (leanBottom) {
+      const track = stripTrackRef.current;
+      head.style.height = `${Math.max(48, bottomGeom.systemH - 12)}px`;
+      let frame = 0;
+      const tick = () => {
+        frame = requestAnimationFrame(tick);
+        const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
+        const beat =
+          clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
+            ? clock.silentBeforeBeat
+            : rawBeat;
+        const span = Math.max(1, beats);
+        const count = bars.length;
+        if (count <= 0) return;
+        let bar = Math.floor(beat / span);
+        if (looping) bar = ((bar % count) + count) % count;
+        else bar = Math.min(count - 1, Math.max(0, bar));
+        const measure = layout.barToMeasure[bar] ?? 0;
+        const beatInBar = ((beat % span) + span) % span;
+        const noteOffsetX = noteX(beatInBar, span, measureW) * bottomGeom.scale;
+        const pos = computeBottomStripPlayhead({
+          mode: bottomFlow,
+          measureIndex: measure,
+          noteOffsetX,
+          measureW: bottomGeom.measureW,
+          measuresPerPage: bottomGeom.measuresPerPage,
+          viewportW,
+        });
+        if (track) {
+          track.style.transform = `translate3d(${pos.trackTranslateX.toFixed(2)}px, 0, 0)`;
+        }
+        head.style.transform = `translate3d(${pos.playheadX.toFixed(2)}px, 6px, 0)`;
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
+    }
+
     head.style.height = `${playheadBox(0, 0, beats, perRow, measureW, renderedMeasureW).h}px`;
     let frame = 0;
     let lastRow = -1;
@@ -167,23 +237,54 @@ export const SheetView = memo(function SheetView({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [bars.length, beats, clock, layout, looping, measureW, perRow, renderedMeasureW, systemH]);
+  }, [
+    bars.length,
+    beats,
+    bottomFlow,
+    bottomGeom.measureW,
+    bottomGeom.measuresPerPage,
+    bottomGeom.scale,
+    bottomGeom.systemH,
+    clock,
+    layout,
+    leanBottom,
+    looping,
+    measureW,
+    perRow,
+    renderedMeasureW,
+    systemH,
+    viewportW,
+  ]);
 
-  const drag = useRef<{ startMin: number; startMax: number; lastMin: number; lastMax: number; moved: boolean } | null>(null);
+  const drag = useRef<{
+    startMin: number;
+    startMax: number;
+    lastMin: number;
+    lastMax: number;
+    clickBeatInBar: number;
+    moved: boolean;
+  } | null>(null);
   const rows: SheetMeasure[][] = [];
   for (let index = 0; index < layout.measures.length; index += perRow) {
     rows.push(layout.measures.slice(index, index + perRow));
   }
 
-  function barRangeFrom(event: { target: EventTarget | null }): { start: number; end: number } | null {
+  function barRangeFrom(event: { target: EventTarget | null }): { start: number; end: number; node: Element } | null {
     const node = (event.target as Element | null)?.closest?.("[data-bar]");
     const rawStart = node?.getAttribute("data-bar");
-    if (rawStart == null) return null;
+    if (!node || rawStart == null) return null;
     const start = Number(rawStart);
     if (!Number.isInteger(start)) return null;
-    const rawEnd = node?.getAttribute("data-bar-end");
+    const rawEnd = node.getAttribute("data-bar-end");
     const end = rawEnd != null && Number.isInteger(Number(rawEnd)) ? Number(rawEnd) : start;
-    return { start, end: Math.max(start, end) };
+    return { start, end: Math.max(start, end), node };
+  }
+
+  function clickBeatFrom(clientX: number, node: Element, barIndex: number): number {
+    const rect = node.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const noteBeats = bars[barIndex]?.notes.map((n) => n.t);
+    return beatInMeasureFromX(localX, rect.width || renderedMeasureW, measureW, beats, noteBeats);
   }
 
   function selectSectionAt(barIndex: number) {
@@ -202,8 +303,9 @@ export const SheetView = memo(function SheetView({
 
   return (
     <div
-      className={`sheet${embedded ? " is-embedded" : ""}${leanBottom ? " is-lean-bottom" : ""}`}
+      className={`sheet${embedded ? " is-embedded" : ""}${leanBottom ? ` is-lean-bottom is-flow-${bottomFlow}` : ""}`}
       data-sheet-form={effectiveForm}
+      data-bottom-flow={leanBottom ? bottomFlow : undefined}
       data-playing-bar={playingBar ?? ""}
     >
       {hideChrome ? null : (
@@ -264,23 +366,85 @@ export const SheetView = memo(function SheetView({
         </div>
       </div>
       )}
+      {leanBottom ? (
+        <div
+          className={`sheet-scroll is-strip is-flow-${bottomFlow}`}
+          ref={scrollRef}
+          data-strip-layout="horizontal"
+        >
+          <div
+            className="sheet-strip-track"
+            ref={stripTrackRef}
+            style={{ width: bottomGeom.trackWidth, height: bottomGeom.systemH }}
+          >
+            {layout.measures.map((measure, index) => {
+              const mStart = measure.source;
+              const mEnd = endBars[index] ?? mStart;
+              const playing = playingBar != null && playingBar >= mStart && playingBar <= mEnd;
+              const showClef =
+                index === 0 || (bottomFlow === "paged" && index % bottomGeom.measuresPerPage === 0);
+              return (
+                <div
+                  key={`${measure.source}-${index}`}
+                  className={`sheet-measure is-strip-measure${playing ? " is-playing" : ""}`}
+                  style={{ width: bottomGeom.measureW, height: bottomGeom.systemH }}
+                  data-bar={mStart}
+                  data-bar-end={mEnd}
+                  data-repeat-start={measure.repeatStart ? "1" : undefined}
+                  data-repeat-end={measure.repeatEnd ? "1" : undefined}
+                  data-repeat-count={measure.repeatCount ?? undefined}
+                >
+                  <Measure
+                    measure={measure}
+                    bar={bars[measure.source]}
+                    caption={captions[index] ?? null}
+                    beats={beats}
+                    measureW={measureW}
+                    renderedMeasureW={bottomGeom.measureW}
+                    renderedSystemH={bottomGeom.systemH}
+                    colored={colored}
+                    colors={colors}
+                    enabled={enabled}
+                    clef={showClef}
+                    experienceMode={experienceMode}
+                    theme={theme}
+                    showSticking={showSticking}
+                    useUniversalStickingNotation={useUniversalStickingNotation}
+                    leftHanded={leftHanded}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <div className="sheet-playhead is-strip" ref={headRef} data-playhead="" />
+        </div>
+      ) : (
       <div
         className="sheet-scroll"
         ref={scrollRef}
         onPointerDown={(event) => {
-          if (leanBottom || event.button !== 0) return;
+          if (event.button !== 0) return;
           const captionNode = (event.target as Element | null)?.closest?.("[data-section-bar]");
           if (captionNode) {
             const bar = Number(captionNode.getAttribute("data-section-bar"));
             if (Number.isInteger(bar)) {
               event.stopPropagation();
+              lastSeekedBarRef.current = null;
               selectSectionAt(bar);
             }
             return;
           }
           const range = barRangeFrom(event);
           if (!range) return;
-          drag.current = { startMin: range.start, startMax: range.end, lastMin: range.start, lastMax: range.end, moved: false };
+          const clickBeatInBar = clickBeatFrom(event.clientX, range.node, range.start);
+          drag.current = {
+            startMin: range.start,
+            startMax: range.end,
+            lastMin: range.start,
+            lastMax: range.end,
+            clickBeatInBar,
+            moved: false,
+          };
         }}
         onPointerMove={(event) => {
           const state = drag.current;
@@ -297,21 +461,39 @@ export const SheetView = memo(function SheetView({
           if (!state) return;
           drag.current = null;
           if (state.moved) {
+            lastSeekedBarRef.current = null;
             const from = Math.min(state.startMin, state.lastMin);
             const to = Math.max(state.startMax, state.lastMax);
             onSelect(from, to);
             onSeek?.(from, true);
+            return;
+          }
+          if (embedded) {
+            onSelect(state.startMin, state.startMax);
+            onSeek?.(state.startMin, true);
+            return;
+          }
+          const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
+          const currentPlayheadBeat =
+            clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
+              ? clock.silentBeforeBeat
+              : rawBeat;
+          const action = decideSheetClickAction({
+            clickedStartBar: state.startMin,
+            clickedEndBar: state.startMax,
+            clickedBeatInBar: state.clickBeatInBar,
+            currentPlayheadBeat,
+            beatsPerBar: beats,
+            lastSeekedBar: lastSeekedBarRef.current,
+            selection,
+          });
+          if (action.kind === "select-bar") {
+            lastSeekedBarRef.current = null;
+            onSelect(action.start, action.end);
+            onSeek?.(action.start, true);
           } else {
-            const alreadySelectedSameBar =
-              selection != null &&
-              Math.min(selection.start, selection.end) === state.startMin &&
-              Math.max(selection.start, selection.end) === state.startMax;
-            if (alreadySelectedSameBar) {
-              onSeek?.(state.startMin, false);
-            } else {
-              onSelect(state.startMin, state.startMax);
-              onSeek?.(state.startMin, true);
-            }
+            lastSeekedBarRef.current = action.bar;
+            onSeek?.(action.bar, false, action.beatInBar);
           }
         }}
         onPointerCancel={() => {
@@ -366,6 +548,7 @@ export const SheetView = memo(function SheetView({
           <div className="sheet-playhead" ref={headRef} data-playhead="" />
         </div>
       </div>
+      )}
     </div>
   );
 });

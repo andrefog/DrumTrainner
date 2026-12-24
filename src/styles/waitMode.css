@@ -2468,6 +2468,53 @@
   color: #86efac;
 }
 
+.wm-hud-call-pill.is-pause {
+  background: color-mix(in srgb, #f59e0b 22%, var(--dt-surface-elevated, var(--panel)));
+  color: #b45309;
+  border: 1.5px solid color-mix(in srgb, #f59e0b 55%, transparent);
+}
+
+[data-color-scheme="dark"].wm-screen .wm-hud-call-pill.is-pause {
+  color: #fde68a;
+}
+
+/* Prominent Listen & Repeat turn banner pinned cleanly at top-center of the rolling stage */
+.wm-call-turn-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-size: clamp(0.84rem, 1.5vw, 0.98rem);
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.wm-call-turn-banner.is-listen {
+  background: rgba(14, 116, 144, 0.92);
+  color: #f0f9ff;
+  border: 2px solid #38bdf8;
+}
+
+.wm-call-turn-banner.is-pause {
+  background: rgba(180, 83, 9, 0.92);
+  color: #fffbeb;
+  border: 2px solid #fbbf24;
+}
+
+.wm-call-turn-banner.is-play {
+  background: rgba(21, 128, 61, 0.94);
+  color: #f0fdf4;
+  border: 2px solid #4ade80;
+}
+
 .wm-hud-tempo-note {
   font-size: 12px;
   font-weight: 800;

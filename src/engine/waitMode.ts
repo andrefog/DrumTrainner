@@ -145,13 +145,27 @@ export type WaitEngineOptions = {
   targetCycles?: number | null;
   /** When true, alternates even listen (guide audio) cycles with odd player turn cycles. */
   callResponse?: boolean;
+  /** Optional pause/rest duration between Listen & Repeat turns. */
+  callResponsePause?: CallResponsePauseId;
+  /** When true, plays guide drum hits during player cycles (used by the Wait Mode sound toggle when no backing audio exists). */
+  guideAudio?: boolean;
   /** Maximum spread (seconds) between pieces of a chord in "together" mode. */
   togetherWindowSec?: number;
   /** Minimum MIDI velocity accepted (filters ultra-low electrical noise). */
   minVelocity?: number;
 };
 
-export type WaitCallPhase = "off" | "listen" | "play";
+export type WaitCallPhase = "off" | "listen" | "pause" | "play";
+
+export type CallResponsePauseId = "none" | "2-beats" | "1-bar";
+
+export const CALL_RESPONSE_PAUSE_IDS: readonly CallResponsePauseId[] = ["none", "2-beats", "1-bar"];
+
+export const CALL_RESPONSE_PAUSE_LABEL: Record<CallResponsePauseId, string> = {
+  none: "Sem pausa",
+  "2-beats": "2 tempos",
+  "1-bar": "1 compasso",
+};
 
 export type WaitGuideHit = {
   whenSec: number;
@@ -216,8 +230,12 @@ export type WaitSnapshot = {
   chordMode: WaitChordMode;
   hitWindowPreset: HitWindowPresetId;
   metronome: boolean;
+  guideAudio: boolean;
   callResponse: boolean;
+  callResponsePause: CallResponsePauseId;
   callPhase: WaitCallPhase;
+  callPauseBeatsLeft: number;
+  callNextTurn: "listen" | "play" | null;
   waitingStepId: number | null;
   armedPieces: readonly PieceId[];
   armedWrongPiece: PieceId | null;
@@ -387,7 +405,9 @@ export class WaitModeEngine {
   private _hitWindowPreset: HitWindowPresetId;
   private _enabledPieces: Set<PieceId>;
   private _metronome: boolean;
+  private _guideAudio: boolean;
   private _callResponse: boolean;
+  private _callResponsePause: CallResponsePauseId;
   private readonly togetherWindowSec: number;
   private readonly minVelocity: number;
 
@@ -455,7 +475,9 @@ export class WaitModeEngine {
     this._countInStyle = options.countInStyle ?? "classic";
     this._hitWindowPreset = options.hitWindowPreset ?? DEFAULT_HIT_WINDOW_PRESET;
     this._metronome = options.metronome ?? false;
+    this._guideAudio = Boolean(options.guideAudio);
     this._callResponse = Boolean(options.callResponse);
+    this._callResponsePause = options.callResponsePause ?? "none";
     this._targetCycles =
       options.targetCycles != null && Number.isFinite(options.targetCycles) && options.targetCycles >= 1
         ? Math.round(options.targetCycles)
@@ -562,13 +584,53 @@ export class WaitModeEngine {
     return this._metronome;
   }
 
+  get guideAudio(): boolean {
+    return this._guideAudio;
+  }
+
   get callResponse(): boolean {
     return this._callResponse;
   }
 
+  get callResponsePause(): CallResponsePauseId {
+    return this._callResponsePause;
+  }
+
+  get callResponsePauseBeats(): number {
+    if (!this._callResponse) return 0;
+    if (this._callResponsePause === "2-beats") return 2;
+    if (this._callResponsePause === "1-bar") return Math.max(1, this.passage.beatsPerBar);
+    return 0;
+  }
+
+  get cycleStrideBeats(): number {
+    return this.passageTotalBeats + this.callResponsePauseBeats;
+  }
+
   get callPhase(): WaitCallPhase {
     if (!this._callResponse) return "off";
-    return this.isListenCycle(this.cycleIndex) ? "listen" : "play";
+    if (this._continuousBeat < 0) return "listen";
+    const stride = this.cycleStrideBeats;
+    const cycle = this.cycleForBeat(this._continuousBeat);
+    const localBeat = this._continuousBeat - cycle * stride;
+    if (this.callResponsePauseBeats > 0 && localBeat >= this.passageTotalBeats - 1e-6) {
+      return "pause";
+    }
+    return this.isListenCycle(cycle) ? "listen" : "play";
+  }
+
+  get callPauseBeatsLeft(): number {
+    if (this.callPhase !== "pause") return 0;
+    const stride = this.cycleStrideBeats;
+    const cycle = this.cycleForBeat(this._continuousBeat);
+    const localBeat = this._continuousBeat - cycle * stride;
+    return Math.max(1, Math.ceil(stride - localBeat - 1e-6));
+  }
+
+  get callNextTurn(): "listen" | "play" | null {
+    if (!this._callResponse) return null;
+    const cycle = this.cycleForBeat(Math.max(0, this._continuousBeat));
+    return this.isListenCycle(cycle) ? "play" : "listen";
   }
 
   private isListenCycle(cycle: number): boolean {
@@ -797,9 +859,39 @@ export class WaitModeEngine {
     this.bump();
   }
 
+  setGuideAudio(on: boolean) {
+    if (this._guideAudio === on) return;
+    this._guideAudio = on;
+    // Avoid dumping already-passed notes when toggling guide audio ON mid-phrase.
+    for (const inst of this._windowInstances) {
+      if (this.isListenCycle(inst.cycle)) continue;
+      inst.guideScheduled = on ? inst.absBeat < this._continuousBeat - 0.05 : false;
+    }
+    this.bump();
+  }
+
+  setCallResponsePause(next: CallResponsePauseId, nowSec?: number) {
+    if (this._callResponsePause === next) return;
+    if (this._status === "playing" && nowSec != null) {
+      this.advance(nowSec);
+    }
+    this._callResponsePause = next;
+    if (this._callResponse) {
+      this._continuousBeat = 0;
+      this._nextMetroBeat = 0;
+      this.resetWindowState();
+    }
+    this.bump();
+  }
+
   setCallResponse(on: boolean, nowSec?: number) {
     if (this._callResponse === on) return;
     this._callResponse = on;
+    if (this._callResponsePause !== "none") {
+      this._continuousBeat = 0;
+      this._nextMetroBeat = 0;
+      this.resetWindowState();
+    }
     if (on) {
       if (this._status === "waiting" && this.isListenCycle(this.cycleIndex)) {
         this._status = "playing";
@@ -868,6 +960,7 @@ export class WaitModeEngine {
       allSteps: this._allSteps,
       instancesByCycle: this._cycles,
       passageTotalBeats: this.passageTotalBeats,
+      cycleStrideBeats: this.cycleStrideBeats,
       beatsPerBar: this.passage.beatsPerBar,
       sourceStartBar: this.passage.sourceStartBar,
       bpm: this._bpm,
@@ -1043,10 +1136,17 @@ export class WaitModeEngine {
       }
     }
 
+    const prevPhase = this.callPhase;
+    const prevPauseLeft = this.callPauseBeatsLeft;
     this._continuousBeat = targetBeat;
 
     const nextProj = this.projectBeat(this._continuousBeat);
-    if (nextProj.cycle !== prevProj.cycle || nextProj.pageIndex !== prevProj.pageIndex) {
+    if (
+      nextProj.cycle !== prevProj.cycle ||
+      nextProj.pageIndex !== prevProj.pageIndex ||
+      this.callPhase !== prevPhase ||
+      this.callPauseBeatsLeft !== prevPauseLeft
+    ) {
       changed = true;
     }
 
@@ -1313,8 +1413,12 @@ export class WaitModeEngine {
       if (this._nextMetroBeat > stopBeat + 1e-4) break;
       const deltaBeats = this._nextMetroBeat - baseBeat;
       const whenSec = Math.max(nowSec, nowSec + deltaBeats * secPerBeat);
-      const localBeat = ((this._nextMetroBeat % this.passageTotalBeats) + this.passageTotalBeats) % this.passageTotalBeats;
-      const accent = localBeat % this.passage.beatsPerBar === 0;
+      const stride = this.cycleStrideBeats;
+      const localBeat = ((this._nextMetroBeat % stride) + stride) % stride;
+      const accent =
+        localBeat < this.passageTotalBeats
+          ? localBeat % this.passage.beatsPerBar === 0
+          : localBeat === this.passageTotalBeats;
       clicks.push({ whenSec, accent, beat: this._nextMetroBeat });
       this._nextMetroBeat += 1;
     }
@@ -1323,11 +1427,12 @@ export class WaitModeEngine {
   }
 
   /**
-   * Collect upcoming Call-and-Response guide drum hits inside `[nowSec, nowSec + lookaheadSec]`
-   * during `listen` (even) cycles on the AudioContext timeline.
+   * Collect upcoming guide drum hits inside `[nowSec, nowSec + lookaheadSec]` on the
+   * AudioContext timeline — during Call-and-Response `listen` cycles, or during play cycles
+   * whenever `guideAudio` is enabled by the Wait Mode sound toggle.
    */
   collectGuideHits(nowSec: number, lookaheadSec: number): WaitGuideHit[] {
-    if (!this._callResponse) return [];
+    if (!this._callResponse && !this._guideAudio) return [];
     if (this._status !== "playing" && this._status !== "counting_in") return [];
 
     const secPerBeat = 60 / this._bpm;
@@ -1341,7 +1446,9 @@ export class WaitModeEngine {
 
     for (const inst of this._windowInstances) {
       if (inst.cycle >= maxCycle) continue;
-      if (!this.isListenCycle(inst.cycle)) continue;
+      const isListen = this.isListenCycle(inst.cycle);
+      const shouldVoice = (this._callResponse && isListen) || (this._guideAudio && !isListen);
+      if (!shouldVoice) continue;
       if (inst.guideScheduled) continue;
       if (inst.absBeat < baseBeat - 0.12) {
         inst.guideScheduled = true;
@@ -1418,8 +1525,12 @@ export class WaitModeEngine {
       chordMode: this._chordMode,
       hitWindowPreset: this._hitWindowPreset,
       metronome: this._metronome,
+      guideAudio: this._guideAudio,
       callResponse: this._callResponse,
+      callResponsePause: this._callResponsePause,
       callPhase: this.callPhase,
+      callPauseBeatsLeft: this.callPauseBeatsLeft,
+      callNextTurn: this.callNextTurn,
       waitingStepId: waitingInst ? waitingInst.step.id : null,
       armedPieces: armedInst ? [...armedInst.step.required] : [],
       armedWrongPiece: this._armedWrongPiece,
@@ -1457,7 +1568,7 @@ export class WaitModeEngine {
 
   private cycleForBeat(beat: number): number {
     if (!(beat > 0)) return 0;
-    return Math.floor(beat / this.passageTotalBeats);
+    return Math.floor(beat / this.cycleStrideBeats);
   }
 
   private projectBeat(continuousBeat: number): {
@@ -1467,8 +1578,9 @@ export class WaitModeEngine {
     pageBeat: number;
   } {
     const safe = Math.max(0, continuousBeat);
+    const stride = this.cycleStrideBeats;
     const cycle = this.cycleForBeat(safe);
-    const localPassageBeat = safe - cycle * this.passageTotalBeats;
+    const localPassageBeat = Math.min(this.passageTotalBeats, safe - cycle * stride);
     let pageIndex = this._pages.length - 1;
     for (let i = 0; i < this._pages.length; i++) {
       const p = this._pages[i];
@@ -1607,7 +1719,7 @@ export class WaitModeEngine {
   }
 
   private materializeCycle(cycle: number) {
-    const baseBeat = cycle * this.passageTotalBeats;
+    const baseBeat = cycle * this.cycleStrideBeats;
     const instances: WaitStepInstance[] = [];
     for (const step of this._allSteps) {
       const instanceId = makeInstanceId(step.id, cycle);
@@ -1796,8 +1908,8 @@ export class WaitModeEngine {
   private maybeEmitCycleReport(cycle: number): boolean {
     const stats = this._cycleStats.get(cycle);
     if (!stats || stats.reported) return false;
-    // Wait until the continuous timeline has crossed the end of `cycle`.
-    const cycleEndBeat = (cycle + 1) * this.passageTotalBeats;
+    // Wait until the continuous timeline has crossed the end of `cycle`'s musical span.
+    const cycleEndBeat = cycle * this.cycleStrideBeats + this.passageTotalBeats;
     if (this._continuousBeat < cycleEndBeat - 1e-6) return false;
 
     if (this.isListenCycle(cycle)) {

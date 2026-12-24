@@ -1,4 +1,6 @@
 import {
+  CALL_RESPONSE_PAUSE_IDS,
+  CALL_RESPONSE_PAUSE_LABEL,
   PRACTICE_START_MODE_HINT,
   PRACTICE_START_MODE_IDS,
   PRACTICE_START_MODE_LABEL,
@@ -7,6 +9,7 @@ import {
   WAIT_CHORD_MODE_LABEL,
   WAIT_DIFFICULTY_IDS,
   WAIT_DIFFICULTY_LABEL,
+  type CallResponsePauseId,
   type PracticeStartMode,
   type WaitChordMode,
   type WaitDifficulty,
@@ -41,6 +44,7 @@ type Props = {
   songAudioEnabled?: boolean;
   onToggleSongAudio?: () => void;
   callResponse?: boolean;
+  callResponsePause?: CallResponsePauseId;
   adaptiveTempo?: boolean;
   difficulty: WaitDifficulty;
   chordMode: WaitChordMode;
@@ -55,6 +59,7 @@ type Props = {
   onBpmReset: () => void;
   onToggleMetronome: () => void;
   onToggleCallResponse?: () => void;
+  onCallResponsePause?: (next: CallResponsePauseId) => void;
   onToggleAdaptiveTempo?: () => void;
   onDifficulty: (next: WaitDifficulty) => void;
   onChordMode: (next: WaitChordMode) => void;
@@ -80,6 +85,7 @@ export function WaitModeHeader({
   songAudioEnabled = false,
   onToggleSongAudio,
   callResponse = false,
+  callResponsePause = "none",
   adaptiveTempo = false,
   difficulty,
   chordMode,
@@ -94,6 +100,7 @@ export function WaitModeHeader({
   onBpmReset,
   onToggleMetronome,
   onToggleCallResponse,
+  onCallResponsePause,
   onToggleAdaptiveTempo,
   onDifficulty,
   onChordMode,
@@ -181,26 +188,29 @@ export function WaitModeHeader({
         {onToggleSongAudio ? (
           <button
             type="button"
-            className={`wm-icon-btn${songAudioEnabled && hasSongAudio ? " is-on" : ""}`}
+            className={`wm-icon-btn${songAudioEnabled ? " is-on" : ""}`}
             aria-label={
               hasSongAudio
                 ? songAudioEnabled
                   ? "Desligar áudio original da música"
                   : "Ligar áudio original da música"
-                : "Áudio original indisponível neste treino"
+                : songAudioEnabled
+                  ? "Desligar áudio guia da bateria"
+                  : "Ligar áudio guia da bateria"
             }
             title={
               hasSongAudio
                 ? songAudioEnabled
                   ? "Áudio original da música (ligado)"
                   : "Áudio original da música (desligado)"
-                : "Áudio original indisponível neste treino"
+                : songAudioEnabled
+                  ? "Áudio guia da bateria (ligado)"
+                  : "Áudio guia da bateria (desligado)"
             }
-            aria-pressed={songAudioEnabled && hasSongAudio}
-            disabled={!hasSongAudio}
+            aria-pressed={songAudioEnabled}
             onClick={onToggleSongAudio}
           >
-            {songAudioEnabled && hasSongAudio ? <SoundIcon /> : <SpeakerOffIcon size={20} />}
+            {songAudioEnabled ? <SoundIcon /> : <SpeakerOffIcon size={20} />}
           </button>
         ) : null}
         {onToggleHands ? (
@@ -252,6 +262,23 @@ export function WaitModeHeader({
                 ⚡ BPM Auto
               </button>
             ) : null}
+          </div>
+        ) : null}
+
+        {callResponse && onCallResponsePause ? (
+          <div className="wm-seg is-call-pause" role="group" aria-label="Pausa entre turnos">
+            {CALL_RESPONSE_PAUSE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={callResponsePause === id ? "is-on" : ""}
+                aria-pressed={callResponsePause === id}
+                title={`Pausa entre demonstração e sua vez: ${CALL_RESPONSE_PAUSE_LABEL[id]}`}
+                onClick={() => onCallResponsePause(id)}
+              >
+                {CALL_RESPONSE_PAUSE_LABEL[id]}
+              </button>
+            ))}
           </div>
         ) : null}
 

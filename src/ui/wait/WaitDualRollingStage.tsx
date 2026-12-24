@@ -407,6 +407,25 @@ export const WaitDualRollingStage = forwardRef<WaitDualRollingHandle, Props>(
           <div className="wm-dual-track-wrap" ref={topWrapRef}>
             <canvas className="wm-rolling-canvas" ref={topCanvasRef} />
 
+            {/* Listen & Repeat prominent turn banner */}
+            {snap.callPhase !== "off" && (snap.status === "playing" || snap.status === "waiting") ? (
+              <div
+                key={`${snap.callPhase}-${snap.callPauseBeatsLeft}`}
+                className={`wm-call-turn-banner is-${snap.callPhase}`}
+                role="status"
+                aria-live="polite"
+                data-call-banner={snap.callPhase}
+              >
+                {snap.callPhase === "listen"
+                  ? "🎧 Minha vez! Ouça e aprenda..."
+                  : snap.callPhase === "pause"
+                    ? snap.callNextTurn === "play"
+                      ? `⏱ Prepare-se! Sua vez em ${snap.callPauseBeatsLeft}...`
+                      : `⏱ Respire! Próxima demonstração em ${snap.callPauseBeatsLeft}...`
+                    : "🥁 Sua vez! Toque agora!"}
+              </div>
+            ) : null}
+
             {/* Count-in visual badge */}
             {snap.status === "counting_in" && snap.countInLabel ? (
               <div className="wm-countin-overlay" role="status" aria-live="assertive">

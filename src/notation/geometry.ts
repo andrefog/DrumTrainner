@@ -95,10 +95,13 @@ export function measuresPerRow(viewportWidth: number, measureW = SHEET_MEASURE_W
   return Math.max(1, Math.floor(viewportWidth / Math.max(1, measureW)));
 }
 
+export const SHEET_NOTE_PAD_L = 36;
+export const SHEET_NOTE_PAD_R = 24;
+
 /** X of a beat inside a measure, in the same space as the noteheads. */
 export function noteX(beat: number, beatsPerBar: number, measureW = SHEET_MEASURE_W): number {
-  const left = 36;
-  const right = measureW - 24;
+  const left = SHEET_NOTE_PAD_L;
+  const right = measureW - SHEET_NOTE_PAD_R;
   const span = Math.max(1, beatsPerBar);
   const clamped = Math.min(span, Math.max(0, beat));
   return left + (clamped / span) * (right - left);

@@ -5,7 +5,13 @@ import type { Synth } from "../audio/Synth";
 import { GameEngine } from "../engine/GameEngine";
 import { ScoreLoop } from "../score/ScoreLoop";
 import type { Score } from "../types/score";
-import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "./sheetSeek";
+import {
+  beatForSheetBar,
+  beatInMeasureFromX,
+  decideSheetClickAction,
+  loopSpanForBars,
+  shouldDisableLoopOnSeek,
+} from "./sheetSeek";
 
 function makeMultiBarScore(barCount: number): Score {
   return {
@@ -168,5 +174,60 @@ describe("sheetSeek helpers", () => {
     });
     expect(plan.offsetSec).toBe(20); // bar 10 in audio file, not bar 8 (16s)
     expect(plan.when).toBe(14);      // starts 4s later when count-in finishes
+  });
+
+  it("moves playhead on 1st click without selecting bar, selects bar on 2nd click in same bar, and deselects on 3rd", () => {
+    // 1st click on bar 3 while playhead is at bar 0 -> seek ONLY (no selection)
+    const first = decideSheetClickAction({
+      clickedStartBar: 3,
+      clickedEndBar: 3,
+      clickedBeatInBar: 1.5,
+      currentPlayheadBeat: 0,
+      beatsPerBar: 4,
+      lastSeekedBar: null,
+      selection: null,
+    });
+    expect(first).toEqual({ kind: "seek", bar: 3, beatInBar: 1.5, keepSelection: false });
+
+    // 2nd click on bar 3 now that playhead sits in bar 3 -> select bar 3
+    const second = decideSheetClickAction({
+      clickedStartBar: 3,
+      clickedEndBar: 3,
+      clickedBeatInBar: 2,
+      currentPlayheadBeat: 13.5,
+      beatsPerBar: 4,
+      lastSeekedBar: 3,
+      selection: null,
+    });
+    expect(second).toEqual({ kind: "select-bar", start: 3, end: 3 });
+
+    // 3rd click on already-selected bar 3 -> deselect and seek
+    const third = decideSheetClickAction({
+      clickedStartBar: 3,
+      clickedEndBar: 3,
+      clickedBeatInBar: 0.5,
+      currentPlayheadBeat: 12,
+      beatsPerBar: 4,
+      lastSeekedBar: null,
+      selection: { start: 3, end: 3 },
+    });
+    expect(third).toEqual({ kind: "seek", bar: 3, beatInBar: 0.5, keepSelection: false });
+
+    // Initial click on bar 0 at beat 0 still seeks without immediately locking bar 0
+    const initialBar0 = decideSheetClickAction({
+      clickedStartBar: 0,
+      clickedEndBar: 0,
+      clickedBeatInBar: 2,
+      currentPlayheadBeat: 0,
+      beatsPerBar: 4,
+      lastSeekedBar: null,
+      selection: null,
+    });
+    expect(initialBar0).toEqual({ kind: "seek", bar: 0, beatInBar: 2, keepSelection: false });
+  });
+
+  it("maps measure click X to nearest note beat when within tap tolerance", () => {
+    const snapped = beatInMeasureFromX(115, 220, 220, 4, [0, 1, 2, 3]);
+    expect(snapped).toBe(2);
   });
 });

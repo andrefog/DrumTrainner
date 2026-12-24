@@ -720,6 +720,8 @@ export function Shell() {
           sheetForm={ui.sheetForm}
           sheetDock={ui.sheetDock}
           onSheetDock={ui.setSheetDock}
+          bottomSheetFlow={ui.bottomSheetFlow}
+          onBottomSheetFlow={ui.setBottomSheetFlow}
           colors={colors}
           covered={topRoute.kind !== "game" && topRoute.kind !== "game-wait"}
           controlledWaitPassage={topRoute.kind === "game-wait" ? topRoute.passage : null}

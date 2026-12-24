@@ -180,6 +180,7 @@
 
 .studio-btn.studio-icon-btn,
 .icon-action-btn {
+  position: relative;
   width: 44px;
   min-width: 44px;
   height: 44px;
@@ -189,6 +190,26 @@
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
+}
+
+.studio-loop-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--dt-bg-app, #0f172a);
+  color: var(--dt-brand-primary, #38bdf8);
+  border: 1.5px solid currentColor;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .studio-error,
