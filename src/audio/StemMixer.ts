@@ -171,9 +171,14 @@ export class StemMixer {
   }
 
   setSuspended(on: boolean) {
+    const prev = this.router.suspended;
     this.router.setSuspended(on);
-    if (on) this.stopSources();
     this.applyMaster();
+    if (on) {
+      this.stopSources();
+    } else if (prev && this.clock.playing && !this.clock.paused) {
+      this.syncToTransport();
+    }
   }
 
   setSilenced(on: boolean) {

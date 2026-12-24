@@ -1612,12 +1612,18 @@ html, body, #root {
   border-radius: inherit;
   overflow: hidden;
 }
-.sheet-bottom-to-side-btn {
+.sheet-bottom-dock-controls {
   position: absolute;
   top: 0;
   right: 16px;
   transform: translateY(-50%);
   z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-bottom-to-side-btn,
+.sheet-bottom-flow-btn {
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -1634,11 +1640,46 @@ html, body, #root {
   touch-action: manipulation;
   user-select: none;
 }
-.sheet-bottom-to-side-btn:active {
-  transform: translateY(calc(-50% + 1px)) scale(0.96);
+.sheet-bottom-flow-btn.is-on {
+  background: var(--dt-ctrl-tab-active-bg, var(--accent));
+  color: var(--dt-ctrl-tab-active-text, #ffffff);
+  border-color: transparent;
 }
-.sheet.is-lean-bottom .sheet-scroll {
-  padding-top: 6px;
+.sheet-bottom-to-side-btn:active,
+.sheet-bottom-flow-btn:active {
+  transform: scale(0.95);
+}
+.sheet.is-lean-bottom .sheet-scroll,
+.sheet-scroll.is-strip {
+  position: relative;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  padding: 2px 0 0;
+  display: flex;
+  align-items: center;
+}
+.sheet-strip-track {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex: 0 0 auto;
+  will-change: transform;
+}
+.sheet-measure.is-strip-measure {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.sheet-playhead.is-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--playhead, #22d3ee) 60%, transparent);
 }
 .stage-split[data-pane="sheet"] { grid-template-columns: 1fr; }
 .stage-split[data-pane="sheet"] .highway-pane { display: none; }

@@ -366,8 +366,30 @@ describe("Top-bar staff visibility icon, bottom sheet layout, and WaitMode icon-
       />,
     );
     expect(bottomHtml).toContain("is-lean-bottom");
+    expect(bottomHtml).toContain('data-strip-layout="horizontal"');
+    expect(bottomHtml).toContain("sheet-strip-track");
     expect(bottomHtml).not.toContain("Partitura compacta");
     expect(bottomHtml).not.toContain("Treinar");
+
+    const bottomPagedHtml = renderToStaticMarkup(
+      <SheetView
+        score={null}
+        form="compact"
+        colored
+        colors={DEFAULT_COLORS}
+        enabledPieces={[]}
+        looping={false}
+        clock={{ currentBeat: () => 0, beatsPerBar: 4 }}
+        selection={null}
+        collapseLabel="Recolher partitura"
+        leanBottom
+        bottomFlow="paged"
+        onForm={() => {}}
+        onSelect={() => {}}
+        onCollapse={() => {}}
+      />,
+    );
+    expect(bottomPagedHtml).toContain('data-bottom-flow="paged"');
 
     const budgetBottom = computeViewportLayoutBudget({
       width: 1280,
@@ -414,5 +436,41 @@ describe("Top-bar staff visibility icon, bottom sheet layout, and WaitMode icon-
     expect(html).toContain('aria-label="Editar no Estúdio"');
     expect(html).toContain('title="Editar no Estúdio"');
     expect(html).not.toContain(">Editar no Estúdio<");
+
+    // Sound toggle stays clickable even when there is no original song audio (uses guide drum fallback)
+    const chartOnlyHeader = renderToStaticMarkup(
+      <WaitModeHeader
+        title="Lição"
+        barRangeLabel="Comp. 1–2"
+        status="playing"
+        bpm={90}
+        metronome
+        hasSongAudio={false}
+        songAudioEnabled={false}
+        onToggleSongAudio={() => {}}
+        callResponse
+        callResponsePause="2-beats"
+        onCallResponsePause={() => {}}
+        difficulty="full"
+        chordMode="together"
+        startMode="count-in"
+        noteStyle="instruments"
+        theme="studio-dark"
+        onBack={() => {}}
+        onTogglePlay={() => {}}
+        onRestart={() => {}}
+        onBpmDelta={() => {}}
+        onBpmReset={() => {}}
+        onToggleMetronome={() => {}}
+        onDifficulty={() => {}}
+        onChordMode={() => {}}
+        onStartMode={() => {}}
+        onNoteStyle={() => {}}
+      />,
+    );
+    expect(chartOnlyHeader).toContain('aria-label="Ligar áudio guia da bateria"');
+    expect(chartOnlyHeader).not.toContain("disabled");
+    expect(chartOnlyHeader).toContain("Pausa entre turnos");
+    expect(chartOnlyHeader).toContain("2 tempos");
   });
 });

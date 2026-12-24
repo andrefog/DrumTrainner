@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addNote } from "./editorOps";
-import { buildPreviewHits, collectLoopWindowHits } from "./playback";
+import { buildPreviewHits, collectLinearWindowHits, collectLoopWindowHits, nextStudioLoopMode } from "./playback";
 import { emptyChart } from "./types";
 
 describe("StudioPreview seamless lookahead loop scheduling", () => {
@@ -60,6 +60,23 @@ describe("StudioPreview seamless lookahead loop scheduling", () => {
     expect(due.map((item) => ({ piece: item.hit.piece, unrolledBeat: item.unrolledBeat }))).toEqual([
       { piece: "hihat_closed", unrolledBeat: 7 },
       { piece: "crash", unrolledBeat: 8 },
+    ]);
+  });
+
+  it("cycles Spotify-style 3-state loop mode (off -> all -> bar -> off) and stops linearly when off", () => {
+    expect(nextStudioLoopMode("off")).toBe("all");
+    expect(nextStudioLoopMode("all")).toBe("bar");
+    expect(nextStudioLoopMode("bar")).toBe("off");
+
+    let chart = emptyChart("Linear Stop");
+    chart = addNote(chart, 0, 0, "kick", 110);
+    chart = addNote(chart, 0, 12, "snare", 105);
+    const hits = buildPreviewHits(chart, null);
+
+    // Crossing beat 4.0 in linear (loop off) mode must NOT wrap back to beat 0
+    const tail = collectLinearWindowHits(hits, 4, 2.5, 4.5);
+    expect(tail.map((item) => ({ piece: item.hit.piece, beat: item.unrolledBeat }))).toEqual([
+      { piece: "snare", beat: 3 },
     ]);
   });
 });

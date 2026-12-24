@@ -29,7 +29,7 @@ import {
 } from "../render/arcadePads";
 import { scoreById } from "../score/catalog";
 import { shouldBoostFinalBossRockMood } from "../score/finalBoss";
-import { overlayAnchor, type LaneLayoutMode, type NoteStyle, type SheetDockPosition, type SheetFormPref } from "../prefs/uiPrefs";
+import { overlayAnchor, type BottomSheetFlow, type LaneLayoutMode, type NoteStyle, type SheetDockPosition, type SheetFormPref } from "../prefs/uiPrefs";
 import { themeHasAnimations, type ExperienceMode, type ThemeId } from "../theme/themes";
 import type { PieceId, VisualMode } from "../types/score";
 import { useMascotMood } from "./mascot/useMascotMood";
@@ -42,7 +42,7 @@ import { PerspectiveArcadePadsSvg } from "./PerspectiveArcadePadsSvg";
 import { PieceFooter } from "./PieceFooter";
 import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
-import { StaffPanelIcon } from "./toolIcons";
+import { PagedStaffIcon, RollingStaffIcon, StaffPanelIcon } from "./toolIcons";
 import { SeparationProgressBalloon } from "./SeparationProgressBalloon";
 import { SheetView } from "./SheetView";
 import { ToastMessage } from "./ToastMessage";
@@ -69,6 +69,8 @@ export function GameScreen({
   sheetForm,
   sheetDock = "side",
   onSheetDock,
+  bottomSheetFlow = "rolling",
+  onBottomSheetFlow,
   colors,
   covered,
   onMenu,
@@ -109,6 +111,8 @@ export function GameScreen({
   sheetForm: SheetFormPref;
   sheetDock?: SheetDockPosition;
   onSheetDock?: (dock: SheetDockPosition) => void;
+  bottomSheetFlow?: BottomSheetFlow;
+  onBottomSheetFlow?: (flow: BottomSheetFlow) => void;
   colors: PieceColors;
   covered: boolean;
   onMenu: () => void;
@@ -375,10 +379,11 @@ export function GameScreen({
     t.setLoopError("");
   }, [beats, engine, hasAudio, songBpm, songKey]);
 
-  const onSeekBar = useCallback((bar: number, keepSelection = false) => {
+  const onSeekBar = useCallback((bar: number, keepSelection = false, beatInBar?: number) => {
     const { trainer: t } = latestRef.current;
+    const targetBeat = beatForSheetBar(bar, beats) + (beatInBar ?? 0);
     if (!keepSelection) {
-      const targetSec = engine.clock.audioTimeForBeat(beatForSheetBar(bar, beats));
+      const targetSec = engine.clock.audioTimeForBeat(targetBeat);
       if (shouldDisableLoopOnSeek(t.loop, targetSec)) {
         t.applyLoop(clearLoop());
         setBars(null);
@@ -387,7 +392,7 @@ export function GameScreen({
         setBars(null);
       }
     }
-    engine.seekToBar(bar);
+    engine.seekToBeat(targetBeat);
   }, [beats, engine]);
 
   const handlePadClick = useCallback((pieceId: PieceId) => {
@@ -780,16 +785,41 @@ export function GameScreen({
           ) : null}
         </section>
         <section className={`sheet-pane${sheetInBottom ? " is-bottom" : ""}`} aria-label="Partitura">
-          {sheetInBottom && onSheetDock ? (
-            <button
-              type="button"
-              className="sheet-bottom-to-side-btn round-btn"
-              aria-label="Mover partitura para a lateral"
-              title="Mover partitura para a lateral"
-              onClick={() => onSheetDock("side")}
-            >
-              <StaffPanelIcon />
-            </button>
+          {sheetInBottom && (onSheetDock || onBottomSheetFlow) ? (
+            <div className="sheet-bottom-dock-controls" role="group" aria-label="Controles da partitura inferior">
+              {onBottomSheetFlow ? (
+                <button
+                  type="button"
+                  className={`sheet-bottom-flow-btn round-btn${bottomSheetFlow === "rolling" ? " is-on" : ""}`}
+                  data-bottom-sheet-flow={bottomSheetFlow}
+                  aria-pressed={bottomSheetFlow === "rolling"}
+                  aria-label={
+                    bottomSheetFlow === "rolling"
+                      ? "Partitura rolante contínua (trocar para por linha fixa)"
+                      : "Partitura fixa por linha (trocar para rolante contínua)"
+                  }
+                  title={
+                    bottomSheetFlow === "rolling"
+                      ? "Rolando (contínuo) — clique para Por linha"
+                      : "Por linha (fixa) — clique para Rolando"
+                  }
+                  onClick={() => onBottomSheetFlow(bottomSheetFlow === "rolling" ? "paged" : "rolling")}
+                >
+                  {bottomSheetFlow === "rolling" ? <RollingStaffIcon /> : <PagedStaffIcon />}
+                </button>
+              ) : null}
+              {onSheetDock ? (
+                <button
+                  type="button"
+                  className="sheet-bottom-to-side-btn round-btn"
+                  aria-label="Mover partitura para a lateral"
+                  title="Mover partitura para a lateral"
+                  onClick={() => onSheetDock("side")}
+                >
+                  <StaffPanelIcon />
+                </button>
+              ) : null}
+            </div>
           ) : null}
           <SheetView
             score={sheetScore}
@@ -810,6 +840,7 @@ export function GameScreen({
             onEditInStudio={canForkCopy && (onEditInStudio || onForkCopy) ? handleTopBarForkCopy : undefined}
             onDockBottom={onSheetDock && trainer.mode !== "staff" ? () => onSheetDock("bottom") : undefined}
             leanBottom={sheetInBottom}
+            bottomFlow={bottomSheetFlow}
             onForm={onSheetForm}
             onSelect={onBars}
             onSeek={onSeekBar}

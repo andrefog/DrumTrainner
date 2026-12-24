@@ -275,17 +275,24 @@ export function useTrainer() {
   const guidePlanRef = useRef<(on: boolean, mix: TrackMix) => void>(() => {});
   guidePlanRef.current = (on: boolean, mix: TrackMix) => {
     const inMidi = modeRef.current === "none";
+    const bed = currentBed();
+    const separatedStems = bed === "separated";
+    const partialKit = stemsReadyRef.current && !isFullKit(piecesRef.current);
+    const drumsChannelAudible = inMidi
+      ? !allMidiDrumsMuted(midiDrumMixRef.current, buildMidiDrumGroups(currentChartNotes()))
+      : separatedStems
+        ? on && isAudible(mix, DRUM_TRACK_ID)
+        : !mix.muted.song;
+
     const plan = guideDrumPlan({
-      guide: on,
-      bed: currentBed(),
-      kitSuspended: stemsReadyRef.current && !isFullKit(piecesRef.current),
+      guide: separatedStems ? drumsChannelAudible : on,
+      bed,
+      kitSuspended: partialKit,
     });
     pushMix(mix);
     if (inMidi) {
-      const groups = buildMidiDrumGroups(currentChartNotes());
-      const drumsOn = !allMidiDrumsMuted(midiDrumMixRef.current, groups);
       engine.setMidiDrumMix(midiDrumMixRef.current);
-      engine.clock.setGuide(drumsOn);
+      engine.clock.setGuide(drumsChannelAudible);
     } else {
       engine.setMidiDrumMix(null);
       engine.clock.setGuide(plan.midiGuide);
@@ -294,7 +301,11 @@ export function useTrainer() {
       engine.setStemMuted("drums", plan.stemMuted);
       if (!plan.stemMuted) engine.setStemVolume("drums", trackVolumesRef.current[DRUM_TRACK_ID] ?? 0.7);
     }
-    engine.syncAudible(piecesRef.current, stemsReadyRef.current);
+    const choice = engine.syncAudible(piecesRef.current, stemsReadyRef.current, {
+      separatedStems,
+      drumsChannelOn: drumsChannelAudible,
+    });
+    setKitWarning(choice.warn);
     setGuideNotice(inMidi ? false : plan.offerSeparation);
   };
 
@@ -341,7 +352,6 @@ export function useTrainer() {
     piecesRef.current = next;
     setActivePieces(next);
     engine.setActivePieces(next);
-    setKitWarning(engine.syncAudible(next, stemsReadyRef.current).warn);
     guidePlanRef.current(guideRef.current, mixRef.current);
   }, [engine]);
 
@@ -881,7 +891,10 @@ export function useTrainer() {
     setGuide(drumsOn);
     engine.setMidiDrumMix(next);
     engine.clock.setGuide(drumsOn);
-    engine.syncAudible(piecesRef.current, stemsReadyRef.current);
+    engine.syncAudible(piecesRef.current, stemsReadyRef.current, {
+      separatedStems: false,
+      drumsChannelOn: drumsOn,
+    });
   }
 
   function toggleMidiDrumGroup(groupId: MidiDrumGroupId) {
@@ -1006,7 +1019,10 @@ export function useTrainer() {
       bump();
     });
     setBpm(targetBpm);
-    engine.syncAudible(activePieces, false);
+    engine.syncAudible(activePieces, false, {
+      separatedStems: false,
+      drumsChannelOn: drumsOn,
+    });
   }
 
   async function loadBacking(file: File) {
@@ -1038,7 +1054,6 @@ export function useTrainer() {
       setGuide(false);
       applyListenEngine("song", mix);
       guidePlanRef.current(false, mix);
-      setKitWarning(engine.syncAudible(piecesRef.current, true).warn);
       void refreshCurrentCheckpoint(gen, file);
     } catch (caught) {
       setAudioError(caught instanceof Error ? caught.message : "Não consegui abrir esse áudio.");

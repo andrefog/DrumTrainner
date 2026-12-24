@@ -11,6 +11,15 @@ import type { SongChart } from "./types";
 
 type Hit = PreviewHit & { piece: PieceId };
 
+export type StudioLoopMode = "off" | "all" | "bar";
+
+/** Spotify-style 3-state loop cycle: off -> full groove/song -> single bar -> off. */
+export function nextStudioLoopMode(current: StudioLoopMode): StudioLoopMode {
+  if (current === "off") return "all";
+  if (current === "all") return "bar";
+  return "off";
+}
+
 export type ScheduledLoopHit = {
   hit: Hit;
   unrolledBeat: number;
@@ -64,11 +73,33 @@ export function collectLoopWindowHits(
 }
 
 /**
+ * Pure lookahead window collector for linear (non-looping) playback.
+ * Emits hits strictly inside `(afterBeat, min(upToBeat, endBeat)]` without wrapping.
+ */
+export function collectLinearWindowHits(
+  hits: readonly Hit[],
+  endBeat: number,
+  afterBeat: number,
+  upToBeat: number,
+): ScheduledLoopHit[] {
+  if (hits.length === 0 || upToBeat <= afterBeat) return [];
+  const cap = Math.min(upToBeat, endBeat - 1e-6);
+  const out: ScheduledLoopHit[] = [];
+  for (let i = 0; i < hits.length; i += 1) {
+    const hit = hits[i]!;
+    if (hit.beat > afterBeat + 1e-6 && hit.beat <= cap + 1e-6) {
+      out.push({ hit, unrolledBeat: hit.beat });
+    }
+  }
+  return out;
+}
+
+/**
  * Studio audition. Musical time comes strictly from `AudioContext.currentTime`.
- * Uses continuous unrolled loop spans on `AudioClock` plus a lookahead scheduler
- * (`LOOKAHEAD_S`) so hits at beat 0 of the next cycle are pre-scheduled BEFORE
- * the previous cycle finishes — zero gap, zero stop/restart stutter, and zero
- * buffer reloads across loop boundaries.
+ * Supports 3 Spotify-style loop modes:
+ * - `"off"`: linear playback from the current beat to the end of the composition, then stops cleanly.
+ * - `"all"`: continuous unrolled lookahead loop across the full groove/composition.
+ * - `"bar"`: continuous unrolled lookahead loop across the active bar only.
  */
 export class StudioPreview {
   readonly clock = new AudioClock();
@@ -76,8 +107,10 @@ export class StudioPreview {
   private readonly synth: Synth;
   private readonly unsubAudio: () => void;
   private hits: Hit[] = [];
+  private loopMode: StudioLoopMode = "off";
   private loopStartBeat = 0;
   private loopEndBeat = 4;
+  private songEndBeat = 4;
   private scheduledUpToBeat = -Infinity;
   private loopBar: number | null = null;
   private hearAudio = true;
@@ -103,8 +136,13 @@ export class StudioPreview {
     this.clock.metronome = on;
   }
 
+  setLoopMode(mode: StudioLoopMode, activeBar = 0) {
+    this.loopMode = mode;
+    this.loopBar = mode === "bar" ? Math.max(0, Math.floor(activeBar)) : null;
+  }
+
   setLoopBar(bar: number | null) {
-    this.loopBar = bar;
+    this.setLoopMode(bar != null ? "bar" : "all", bar ?? 0);
   }
 
   setHearAudio(on: boolean) {
@@ -122,26 +160,32 @@ export class StudioPreview {
     const prevProjected = this.clock.projectedBeat(live ? this.clock.currentBeat() : this.clock.pausedBeats);
     const prevSpanStart = this.loopStartBeat;
     const prevSpanEnd = this.loopEndBeat;
+    const prevLoopActive = this.clock.loopBeatSpan != null;
 
     this.clock.bpm = chart.bpm;
     this.clock.beatsPerBar = beatsForBar(chart, 0);
     this.clock.setTransport(null);
-    this.hits = buildPreviewHits(chart, this.loopBar);
+    this.songEndBeat = Math.max(0.25, songDurationBeats(chart));
+    this.hits = buildPreviewHits(chart, this.loopMode === "bar" ? this.loopBar : null);
 
-    if (this.loopBar != null) {
+    if (this.loopMode === "bar" && this.loopBar != null) {
       const start = absoluteBeatAt(chart, this.loopBar, 0);
       this.loopStartBeat = start;
       this.loopEndBeat = start + Math.max(0.25, beatsForBar(chart, this.loopBar));
     } else {
       this.loopStartBeat = 0;
-      this.loopEndBeat = Math.max(0.25, songDurationBeats(chart));
+      this.loopEndBeat = this.songEndBeat;
     }
 
+    const nextLoopActive = this.loopMode !== "off";
     const spanChanged =
+      prevLoopActive !== nextLoopActive ||
       Math.abs(prevSpanStart - this.loopStartBeat) > 1e-4 ||
       Math.abs(prevSpanEnd - this.loopEndBeat) > 1e-4;
 
-    this.clock.setLoopBeatSpan({ startBeat: this.loopStartBeat, endBeat: this.loopEndBeat });
+    this.clock.setLoopBeatSpan(
+      nextLoopActive ? { startBeat: this.loopStartBeat, endBeat: this.loopEndBeat } : null,
+    );
 
     if (live) {
       if (spanChanged) {
@@ -153,7 +197,6 @@ export class StudioPreview {
         this.scheduledUpToBeat = clamped - 1e-4;
       } else {
         const nowBeat = this.clock.currentBeat();
-        // Keep monotonic cursor intact so already-scheduled hits don't double-fire on live note edits.
         if (!Number.isFinite(this.scheduledUpToBeat) || this.scheduledUpToBeat < nowBeat - 1) {
           this.scheduledUpToBeat = nowBeat - 1e-4;
         }
@@ -188,7 +231,6 @@ export class StudioPreview {
     this.scheduledUpToBeat = startAt - 1e-4;
     const ok = await this.clock.play();
     if (!ok) return false;
-    // Immediately schedule the first lookahead window so beat 0 triggers cleanly on start.
     this.schedule();
     this.startBacking();
     return true;
@@ -200,7 +242,7 @@ export class StudioPreview {
     this.scheduledUpToBeat = this.loopStartBeat - 1e-4;
   }
 
-  /** Visual playhead beat projected cleanly inside the active loop span `[loopStartBeat, loopEndBeat)`. */
+  /** Visual playhead beat projected cleanly inside the active span. */
   beat(): number {
     return this.clock.projectedBeat(this.clock.currentBeat());
   }
@@ -219,6 +261,14 @@ export class StudioPreview {
     const now = this.clock.now();
     const horizon = now + LOOKAHEAD_S;
     const currentBeat = this.clock.currentBeat();
+
+    if (this.loopMode === "off" && currentBeat >= this.songEndBeat - 1e-4) {
+      this.stop();
+      this.clock.pausedBeats = 0;
+      this.onEnded?.();
+      return;
+    }
+
     const currentMusicalSec = this.clock.audioTimeForBeat(currentBeat);
     const horizonBeat = this.clock.beatForAudioTime(currentMusicalSec + (horizon - now));
 
@@ -228,13 +278,16 @@ export class StudioPreview {
 
     if (horizonBeat <= fromBeat + 1e-6) return;
 
-    const due = collectLoopWindowHits(
-      this.hits,
-      this.loopStartBeat,
-      this.loopEndBeat,
-      fromBeat,
-      horizonBeat,
-    );
+    const due =
+      this.loopMode === "off"
+        ? collectLinearWindowHits(this.hits, this.songEndBeat, fromBeat, horizonBeat)
+        : collectLoopWindowHits(
+            this.hits,
+            this.loopStartBeat,
+            this.loopEndBeat,
+            fromBeat,
+            horizonBeat,
+          );
 
     for (let i = 0; i < due.length; i += 1) {
       const { hit, unrolledBeat } = due[i]!;
@@ -277,7 +330,7 @@ export class StudioPreview {
     if (offset >= this.backingBuffer.duration) return;
     const source = ctx.createBufferSource();
     source.buffer = this.backingBuffer;
-    const loopFile = this.clock.loopFileSpan();
+    const loopFile = this.loopMode !== "off" ? this.clock.loopFileSpan() : null;
     if (loopFile && loopFile.b > loopFile.a + 0.05 && loopFile.a < this.backingBuffer.duration) {
       source.loop = true;
       source.loopStart = loopFile.a;

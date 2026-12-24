@@ -61,7 +61,7 @@ import {
   type UnsavedLeaveChoice,
 } from "./editorReturn";
 import { CopyWarningBadge } from "./CopyWarningBadge";
-import { StudioPreview } from "./playback";
+import { StudioPreview, nextStudioLoopMode, type StudioLoopMode } from "./playback";
 import { quantizeRecordedHits, type RecordedHit } from "./recording";
 import { forkBannerText, type EditorSession } from "./session";
 import { barAtAbsoluteBeat, beatsForBar, bpmForBar, meterForBar, stepsForBar, subdivisionForBar } from "./timing";
@@ -140,7 +140,7 @@ export function SongEditor({
   );
   const [dynamicsBrush, setDynamicsBrush] = useState(false);
   const [tool, setTool] = useState<Tool>("note");
-  const [loopBar, setLoopBar] = useState(false);
+  const [loopMode, setLoopMode] = useState<StudioLoopMode>("off");
   const [metronome, setMetronome] = useState(true);
   const [countIn, setCountIn] = useState(true);
   const [hearAudio, setHearAudio] = useState(true);
@@ -235,9 +235,9 @@ export function SongEditor({
     if (!preview) return;
     preview.setMetronome(metronome);
     preview.setHearAudio(hearAudio);
-    preview.setLoopBar(loopBar ? activeBar : null);
+    preview.setLoopMode(loopMode, activeBar);
     void preview.loadChart(chart);
-  }, [chart, metronome, hearAudio, loopBar, activeBar]);
+  }, [chart, metronome, hearAudio, loopMode, activeBar]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -530,13 +530,31 @@ export function SongEditor({
           </button>
           <button
             type="button"
-            className={`studio-btn studio-icon-btn${loopBar ? " is-on" : ""}`}
-            aria-label={loopBar ? "Loop: este compasso" : "Loop: música toda"}
-            title={loopBar ? "Loop: este compasso" : "Loop: música toda"}
-            aria-pressed={loopBar}
-            onClick={() => setLoopBar((value) => !value)}
+            className={`studio-btn studio-icon-btn studio-loop-btn${loopMode !== "off" ? " is-on" : ""}${loopMode === "bar" ? " is-loop-one" : ""}`}
+            data-loop-mode={loopMode}
+            aria-label={
+              loopMode === "off"
+                ? "Loop desligado (clique para repetir o groove inteiro)"
+                : loopMode === "all"
+                  ? "Loop: groove inteiro (clique para repetir 1 compasso)"
+                  : "Loop: 1 compasso (clique para desligar)"
+            }
+            title={
+              loopMode === "off"
+                ? "Loop desligado"
+                : loopMode === "all"
+                  ? "Loop: groove inteiro"
+                  : "Loop: 1 compasso"
+            }
+            aria-pressed={loopMode !== "off"}
+            onClick={() => setLoopMode((current) => nextStudioLoopMode(current))}
           >
             <LoopIcon size={18} />
+            {loopMode === "bar" ? (
+              <span className="studio-loop-badge" aria-hidden="true">
+                1
+              </span>
+            ) : null}
           </button>
           <button
             type="button"
@@ -733,7 +751,7 @@ export function SongEditor({
             colored={colored}
             colors={colors}
             enabledPieces={STUDIO_VOICES}
-            looping={loopBar}
+            looping={loopMode !== "off"}
             clock={previewClock ?? { currentBeat: () => 0, beatsPerBar: beats }}
             selection={{ start: activeBar, end: activeBar }}
             collapseLabel="Partitura"
