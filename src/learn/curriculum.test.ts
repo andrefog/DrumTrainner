@@ -3,6 +3,7 @@ import { createExercise } from "../editor/templates";
 import { inferBarCount } from "../editor/meter";
 import { COPY } from "./copy";
 import { lessonMeter, lessonScore, lessonSong, songFromPatterns } from "./chart";
+import { ENCHOR_PEGADA_IDS, getEnchorPegadaOverride } from "./enchorPegadas";
 import { quartersPerBar } from "../song/time";
 import { STARTER_CURRICULUM } from "./content";
 import { curriculumIssues, isLessonUnlocked, isUnitUnlocked, lessonById, loadCurriculum } from "./curriculum";
@@ -153,82 +154,55 @@ describe("generated lesson charts", () => {
     expect(quarters("pegada-back-in-black", "hihat_closed").length).toBeGreaterThan(0);
     expect(lessonById(STARTER_CURRICULUM, "pegada-back-in-black")?.bpmTarget).toBe(94);
     expect(quarters("pegada-seven-nation-army", "kick")).toEqual([0, 1, 2, 3]);
-    expect(quarters("pegada-seven-nation-army", "tom_floor")).toEqual([0, 1, 2, 3]);
-    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada")!).notes.filter((note) => note.graceHand === "R")).toHaveLength(4);
+    expect(quarters("pegada-seven-nation-army", "tom_mid")).toEqual([0, 1, 2, 3]);
+    expect(quarters("pegada-teen-spirit-entrada", "snare")).toEqual([0, 1, 2, 3]);
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-levada")!).notes.some((note) => note.piece === "hihat_open")).toBe(
       true,
     );
-    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-creep")!).notes.some((note) => note.piece === "crash")).toBe(true);
-    expect(quarters("pegada-enter-sandman", "tom_floor").length).toBeGreaterThanOrEqual(8);
-    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-walk-this-way")!).notes.some((note) => note.piece === "hihat_open")).toBe(true);
-    expect(quarters("pegada-everlong", "hihat_closed").length).toBeGreaterThanOrEqual(16);
+    expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-creep")!).notes.some((note) => note.piece === "ride")).toBe(true);
+    expect(quarters("pegada-enter-sandman", "tom_floor").length).toBeGreaterThanOrEqual(7);
+    expect(quarters("pegada-walk-this-way", "snare")).toEqual([1, 3]);
+    expect(quarters("pegada-everlong", "hihat_closed").length).toBeGreaterThanOrEqual(12);
     expect(lessonById(STARTER_CURRICULUM, "pegada-you-could-be-mine")?.bpmTarget).toBe(152);
-    expect(quarters("pegada-come-together", "ride")).toEqual([0, 0.5]);
+    expect(quarters("pegada-come-together", "tom_mid").length).toBeGreaterThanOrEqual(6);
     expect(quarters("pegada-sunday-bloody-sunday", "kick")).toEqual([0, 1, 2, 3]);
     expect(quarters("pegada-superstition", "kick")).toEqual([0, 1, 2, 3]);
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-rosanna")!).notes.some((note) => note.piece === "ride")).toBe(false);
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-rosanna")!).notes.some((note) => note.piece === "hihat_closed")).toBe(true);
-    expect(quarters("pegada-three-little-birds", "kick")).toEqual([2]);
-    expect(quarters("pegada-three-little-birds", "snare")).toEqual([2]);
+    expect(quarters("pegada-three-little-birds", "kick")).toEqual([1, 3]);
+    expect(quarters("pegada-three-little-birds", "snare")).toEqual([1, 3]);
     expect(quarters("pegada-chop-suey-entrada", "kick")).toEqual([0, 1, 2, 3]);
+    expect(quarters("pegada-chop-suey-entrada", "tom_high").length).toBeGreaterThanOrEqual(4);
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-chop-suey-verso")!).notes.some((note) => note.piece === "hihat_open")).toBe(
       true,
     );
     expect(lessonScore(lessonById(STARTER_CURRICULUM, "pegada-50-ways")!).notes.some((note) => note.piece === "hihat_pedal")).toBe(true);
     expect(lessonSong(lessonById(STARTER_CURRICULUM, "pegada-take-five")!).timeSignatures[0]).toMatchObject({ numerator: 5, denominator: 4 });
     expect(quarters("pegada-money", "snare")).toEqual([1, 3, 5]);
-    expect(quarters("pegada-painkiller", "kick")).toHaveLength(16);
+    expect(quarters("pegada-painkiller", "kick").length).toBeGreaterThanOrEqual(16);
     expect(quarters("pegada-eagle-fly-free", "kick")).toHaveLength(16);
   });
 
-  it("keeps Smells Like Teen Spirit entrada on the author's two-bar chart", () => {
-    const lesson = lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada");
-    if (!lesson) throw new Error("missing pegada-teen-spirit-entrada");
-    expect(lesson.bars).toBe(2);
-    expect(lesson.title).toBe("Pegada de Música: Smells Like Teen Spirit — entrada");
+  it("loads authentic Chorus Encore Pro Drums excerpts rebased to bar 0 without breaking lesson ids", () => {
+    expect(ENCHOR_PEGADA_IDS).toHaveLength(17);
+    for (const id of ENCHOR_PEGADA_IDS) {
+      const lesson = lessonById(STARTER_CURRICULUM, id);
+      const override = getEnchorPegadaOverride(id);
+      expect(lesson?.pegada).toBe(true);
+      expect(override).not.toBeNull();
+      const score = lessonScore(lesson!, lesson!.bpmTarget);
+      const song = lessonSong(lesson!, lesson!.bpmTarget);
+      expect(score.notes.length).toBeGreaterThanOrEqual(16);
+      expect(Math.min(...score.notes.map((n) => n.bar))).toBe(0);
+      expect(Math.max(...score.notes.map((n) => n.bar))).toBe(lesson!.bars - 1);
+      expect(song.notes[0]?.time).toBe(0);
+    }
 
-    const expected = [
-      { bar: 0, t: 0, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 0 },
-      { bar: 0, t: 0.25, piece: "kick", vel: 100, timeSec: 0.128 },
-      { bar: 0, t: 0.75, piece: "kick", vel: 100, timeSec: 0.385 },
-      { bar: 0, t: 1, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 0.513 },
-      { bar: 0, t: 1.25, piece: "kick", vel: 100, timeSec: 0.641 },
-      { bar: 0, t: 1.75, piece: "kick", vel: 100, timeSec: 0.897 },
-      { bar: 0, t: 2, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 1.026 },
-      { bar: 0, t: 2.25, piece: "kick", vel: 100, timeSec: 1.154 },
-      { bar: 0, t: 2.75, piece: "kick", vel: 100, timeSec: 1.41 },
-      { bar: 0, t: 3, piece: "snare", vel: 100, hand: "R", graceHand: "R", timeSec: 1.538 },
-      { bar: 0, t: 3.5, piece: "kick", vel: 100, timeSec: 1.795 },
-      { bar: 1, t: 0, piece: "kick", vel: 100, timeSec: 2.051 },
-      { bar: 1, t: 0.75, piece: "kick", vel: 100, timeSec: 2.436 },
-      { bar: 1, t: 1, piece: "snare", vel: 100, timeSec: 2.564 },
-      { bar: 1, t: 1.75, piece: "snare", vel: 100, timeSec: 2.949 },
-      { bar: 1, t: 2, piece: "kick", vel: 100, timeSec: 3.077 },
-      { bar: 1, t: 2.25, piece: "snare", vel: 100, timeSec: 3.205 },
-      { bar: 1, t: 2.5, piece: "kick", vel: 100, timeSec: 3.333 },
-      { bar: 1, t: 2.75, piece: "kick", vel: 100, timeSec: 3.462 },
-      { bar: 1, t: 3, piece: "snare", vel: 100, timeSec: 3.59 },
-      { bar: 1, t: 3.5, piece: "kick", vel: 100, timeSec: 3.846 },
-    ] as const;
-
-    const score = lessonScore(lesson, 117);
-    const song = lessonSong(lesson, 117);
-    expect(score.notes).toHaveLength(21);
-    expect(song.notes).toHaveLength(21);
-    expect(Math.max(...score.notes.map((note) => note.bar))).toBe(1);
-    expect(score.notes.filter((note) => note.graceHand === "R" && note.hand === "R")).toHaveLength(4);
-
-    const scoreNotes = [...score.notes].sort((a, b) => a.bar - b.bar || a.t - b.t || a.piece.localeCompare(b.piece));
-    const songNotes = [...song.notes].sort((a, b) => (a.tick ?? 0) - (b.tick ?? 0) || a.lane.localeCompare(b.lane));
-    expected.forEach((want, index) => {
-      const got = scoreNotes[index];
-      const sung = songNotes[index];
-      expect(got).toMatchObject({ bar: want.bar, t: want.t, piece: want.piece, vel: want.vel });
-      expect(got?.hand).toBe("hand" in want ? want.hand : undefined);
-      expect(got?.graceHand).toBe("graceHand" in want ? want.graceHand : undefined);
-      expect(sung?.velocity).toBe(100);
-      expect(sung?.time).toBeCloseTo(want.timeSec, 3);
-    });
+    const teenSpiritIntro = lessonById(STARTER_CURRICULUM, "pegada-teen-spirit-entrada")!;
+    expect(teenSpiritIntro.bars).toBe(2);
+    const score = lessonScore(teenSpiritIntro, teenSpiritIntro.bpmTarget);
+    expect(score.notes.filter((n) => n.bar === 0 && n.piece === "snare").map((n) => n.t)).toEqual([0, 1, 2, 3]);
+    expect(score.notes.some((n) => n.bar === 1 && n.t === 0 && n.piece === "crash")).toBe(true);
   });
 
   it("clamps the chart tempo to the lesson range", () => {

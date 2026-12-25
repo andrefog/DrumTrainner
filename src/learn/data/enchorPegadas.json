@@ -1,0 +1,5328 @@
+{
+  "pegada-we-will-rock-you": {
+    "id": "pegada-we-will-rock-you",
+    "module": "m0",
+    "song": "We Will Rock You",
+    "artist": "Queen",
+    "charter": "Harmonix",
+    "sourceMd5": "631c39ef88d2b11022861b38309f2fc8",
+    "sourceFormat": "mid",
+    "sourceSection": "verse 1",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 76,
+    "bpmTarget": 81,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-seven-nation-army": {
+    "id": "pegada-seven-nation-army",
+    "module": "m0",
+    "song": "Seven Nation Army",
+    "artist": "The White Stripes",
+    "charter": "Harmonix",
+    "sourceMd5": "31052418e1e22ee0569a63a3502ab513",
+    "sourceFormat": "mid",
+    "sourceSection": "verse 1 + chorus 1",
+    "sourceBars": [
+      11,
+      12,
+      29,
+      30
+    ],
+    "bpmMin": 117,
+    "bpmTarget": 124,
+    "bars": 4,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          2
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          3
+        ]
+      }
+    ]
+  },
+  "pegada-billie-jean": {
+    "id": "pegada-billie-jean",
+    "module": "m1",
+    "song": "Billie Jean",
+    "artist": "Michael Jackson",
+    "charter": "Youngblood",
+    "sourceMd5": "61f8e9afb737524ed970a6ba5bcba61d",
+    "sourceFormat": "chart",
+    "sourceSection": "Intro A",
+    "sourceBars": [
+      2,
+      3
+    ],
+    "bpmMin": 109,
+    "bpmTarget": 116,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 92,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-teen-spirit-entrada": {
+    "id": "pegada-teen-spirit-entrada",
+    "module": "m2",
+    "song": "Smells Like Teen Spirit",
+    "artist": "Nirvana",
+    "charter": "Harmonix",
+    "sourceMd5": "90c8f352caa02c226eaab5a82a271b95",
+    "sourceFormat": "mid",
+    "sourceSection": "intro",
+    "sourceBars": [
+      6,
+      7
+    ],
+    "bpmMin": 108,
+    "bpmTarget": 115,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-teen-spirit-levada": {
+    "id": "pegada-teen-spirit-levada",
+    "module": "m2",
+    "song": "Smells Like Teen Spirit",
+    "artist": "Nirvana",
+    "charter": "Harmonix",
+    "sourceMd5": "90c8f352caa02c226eaab5a82a271b95",
+    "sourceFormat": "mid",
+    "sourceSection": "chorus 1",
+    "sourceBars": [
+      35,
+      36
+    ],
+    "bpmMin": 110,
+    "bpmTarget": 117,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-creep": {
+    "id": "pegada-creep",
+    "module": "m2",
+    "song": "Creep",
+    "artist": "Radiohead",
+    "charter": "Harmonix",
+    "sourceMd5": "a5074c86bcc83298eea3428e8889c7de",
+    "sourceFormat": "mid",
+    "sourceSection": "verse 1 + chorus 3",
+    "sourceBars": [
+      11,
+      12,
+      87,
+      88
+    ],
+    "bpmMin": 87,
+    "bpmTarget": 93,
+    "bars": 4,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          2
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          3
+        ]
+      }
+    ]
+  },
+  "pegada-enter-sandman": {
+    "id": "pegada-enter-sandman",
+    "module": "m2",
+    "song": "Enter Sandman",
+    "artist": "Metallica",
+    "charter": "Harmonix",
+    "sourceMd5": "1c670499c68fc091e32bfcb6f0bc661a",
+    "sourceFormat": "mid",
+    "sourceSection": "intro",
+    "sourceBars": [
+      11,
+      12,
+      13,
+      14
+    ],
+    "bpmMin": 116,
+    "bpmTarget": 123,
+    "bars": 4,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          2
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          3
+        ]
+      }
+    ]
+  },
+  "pegada-walk-this-way": {
+    "id": "pegada-walk-this-way",
+    "module": "m3",
+    "song": "Walk This Way",
+    "artist": "Aerosmith",
+    "charter": "Harmonix",
+    "sourceMd5": "1c7bcc09b34b8ce43e5cd8498e8d24dd",
+    "sourceFormat": "mid",
+    "sourceSection": "intro",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 101,
+    "bpmTarget": 107,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-everlong": {
+    "id": "pegada-everlong",
+    "module": "m3",
+    "song": "Everlong",
+    "artist": "Foo Fighters",
+    "charter": "Harmonix",
+    "sourceMd5": "98bb37dd2e2c1954cb1c46a3e1671cd6",
+    "sourceFormat": "mid",
+    "sourceSection": "verse 2",
+    "sourceBars": [
+      57,
+      58
+    ],
+    "bpmMin": 149,
+    "bpmTarget": 158,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-come-together": {
+    "id": "pegada-come-together",
+    "module": "m4",
+    "song": "Come Together",
+    "artist": "The Beatles",
+    "charter": "Harmonix",
+    "sourceMd5": "002c44a0fe344826b00a1008d4bf51bc",
+    "sourceFormat": "mid",
+    "sourceSection": "intro",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 79,
+    "bpmTarget": 84,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "ternary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.167,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.167,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.667,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.833,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.167,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.333,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.167,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.167,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.667,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.833,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.167,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.333,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-superstition": {
+    "id": "pegada-superstition",
+    "module": "m5",
+    "song": "Superstition",
+    "artist": "Stevie Wonder",
+    "charter": "Harmonix",
+    "sourceMd5": "2e3c399255526a4ab968596ca8fe403f",
+    "sourceFormat": "mid",
+    "sourceSection": "intro a",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 91,
+    "bpmTarget": 97,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 2.25,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 96
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 96,
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-rosanna": {
+    "id": "pegada-rosanna",
+    "module": "m5",
+    "song": "Rosanna",
+    "artist": "Toto",
+    "charter": "Harmonix",
+    "sourceMd5": "e1b689aca3b9b11ace594402e9457e52",
+    "sourceFormat": "mid",
+    "sourceSection": "intro",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 81,
+    "bpmTarget": 86,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "ternary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.833,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.833,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.833,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.333,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.833,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.333,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.833,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-three-little-birds": {
+    "id": "pegada-three-little-birds",
+    "module": "m5",
+    "song": "Three Little Birds",
+    "artist": "Bob Marley and the Wailers",
+    "charter": "Harmonix",
+    "sourceMd5": "8ec83356b5b7213c84417b590586b736",
+    "sourceFormat": "mid",
+    "sourceSection": "chorus 3",
+    "sourceBars": [
+      44,
+      45
+    ],
+    "bpmMin": 70,
+    "bpmTarget": 75,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-chop-suey-entrada": {
+    "id": "pegada-chop-suey-entrada",
+    "module": "m6",
+    "song": "Chop Suey",
+    "artist": "System of a Down",
+    "charter": "Harmonix",
+    "sourceMd5": "87df924736a2683e5529294c1d1ed5fd",
+    "sourceFormat": "mid",
+    "sourceSection": "drums enter",
+    "sourceBars": [
+      11,
+      12,
+      13,
+      14
+    ],
+    "bpmMin": 122,
+    "bpmTarget": 130,
+    "bars": 4,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          2
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 0.5,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.0,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.25,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "tom_m",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "surdo",
+            "velocity": 100,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          3
+        ]
+      }
+    ]
+  },
+  "pegada-chop-suey-verso": {
+    "id": "pegada-chop-suey-verso",
+    "module": "m7",
+    "song": "Chop Suey",
+    "artist": "System of a Down",
+    "charter": "Harmonix",
+    "sourceMd5": "87df924736a2683e5529294c1d1ed5fd",
+    "sourceFormat": "mid",
+    "sourceSection": "verse 1",
+    "sourceBars": [
+      27,
+      28
+    ],
+    "bpmMin": 120,
+    "bpmTarget": 128,
+    "bars": 2,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.25,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.25,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.75,
+            "lane": "hihat",
+            "velocity": 100,
+            "flags": {
+              "open": true
+            },
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-take-five": {
+    "id": "pegada-take-five",
+    "module": "m8",
+    "song": "Take Five",
+    "artist": "The Dave Brubeck Quartet",
+    "charter": "metalli3212",
+    "sourceMd5": "4b2f4825f7adfebbd09bdc9d54691171",
+    "sourceFormat": "chart",
+    "sourceSection": "Intro",
+    "sourceBars": [
+      3,
+      4
+    ],
+    "bpmMin": 159,
+    "bpmTarget": 169,
+    "bars": 2,
+    "meter": [
+      5,
+      4
+    ],
+    "subdivision": "ternary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.667,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.667,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 4.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 4.333,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 4.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "kick",
+            "velocity": 114
+          },
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.667,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.667,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 4.0,
+            "lane": "ride",
+            "velocity": 98,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 4.333,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          },
+          {
+            "quarter": 4.667,
+            "lane": "snare",
+            "velocity": 114,
+            "hand": "L"
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      }
+    ]
+  },
+  "pegada-painkiller": {
+    "id": "pegada-painkiller",
+    "module": "m8",
+    "song": "Painkiller",
+    "artist": "Judas Priest",
+    "charter": "Harmonix",
+    "sourceMd5": "9d5e13073ebea52cb41ebb63ece1771e",
+    "sourceFormat": "mid",
+    "sourceSection": "drum intro",
+    "sourceBars": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "bpmMin": 111,
+    "bpmTarget": 118,
+    "bars": 4,
+    "meter": [
+      4,
+      4
+    ],
+    "subdivision": "binary",
+    "layers": [
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.875,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          0
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.875,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          1
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.5,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 2.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.875,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          2
+        ]
+      },
+      {
+        "cells": [
+          {
+            "quarter": 0.0,
+            "lane": "ride",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 0.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 0.75,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 0.75,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.0,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.125,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.25,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.375,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.5,
+            "lane": "crash",
+            "velocity": 100,
+            "flags": {
+              "cymbal": true
+            },
+            "hand": "R"
+          },
+          {
+            "quarter": 1.5,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 1.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 1.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.125,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 2.375,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 2.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 2.875,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.0,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.125,
+            "lane": "snare",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.25,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "L"
+          },
+          {
+            "quarter": 3.375,
+            "lane": "tom_a",
+            "velocity": 100,
+            "hand": "R"
+          },
+          {
+            "quarter": 3.5,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.625,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.75,
+            "lane": "kick",
+            "velocity": 100
+          },
+          {
+            "quarter": 3.875,
+            "lane": "kick",
+            "velocity": 100
+          }
+        ],
+        "onlyBars": [
+          3
+        ]
+      }
+    ]
+  }
+}

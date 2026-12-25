@@ -1,5 +1,6 @@
 import { STAR_RULES } from "./stars";
 import { lessonSong, piecesInSong } from "./chart";
+import { getEnchorPegadaOverride } from "./enchorPegadas";
 import { chartFromExercises } from "./fromExercise";
 import type { GoalCriteria, Lesson, LessonChart, LessonMeter, Unit } from "./types";
 
@@ -28,10 +29,11 @@ export function goal(minStars: 1 | 2 | 3, passesAtTarget = 1): GoalCriteria {
 }
 
 export function defineLesson(unitId: string, draft: LessonDraft, previousId: string | null): Lesson {
-  const built = draft.from ? chartFromExercises(Array.isArray(draft.from) ? draft.from : [draft.from]) : null;
-  const chart = draft.chart ?? built?.chart;
+  const enchor = draft.pegada ? getEnchorPegadaOverride(draft.id) : null;
+  const built = !enchor && draft.from ? chartFromExercises(Array.isArray(draft.from) ? draft.from : [draft.from]) : null;
+  const chart = enchor?.chart ?? draft.chart ?? built?.chart;
   if (!chart) throw new Error(`Lição ${draft.id} sem partitura`);
-  const meter = draft.meter ?? built?.meter;
+  const meter = enchor?.meter ?? draft.meter ?? built?.meter;
   const lesson: Lesson = {
     id: draft.id,
     unitId,
@@ -40,9 +42,9 @@ export function defineLesson(unitId: string, draft: LessonDraft, previousId: str
     badge: draft.badge,
     stickerId: draft.stickerId ?? null,
     pieces: [],
-    bpmMin: draft.bpmMin,
-    bpmTarget: draft.bpmTarget,
-    bars: draft.bars ?? built?.bars ?? 2,
+    bpmMin: enchor?.bpmMin ?? draft.bpmMin,
+    bpmTarget: enchor?.bpmTarget ?? draft.bpmTarget,
+    bars: enchor?.bars ?? draft.bars ?? built?.bars ?? 2,
     chart,
     goal: goal(draft.minStars ?? 2, draft.passesAtTarget ?? 1),
     callAndResponse: draft.callAndResponse ?? true,
