@@ -5,8 +5,11 @@ import {
   METER_MIN,
   METER_START,
   MISS_COOLDOWN_MS,
+  MOOD_MIN_JUDGED,
+  MOOD_WINDOW_SEC,
   PLAY_MASCOTS,
   initialMeter,
+  initialRollingMood,
   meterExpression,
   meterZone,
   migrateLegacyAvatarToMascot,
@@ -14,6 +17,8 @@ import {
   resolveMascotForSession,
   stepMeter,
   stepMood,
+  stepRollingMoodWindow,
+  summaryMascotExpression,
   initialMood,
 } from "./mood";
 
@@ -144,5 +149,151 @@ describe("play mascot mood", () => {
     expect(migrateLegacyAvatarToMascot("🥁", "kid")).toBe("random");
     expect(migrateLegacyAvatarToMascot("unknown-svg-id", "kid")).toBe("random");
     expect(migrateLegacyAvatarToMascot("filipe", "kid")).toBe("filipe");
+  });
+});
+
+describe("30-second musical-time rolling live mascot mood", () => {
+  it("recovers to rock after a bad opening once 30s of clean hits push old misses out of the window", () => {
+    let state = initialRollingMood();
+    let perfect = 0;
+    let miss = 0;
+
+    // Bad opening: 10 misses in the first 10 seconds -> 0% -> nervous
+    for (let i = 1; i <= 10; i++) {
+      miss += 1;
+      const step = stepRollingMoodWindow(state, { songSec: i, perfect, good: 0, poor: 0, miss });
+      state = step.state;
+      if (i === 10) {
+        expect(step.view.hasEnoughSamples).toBe(true);
+        expect(step.view.meter).toBe(0);
+        expect(step.view.expression).toBe("nervous");
+      }
+    }
+
+    // Next 32 seconds (t = 12s..42s): 16 clean perfect hits (every 2s).
+    // Even though cumulative accuracy is only 16/26 (~62%, "normal"), the last 30s (t = 12..42s)
+    // contain ONLY the 16 perfect hits (100% -> "rock")!
+    let lastView = null;
+    for (let i = 1; i <= 16; i++) {
+      perfect += 1;
+      const step = stepRollingMoodWindow(state, {
+        songSec: 10 + i * 2,
+        perfect,
+        good: 0,
+        poor: 0,
+        miss,
+      });
+      state = step.state;
+      lastView = step.view;
+    }
+
+    expect(MOOD_WINDOW_SEC).toBe(30);
+    expect(lastView?.windowCount).toBe(16);
+    expect(lastView?.meter).toBe(100);
+    expect(lastView?.expression).toBe("rock");
+    // Final Summary mood remains based on overall accuracy (untouched by 30s window)
+    expect(summaryMascotExpression(Math.round((100 * 16) / 26))).toBe("normal");
+  });
+
+  it("drops mood after 30s of strong playing followed by a cluster of recent misses", () => {
+    let state = initialRollingMood();
+    let perfect = 0;
+    let miss = 0;
+
+    // First 30 seconds: 15 perfect hits (t = 2..30s) -> rock
+    for (let i = 1; i <= 15; i++) {
+      perfect += 1;
+      const step = stepRollingMoodWindow(state, { songSec: i * 2, perfect, good: 0, poor: 0, miss });
+      state = step.state;
+      if (i === 15) {
+        expect(step.view.expression).toBe("rock");
+      }
+    }
+
+    // Later section (t = 50..62s): 10 consecutive misses after old hits aged >30s past t=30s.
+    // Cumulative accuracy is still 15/25 = 60% ("normal"), but last 30s (t = 32..62s) are 0% -> "nervous"!
+    let lastView = null;
+    for (let i = 1; i <= 10; i++) {
+      miss += 1;
+      const step = stepRollingMoodWindow(state, {
+        songSec: 50 + i * 1.2,
+        perfect,
+        good: 0,
+        poor: 0,
+        miss,
+      });
+      state = step.state;
+      lastView = step.view;
+    }
+
+    expect(lastView?.windowCount).toBe(10);
+    expect(lastView?.meter).toBe(0);
+    expect(lastView?.expression).toBe("nervous");
+  });
+
+  it("never expires the 30s window during a long pause because timestamps use musical song time, not Date.now()", () => {
+    let state = initialRollingMood();
+    let perfect = 0;
+
+    // 10 perfect hits from songSec = 10..20s -> rock
+    for (let i = 1; i <= 10; i++) {
+      perfect += 1;
+      state = stepRollingMoodWindow(state, { songSec: 10 + i, perfect, good: 0, poor: 0, miss: 0 }).state;
+    }
+
+    // Pause for 15 minutes of wall-clock time: songSec stays frozen at 20s, then resumes at 21s.
+    const afterLongPause = stepRollingMoodWindow(state, {
+      songSec: 21,
+      perfect: perfect + 1,
+      good: 0,
+      poor: 0,
+      miss: 0,
+    });
+    expect(afterLongPause.view.windowCount).toBe(11);
+    expect(afterLongPause.view.meter).toBe(100);
+    expect(afterLongPause.view.expression).toBe("rock");
+  });
+
+  it("holds neutral mood while fewer than 8 judged notes exist in the window at the start of a song, and clears on seek/restart", () => {
+    expect(MOOD_MIN_JUDGED).toBe(8);
+    let state = initialRollingMood();
+
+    // 1 early miss, then up to 7 total misses -> still neutral ("normal" / 50)
+    for (let i = 1; i <= 7; i++) {
+      const step = stepRollingMoodWindow(state, {
+        songSec: i,
+        perfect: 0,
+        good: 0,
+        poor: 0,
+        miss: i,
+      });
+      state = step.state;
+      expect(step.view.hasEnoughSamples).toBe(false);
+      expect(step.view.meter).toBe(METER_START);
+      expect(step.view.expression).toBe("normal");
+    }
+
+    // 8th judged note crosses the guard -> immediately reflects real percentage (0% -> nervous)
+    const eighth = stepRollingMoodWindow(state, {
+      songSec: 8,
+      perfect: 0,
+      good: 0,
+      poor: 0,
+      miss: 8,
+    });
+    expect(eighth.view.hasEnoughSamples).toBe(true);
+    expect(eighth.view.meter).toBe(0);
+    expect(eighth.view.expression).toBe("nervous");
+
+    // Seeking backwards resets the rolling buffer back to neutral
+    const afterSeekBack = stepRollingMoodWindow(eighth.state, {
+      songSec: 2,
+      perfect: 0,
+      good: 0,
+      poor: 0,
+      miss: 8,
+    });
+    expect(afterSeekBack.view.windowCount).toBe(0);
+    expect(afterSeekBack.view.expression).toBe("normal");
   });
 });
