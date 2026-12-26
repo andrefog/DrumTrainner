@@ -340,7 +340,12 @@ export function WaitModeScreen({
       }
       triggerFlash(pieceId);
       const res = wait.registerHit(pieceId, velocity, t - engine.clock.latencyMs / 1000);
-      if (res.matchedStepId != null || res.judgment != null || wait.status === "armed") {
+      if (
+        res.matchedStepId != null ||
+        res.judgment != null ||
+        res.outOfWindowHint != null ||
+        wait.status === "armed"
+      ) {
         publishSnap();
       }
     },

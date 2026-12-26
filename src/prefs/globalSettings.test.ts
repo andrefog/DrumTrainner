@@ -125,6 +125,8 @@ describe("independent persistence between globalSettings and profileSettings", (
       outputProfile: "wired",
       outputLatencyByProfile: { wired: -25, bluetooth: 446 },
       muteInternalPadsByProfile: { wired: true, bluetooth: true },
+      sessionSyncPromptByProfile: { wired: false, bluetooth: true },
+      sessionSyncOnFirstPlay: false,
       latencyMs: -25,
       masterVolume: 0.9,
       backingVolume: 0.7,

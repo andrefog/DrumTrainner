@@ -1228,6 +1228,28 @@
 .wm-judge-chip.is-poor { color: #f97316; }
 .wm-judge-chip.is-miss { color: #ef4444; }
 .wm-judge-chip.is-oops { color: #f59e0b; }
+.wm-judge-chip.is-hint {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  color: var(--text, #e2e8f0);
+}
+.wm-judge-chip.is-hint.is-early {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #38bdf8;
+}
+.wm-judge-chip.is-hint.is-late {
+  background: rgba(249, 115, 22, 0.16);
+  border-color: rgba(249, 115, 22, 0.48);
+  color: #fb923c;
+}
+.wm-judge-chip.is-hint.is-muted_piece {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #f87171;
+}
 
 .wm-judge-ms {
   font-size: 10px;

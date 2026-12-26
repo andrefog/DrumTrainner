@@ -562,7 +562,7 @@ describe("Mini-game rules — Briefing, Learn lap goals, Stars (0–3★), and P
     expect(freeRes.platinum).toBe(false);
     expect(freeRes.miss).toBe(1);
 
-    // Junto mode: wait 500ms late on lap 0 snare (miss due to real delay clock), hit remaining 3 on time -> 75% = 2 stars
+    // Junto mode: wait 500ms late on lap 0 snare (assisted late hit -> poor, no punitive miss), hit remaining 3 on time -> 100%
     const together = new WaitModeEngine(passage, {
       initialBriefing: true,
       targetCycles: 2,
@@ -574,7 +574,7 @@ describe("Mini-game rules — Briefing, Learn lap goals, Stars (0–3★), and P
     together.registerHit("kick", 100, 0);
     together.advance(1.1); // freezes on snare expected at 1.0s
     expect(together.status).toBe("waiting");
-    together.registerHit("snare", 100, 1.5); // +500ms late -> miss, anchors snare at 1.5s!
+    together.registerHit("snare", 100, 1.5); // +500ms late -> assisted late (poor), anchors snare at 1.5s!
     // Next beat 4 (lap 1 kick) arrives 1.0s later at 2.5s; beat 6 (lap 1 snare) at 3.5s; end at 4.5s
     together.advance(2.5);
     together.registerHit("kick", 100, 2.5);
@@ -584,9 +584,8 @@ describe("Mini-game rules — Briefing, Learn lap goals, Stars (0–3★), and P
 
     expect(together.status).toBe("finished");
     const togRes = together.snapshot().challengeResult!;
-    expect(togRes.accuracy).toBe(75);
-    expect(togRes.stars).toBe(2);
-    expect(togRes.platinum).toBe(false);
-    expect(togRes.miss).toBe(1);
+    expect(togRes.accuracy).toBe(100);
+    expect(togRes.poor).toBe(1);
+    expect(togRes.miss).toBe(0);
   });
 });

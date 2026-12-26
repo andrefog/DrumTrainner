@@ -155,6 +155,20 @@ export function GlobalAudioTab({
             </small>
           </span>
         </label>
+
+        <label className="gset-toggle">
+          <input
+            type="checkbox"
+            checked={settings.sessionSyncOnFirstPlay}
+            onChange={(event) => onChange({ sessionSyncOnFirstPlay: event.target.checked })}
+          />
+          <span>
+            <strong>Pedir sincronia na 1ª música da sessão</strong>
+            <small>
+              Executa a contagem rápida 1-2-3-4 ao dar Play pela primeira vez neste perfil (ligado por padrão no Bluetooth, opcional no Cabo P2).
+            </small>
+          </span>
+        </label>
       </section>
 
       <section className="gset-card">

@@ -2,9 +2,12 @@ import { AudioClock } from "../audio/AudioClock";
 import {
   CALIBRATION_BPM,
   CALIBRATION_CLICKS,
+  SESSION_SYNC_DEFAULT_BPM,
   buildCalibrationClickTimes,
+  buildSessionSyncSchedule,
   readBrowserReportedLatency,
   type BrowserAudioLatencyInfo,
+  type SessionSyncSchedule,
 } from "../audio/outputLatency";
 import { InstrumentRack } from "../audio/InstrumentRack";
 import type { InstrumentPart } from "../audio/instrumentParts";
@@ -89,6 +92,7 @@ export class GameEngine {
   private lastAudioLoaded = false;
   private lastSeparatedStems = false;
   private lastDrumsChannelOn = true;
+  private tempPadMuteBackup: boolean | null = null;
   private hudListeners = new Set<HudListener>();
   private sectionLabel = "Seção: —";
   private nextSection = { next: "—", current: "—", barsLeft: 0 };
@@ -1083,6 +1087,49 @@ export class GameEngine {
       this.synth.click(clickTimesSec[i], i % 4 === 0);
     }
     return { clickTimesSec, nowSec };
+  }
+
+  /**
+   * Schedules the 2-bar Session Sync click sequence (Bar 1: Listen 1-2-3-4, Bar 2: Tap 1-2-3-4)
+   * directly on raw `AudioContext.currentTime` without applying any previous latency offset.
+   */
+  async scheduleSessionSyncClicks(
+    bpm = SESSION_SYNC_DEFAULT_BPM,
+  ): Promise<{ schedule: SessionSyncSchedule; nowSec: number } | null> {
+    const ctx = this.clock.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return null;
+      }
+    }
+    if (ctx.state !== "running") return null;
+    const nowSec = ctx.currentTime;
+    const firstClickSec = nowSec + 0.35;
+    const schedule = buildSessionSyncSchedule(firstClickSec, bpm);
+    for (let i = 0; i < schedule.allClicksSec.length; i++) {
+      this.synth.click(schedule.allClicksSec[i], i % 4 === 0);
+    }
+    return { schedule, nowSec };
+  }
+
+  /**
+   * Temporarily mutes live synthesized pad audio (e.g. during Session Sync overlay)
+   * without mutating persisted global settings, restoring the previous state on release.
+   */
+  setTemporaryPadMute(on: boolean) {
+    if (on) {
+      if (this.tempPadMuteBackup === null) {
+        this.tempPadMuteBackup = this.synth.getMix().muteInternalPads;
+      }
+      this.synth.setMix({ muteInternalPads: true });
+      return;
+    }
+    if (this.tempPadMuteBackup !== null) {
+      this.synth.setMix({ muteInternalPads: this.tempPadMuteBackup });
+      this.tempPadMuteBackup = null;
+    }
   }
 
   /**

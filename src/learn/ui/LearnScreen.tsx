@@ -322,6 +322,7 @@ function PlayLessonWaitMode({
   onSaved: (events: RewardEvent[], message: string, lessonId: string, stars: number) => void;
 }) {
   const lesson = lessonById(kit.catalog, lessonId);
+  void initialEnabledPieces;
   const passage = useMemo(
     () => (lesson ? lessonToWaitPassage(lesson, lesson.bpmTarget) : null),
     [lesson],
@@ -406,7 +407,7 @@ function PlayLessonWaitMode({
       engine={engine}
       colors={colors}
       colored={colored}
-      initialEnabledPieces={initialEnabledPieces}
+      initialEnabledPieces={lesson.pieces}
       initialMetronome={initialMetronome}
       noteStyle={noteStyle}
       experienceMode={experienceMode}

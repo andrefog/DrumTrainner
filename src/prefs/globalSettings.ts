@@ -7,6 +7,7 @@ import {
   type AudioOutputLatencyMap,
   type AudioOutputMutePadsMap,
   type AudioOutputProfileId,
+  type AudioOutputSessionPromptMap,
 } from "../audio/outputLatency";
 import { DEFAULT_ROOM_AMBIENCE, type DrumKitSoundMode } from "../engine/drumSampleEngine";
 import { learnLocalStorage, type KeyValueStorage } from "../learn/storage";
@@ -17,6 +18,7 @@ export type {
   AudioOutputLatencyMap,
   AudioOutputMutePadsMap,
   AudioOutputProfileId,
+  AudioOutputSessionPromptMap,
   DrumKitSoundMode,
 };
 
@@ -50,6 +52,10 @@ export type GlobalAudioSettings = {
   outputLatencyByProfile: AudioOutputLatencyMap;
   /** Independent memorized internal-pad-mute setting per output profile (Bluetooth defaults true). */
   muteInternalPadsByProfile: AudioOutputMutePadsMap;
+  /** Whether to prompt quick 1-2-3-4 session sync on first Play of the session per profile (Bluetooth defaults true). */
+  sessionSyncPromptByProfile: AudioOutputSessionPromptMap;
+  /** Active prompt-on-first-Play preference mirroring `sessionSyncPromptByProfile[outputProfile]`. */
+  sessionSyncOnFirstPlay: boolean;
   /** Active audio/visual timing compensation in ms (`outputLatencyByProfile[outputProfile]`, -300..1000). */
   latencyMs: number;
   /** Master output volume (0..1). */
@@ -106,6 +112,11 @@ export function defaultGlobalSettings(): GlobalSettings {
         wired: false,
         bluetooth: true,
       },
+      sessionSyncPromptByProfile: {
+        wired: false,
+        bluetooth: true,
+      },
+      sessionSyncOnFirstPlay: false,
       latencyMs: DEFAULT_WIRED_LATENCY_MS,
       masterVolume: 0.85,
       backingVolume: 0.85,
@@ -194,8 +205,29 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
           : base.audio.muteInternalPadsByProfile.bluetooth,
   };
 
+  const rawPromptMap = isRecord(audioRaw.sessionSyncPromptByProfile)
+    ? audioRaw.sessionSyncPromptByProfile
+    : null;
+  const legacyPrompt =
+    typeof audioRaw.sessionSyncOnFirstPlay === "boolean" ? audioRaw.sessionSyncOnFirstPlay : null;
+  const sessionSyncPromptByProfile: AudioOutputSessionPromptMap = {
+    wired:
+      typeof rawPromptMap?.wired === "boolean"
+        ? rawPromptMap.wired
+        : outputProfile === "wired" && legacyPrompt !== null
+          ? legacyPrompt
+          : base.audio.sessionSyncPromptByProfile.wired,
+    bluetooth:
+      typeof rawPromptMap?.bluetooth === "boolean"
+        ? rawPromptMap.bluetooth
+        : outputProfile === "bluetooth" && legacyPrompt !== null
+          ? legacyPrompt
+          : base.audio.sessionSyncPromptByProfile.bluetooth,
+  };
+
   const activeLatencyMs = outputLatencyByProfile[outputProfile];
   const activeMuteInternalPads = muteInternalPadsByProfile[outputProfile];
+  const activeSessionSyncOnFirstPlay = sessionSyncPromptByProfile[outputProfile];
 
   return {
     version: 1,
@@ -211,6 +243,8 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
       outputProfile,
       outputLatencyByProfile,
       muteInternalPadsByProfile,
+      sessionSyncPromptByProfile,
+      sessionSyncOnFirstPlay: activeSessionSyncOnFirstPlay,
       latencyMs: activeLatencyMs,
       masterVolume: round2(clamp(audioRaw.masterVolume, 0, 1, base.audio.masterVolume)),
       backingVolume: round2(clamp(audioRaw.backingVolume, 0, 1, base.audio.backingVolume)),
@@ -271,6 +305,14 @@ export class GlobalSettingsStore {
       nextMuteMap[nextProfile] = patch.muteInternalPads;
     }
 
+    const nextPromptMap: AudioOutputSessionPromptMap = {
+      ...prev.sessionSyncPromptByProfile,
+      ...(patch.sessionSyncPromptByProfile ?? {}),
+    };
+    if (patch.sessionSyncOnFirstPlay !== undefined) {
+      nextPromptMap[nextProfile] = patch.sessionSyncOnFirstPlay;
+    }
+
     return this.commit({
       ...this.current,
       audio: {
@@ -279,8 +321,10 @@ export class GlobalSettingsStore {
         outputProfile: nextProfile,
         outputLatencyByProfile: nextLatencyMap,
         muteInternalPadsByProfile: nextMuteMap,
+        sessionSyncPromptByProfile: nextPromptMap,
         latencyMs: nextLatencyMap[nextProfile],
         muteInternalPads: nextMuteMap[nextProfile],
+        sessionSyncOnFirstPlay: nextPromptMap[nextProfile],
       },
     });
   }
