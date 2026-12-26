@@ -58,6 +58,9 @@ describe("Alesis Nitro Pro XL preset", () => {
     expect(map.get(37)).toBe("snare");
     expect(map.get(41)).toBe("tom_floor");
     expect(map.get(26)).toBe("hihat_open");
+    // Alesis Nitro Pro hi-hat articulations: closed (42), open (46), pedal (44), half-open (23), splash (21)
+    expect(map.get(23)).toBe("hihat_closed");
+    expect(map.get(21)).toBe("hihat_open");
     expect(notesForPiece(map, "kick")).toEqual([35, 36]);
   });
 

@@ -105,7 +105,7 @@ export type GlobalSettings = {
 };
 
 export const DEFAULT_DEBOUNCE_MS = 25;
-export const DEFAULT_MIN_VELOCITY = 10;
+export const DEFAULT_MIN_VELOCITY = 4;
 
 export function defaultGlobalSettings(): GlobalSettings {
   return {

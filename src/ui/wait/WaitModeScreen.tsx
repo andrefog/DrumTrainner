@@ -345,6 +345,11 @@ export function WaitModeScreen({
       const effectiveT = t - engine.clock.latencyMs / 1000;
       const res = wait.registerHit(pieceId, velocity, effectiveT);
       if (hitTrace.isRecording()) {
+        const waitPlaying =
+          wait.status === "counting_in" ||
+          wait.status === "armed" ||
+          wait.status === "playing" ||
+          wait.status === "waiting";
         const verdict =
           res.judgment === "poor"
             ? "bad"
@@ -360,6 +365,7 @@ export function WaitModeScreen({
           matchedNoteId: res.matchedInstanceId ?? res.matchedStepId,
           expectedAtBeat: wait.expectedPiecesForStep(res.matchedStepId),
           rejectReason: res.accepted ? null : (res.outOfWindowHint?.kind ?? "no_match"),
+          isPlaying: waitPlaying,
         });
       }
       if (
@@ -376,7 +382,15 @@ export function WaitModeScreen({
 
   // Intercept existing InputHub (Web MIDI + keyboard + gamepad + Alesis mapping + debounce + crosstalk)
   useEffect(() => {
-    engine.input.setHitInterceptor(handlePieceInput, (piece) => wait.hasExpectedPieceInWindow(piece));
+    engine.input.setHitInterceptor(
+      handlePieceInput,
+      (piece) => wait.hasExpectedPieceInWindow(piece),
+      () =>
+        wait.status === "counting_in" ||
+        wait.status === "armed" ||
+        wait.status === "playing" ||
+        wait.status === "waiting",
+    );
     return () => {
       engine.input.setHitInterceptor(null);
       window.clearTimeout(flashTimerRef.current);

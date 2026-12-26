@@ -1,9 +1,9 @@
 import type { InputSource } from "../input/hitAudio";
 import type { PieceId } from "../types/score";
 
-export const DEFAULT_TRACE_CAPACITY = 400;
-const RAW_LOOKBACK_CAPACITY = 80;
-export const MISSED_NEARBY_WINDOW_MS = 200;
+export const DEFAULT_TRACE_CAPACITY = 2500;
+const RAW_LOOKBACK_CAPACITY = 160;
+export const MISSED_NEARBY_WINDOW_MS = 250;
 
 export type TraceMode = "play" | "learn" | "train";
 
@@ -16,6 +16,8 @@ export type TraceBlockStage =
   | "disabledPiece";
 
 export type TraceVerdict = "perfect" | "good" | "bad" | "miss" | "no_match" | null;
+
+export type TraceNonNoteOnKind = "cc4" | "noteOff" | "other";
 
 export type TraceFilterDetail = {
   strongPiece?: PieceId;
@@ -37,12 +39,15 @@ export type TraceContextInfo = {
   crosstalkEnabled: boolean;
   minVelocity: number;
   debounceMs: number;
+  isPlaying?: boolean;
 };
 
 export type TraceNearbyRawInput = {
   seq: number;
   wallMs: number;
   dtFromNoteMs: number;
+  midiEventTimeStamp: number | null;
+  callbackLagMs: number | null;
   source: InputSource;
   rawStatus: number | null;
   rawNote: number | null;
@@ -57,6 +62,8 @@ export type TraceInputEvent = {
   type: "INPUT";
   seq: number;
   wallMs: number;
+  midiEventTimeStamp: number | null;
+  callbackLagMs: number | null;
   audioSec: number | null;
   effectiveBeat: number | null;
   songTitle: string;
@@ -96,6 +103,21 @@ export type TraceNoteMissedEvent = {
 
 export type HitTraceEvent = TraceInputEvent | TraceNoteMissedEvent;
 
+export type PieceTraceStats = {
+  inputs: number;
+  blockedMinVelocity: number;
+  blockedDebounce: number;
+  blockedCrosstalk: number;
+  blockedDisabledPiece: number;
+  perfect: number;
+  good: number;
+  bad: number;
+  noMatch: number;
+  notesMissed: number;
+  medianDeltaMs: number | null;
+  meanDeltaMs: number | null;
+};
+
 export type HitTraceCounters = {
   totalInputs: number;
   passedInputs: number;
@@ -111,11 +133,16 @@ export type HitTraceCounters = {
   verdictMiss: number;
   verdictNoMatch: number;
   notesMissed: number;
+  cc4Count: number;
+  noteOffCount: number;
+  otherMidiCount: number;
+  skippedNotPlaying: number;
 };
 
 export type HitTraceSnapshot = {
   enabled: boolean;
   recording: boolean;
+  recordOnlyWhilePlaying: boolean;
   eventCount: number;
   droppedCount: number;
   capacity: number;
@@ -126,6 +153,8 @@ export type HitTraceSnapshot = {
 type RawInputRecord = {
   seq: number;
   wallMs: number;
+  midiEventTimeStamp: number | null;
+  callbackLagMs: number | null;
   source: InputSource;
   rawStatus: number | null;
   rawNote: number | null;
@@ -142,7 +171,7 @@ const DEFAULT_CONTEXT: TraceContextInfo = {
   mode: "play",
   outputLatencyMs: 0,
   crosstalkEnabled: true,
-  minVelocity: 10,
+  minVelocity: 4,
   debounceMs: 25,
 };
 
@@ -162,6 +191,27 @@ function emptyCounters(): HitTraceCounters {
     verdictMiss: 0,
     verdictNoMatch: 0,
     notesMissed: 0,
+    cc4Count: 0,
+    noteOffCount: 0,
+    otherMidiCount: 0,
+    skippedNotPlaying: 0,
+  };
+}
+
+function emptyPieceStats(): PieceTraceStats {
+  return {
+    inputs: 0,
+    blockedMinVelocity: 0,
+    blockedDebounce: 0,
+    blockedCrosstalk: 0,
+    blockedDisabledPiece: 0,
+    perfect: 0,
+    good: 0,
+    bad: 0,
+    noMatch: 0,
+    notesMissed: 0,
+    medianDeltaMs: null,
+    meanDeltaMs: null,
   };
 }
 
@@ -178,6 +228,7 @@ export class HitTraceRecorder {
   private seq = 0;
   private enabled = false;
   private recording = false;
+  private recordOnlyWhilePlaying = true;
   private startedAtIso: string | null = null;
   private counters: HitTraceCounters = emptyCounters();
   private rawHistory: RawInputRecord[] = [];
@@ -208,6 +259,17 @@ export class HitTraceRecorder {
       this.recording = false;
       this.activeInputEvent = null;
     }
+    this.notify();
+  }
+
+  isRecordOnlyWhilePlaying(): boolean {
+    return this.recordOnlyWhilePlaying;
+  }
+
+  setRecordOnlyWhilePlaying(on: boolean) {
+    const next = Boolean(on);
+    if (this.recordOnlyWhilePlaying === next) return;
+    this.recordOnlyWhilePlaying = next;
     this.notify();
   }
 
@@ -259,9 +321,24 @@ export class HitTraceRecorder {
     return this.snapshotCache;
   };
 
+  /**
+   * Count non-NoteOn MIDI traffic (hi-hat pedal CC4, NoteOff, Active Sensing, Clock, Aftertouch)
+   * without allocating events or triggering UI re-renders on high-frequency streams.
+   */
+  recordNonNoteOnMidi(kind: TraceNonNoteOnKind, isPlaying?: boolean) {
+    if (!this.recording) return;
+    const playing = isPlaying ?? this.readContext().isPlaying ?? true;
+    if (this.recordOnlyWhilePlaying && !playing) return;
+    if (kind === "cc4") this.counters.cc4Count += 1;
+    else if (kind === "noteOff") this.counters.noteOffCount += 1;
+    else this.counters.otherMidiCount += 1;
+  }
+
   /** Begin recording a raw input event (MIDI, keyboard, gamepad, or pointer). */
   recordInput(input: {
     wallMs?: number;
+    midiEventTimeStamp?: number | null;
+    callbackLagMs?: number | null;
     audioSec?: number | null;
     effectiveBeat?: number | null;
     source: InputSource;
@@ -273,15 +350,34 @@ export class HitTraceRecorder {
     stageBlocked: TraceBlockStage;
     filterDetail?: TraceFilterDetail | null;
     crosstalkBypassed?: boolean;
+    isPlaying?: boolean;
   }): TraceInputEvent | null {
     if (!this.recording) return null;
     const ctx = this.readContext();
+    const playing = input.isPlaying ?? ctx.isPlaying ?? true;
+    if (this.recordOnlyWhilePlaying && !playing) {
+      this.counters.skippedNotPlaying += 1;
+      this.activeInputEvent = null;
+      this.notify();
+      return null;
+    }
+
     const wallMs = round2(input.wallMs ?? nowWallMs());
+    const midiEventTimeStamp =
+      input.midiEventTimeStamp != null && Number.isFinite(input.midiEventTimeStamp)
+        ? round2(input.midiEventTimeStamp)
+        : null;
+    const callbackLagMs =
+      input.callbackLagMs != null && Number.isFinite(input.callbackLagMs)
+        ? round2(input.callbackLagMs)
+        : null;
     const seq = ++this.seq;
     const event: TraceInputEvent = {
       type: "INPUT",
       seq,
       wallMs,
+      midiEventTimeStamp,
+      callbackLagMs,
       audioSec: input.audioSec != null && Number.isFinite(input.audioSec) ? round3(input.audioSec) : null,
       effectiveBeat:
         input.effectiveBeat != null && Number.isFinite(input.effectiveBeat)
@@ -317,6 +413,8 @@ export class HitTraceRecorder {
     this.pushRawHistory({
       seq,
       wallMs,
+      midiEventTimeStamp,
+      callbackLagMs,
       source: event.source,
       rawStatus: event.rawStatus,
       rawNote: event.rawNote,
@@ -370,8 +468,19 @@ export class HitTraceRecorder {
     matchedNoteId?: number | string | null;
     expectedAtBeat?: readonly PieceId[];
     rejectReason?: string | null;
+    isPlaying?: boolean;
   }) {
     if (!this.recording) return;
+    if (
+      this.recordOnlyWhilePlaying &&
+      (input.isPlaying === false ||
+        input.rejectReason === "not_playing" ||
+        input.rejectReason === "paused")
+    ) {
+      this.activeInputEvent = null;
+      return;
+    }
+
     let ev = this.activeInputEvent;
     if (!ev || ev.mappedPiece !== input.piece) {
       ev = this.recordInput({
@@ -381,6 +490,7 @@ export class HitTraceRecorder {
         stageBlocked: null,
         audioSec: input.audioSec,
         effectiveBeat: input.effectiveBeat,
+        isPlaying: input.isPlaying,
       });
       if (!ev) return;
     }
@@ -417,7 +527,7 @@ export class HitTraceRecorder {
 
   /**
    * Record an expired chart note as `NOTE_MISSED`, automatically attaching all raw inputs
-   * received within `±200 ms` of the note's expected timestamp (`noteExpectedWallMs`).
+   * received within `±250 ms` of the note's expected timestamp (`noteExpectedWallMs`).
    */
   recordNoteMissed(input: {
     wallMs?: number;
@@ -443,6 +553,8 @@ export class HitTraceRecorder {
           seq: raw.seq,
           wallMs: raw.wallMs,
           dtFromNoteMs: Math.round(dt),
+          midiEventTimeStamp: raw.midiEventTimeStamp,
+          callbackLagMs: raw.callbackLagMs,
           source: raw.source,
           rawStatus: raw.rawStatus,
           rawNote: raw.rawNote,
@@ -492,19 +604,79 @@ export class HitTraceRecorder {
     return out;
   }
 
-  /** Export complete trace payload as a JSON string. */
+  /** Aggregate per-piece diagnostics from the retained trace events. */
+  computeByPieceStats(events: readonly HitTraceEvent[] = this.getEvents()): Record<string, PieceTraceStats> {
+    const acc = new Map<string, { stats: PieceTraceStats; deltas: number[] }>();
+    const ensure = (key: string) => {
+      let bucket = acc.get(key);
+      if (!bucket) {
+        bucket = { stats: emptyPieceStats(), deltas: [] };
+        acc.set(key, bucket);
+      }
+      return bucket;
+    };
+
+    for (const ev of events) {
+      if (ev.type === "NOTE_MISSED") {
+        ensure(ev.piece).stats.notesMissed += 1;
+        continue;
+      }
+      const key = ev.mappedPiece ?? "unmapped";
+      const bucket = ensure(key);
+      const s = bucket.stats;
+      s.inputs += 1;
+      if (ev.stageBlocked === "minVelocity") s.blockedMinVelocity += 1;
+      else if (ev.stageBlocked === "debounce") s.blockedDebounce += 1;
+      else if (ev.stageBlocked === "crosstalk") s.blockedCrosstalk += 1;
+      else if (ev.stageBlocked === "disabledPiece") s.blockedDisabledPiece += 1;
+
+      if (ev.verdict === "perfect") s.perfect += 1;
+      else if (ev.verdict === "good") s.good += 1;
+      else if (ev.verdict === "bad") s.bad += 1;
+      else if (ev.verdict === "no_match") s.noMatch += 1;
+
+      if (ev.deltaMs != null && Number.isFinite(ev.deltaMs)) {
+        bucket.deltas.push(ev.deltaMs);
+      }
+    }
+
+    const sortedKeys = [...acc.keys()].sort((a, b) => {
+      const ba = acc.get(a)!.stats;
+      const bb = acc.get(b)!.stats;
+      const weightDiff = bb.inputs + bb.notesMissed - (ba.inputs + ba.notesMissed);
+      return weightDiff !== 0 ? weightDiff : a.localeCompare(b);
+    });
+
+    const out: Record<string, PieceTraceStats> = {};
+    for (const key of sortedKeys) {
+      const { stats, deltas } = acc.get(key)!;
+      if (deltas.length > 0) {
+        const sum = deltas.reduce((a, b) => a + b, 0);
+        stats.meanDeltaMs = round1(sum / deltas.length);
+        stats.medianDeltaMs = round1(computeMedian(deltas));
+      }
+      out[key] = stats;
+    }
+    return out;
+  }
+
+  /** Export complete trace payload as a JSON string (including `byPiece` summary). */
   exportJson(): string {
     const ctx = this.readContext();
+    const events = this.getEvents();
+    const byPiece = this.computeByPieceStats(events);
     return JSON.stringify(
       {
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         startedAt: this.startedAtIso,
+        recordOnlyWhilePlaying: this.recordOnlyWhilePlaying,
         context: ctx,
         capacity: this.capacity,
         droppedCount: this.dropped,
         counters: { ...this.counters },
-        events: this.getEvents(),
+        byPiece,
+        events,
       },
       null,
       2,
@@ -513,68 +685,96 @@ export class HitTraceRecorder {
 
   /**
    * Compact chat-ready diagnostic summary:
-   * - Header (song, BPM, latency, crosstalk on/off, minVelocity, debounceMs)
-   * - Totals (received inputs, blocked per filter, misses)
-   * - Last ~25 `BLOCKED` or `NOTE_MISSED` events with nearby raw inputs
+   * - Header (song, BPM, latency, crosstalk on/off, minVelocity, debounceMs, non-NoteOn traffic & callbackLagMs)
+   * - `byPiece` breakdown (inputs, blocked counts, verdicts, misses, median/mean deltaMs)
+   * - Last ~25 `NOTE_MISSED` events with `nearbyRawInputs` (±250ms, including blocked inputs)
+   * - Recent `BLOCKED` inputs (up to 15)
    */
   formatSummaryText(maxHighlightEvents = 25): string {
     const ctx = this.readContext();
     const c = this.counters;
     const events = this.getEvents();
+    const byPiece = this.computeByPieceStats(events);
+    const lags = events
+      .filter((ev): ev is TraceInputEvent => ev.type === "INPUT" && ev.callbackLagMs != null)
+      .map((ev) => ev.callbackLagMs as number);
+
     const lines: string[] = [
       "=== DrumTrainner MIDI Trace ===",
-      `Música: ${ctx.songTitle || "(sem música)"} | Modo: ${ctx.mode} | BPM: ${Math.round(ctx.bpm)} | Latência: ${ctx.outputLatencyMs} ms`,
+      `Música: ${ctx.songTitle || "(sem música)"} | Modo: ${ctx.mode} | BPM: ${Math.round(ctx.bpm)} | Latência: ${ctx.outputLatencyMs} ms | Só tocando: ${this.recordOnlyWhilePlaying ? "ON" : "OFF"}`,
       `Filtros: crosstalk=${ctx.crosstalkEnabled ? "ON" : "OFF"} | minVel=${ctx.minVelocity} | debounce=${ctx.debounceMs} ms`,
-      `Totais: inputs=${c.totalInputs} (passaram=${c.passedInputs}) | bloqueados: minVel=${c.blockedMinVelocity}, crosstalk=${c.blockedCrosstalk}, debounce=${c.blockedDebounce}, unmapped=${c.blockedUnmapped}, disabled=${c.blockedDisabledPiece} | crosstalkBypass=${c.crosstalkBypassed}`,
+      `Totais: inputs=${c.totalInputs} (passaram=${c.passedInputs}, ignoradosForaPlay=${c.skippedNotPlaying}) | bloqueados: minVel=${c.blockedMinVelocity}, crosstalk=${c.blockedCrosstalk}, debounce=${c.blockedDebounce}, unmapped=${c.blockedUnmapped}, disabled=${c.blockedDisabledPiece} | crosstalkBypass=${c.crosstalkBypassed}`,
+      `MIDI não-NoteOn: cc4(pedal)=${c.cc4Count}, noteOff=${c.noteOffCount}, outros=${c.otherMidiCount}`,
       `Julgamento: perfect=${c.verdictPerfect}, good=${c.verdictGood}, bad=${c.verdictBad}, extraMiss=${c.verdictMiss}, noMatch=${c.verdictNoMatch} | NOTE_MISSED=${c.notesMissed} | buffer=${events.length}/${this.capacity} (descartados=${this.dropped})`,
     ];
 
-    const notable = events.filter(
-      (ev) =>
-        ev.type === "NOTE_MISSED" ||
-        ev.stageBlocked != null ||
-        ev.verdict === "no_match" ||
-        ev.verdict === "miss",
-    );
-    const tail = notable.slice(-Math.max(1, maxHighlightEvents));
-
-    if (tail.length === 0) {
-      lines.push("Eventos críticos (BLOCKED / NOTE_MISSED): nenhum registrado.");
-      return lines.join("\n");
+    if (lags.length > 0) {
+      const sortedLags = [...lags].sort((a, b) => a - b);
+      const medLag = round1(computeMedian(sortedLags));
+      const p95Lag = round1(sortedLags[Math.min(sortedLags.length - 1, Math.floor(sortedLags.length * 0.95))]);
+      const maxLag = round1(sortedLags[sortedLags.length - 1]);
+      lines.push(`CallbackLag (n=${lags.length}): med=${medLag}ms | p95=${p95Lag}ms | max=${maxLag}ms`);
     }
 
-    lines.push(`--- Últimos ${tail.length} eventos BLOCKED / NOTE_MISSED / NO_MATCH ---`);
-    for (const ev of tail) {
-      if (ev.type === "NOTE_MISSED") {
+    const pieceEntries = Object.entries(byPiece);
+    if (pieceEntries.length > 0) {
+      lines.push("--- Por peça (byPiece) ---");
+      for (const [piece, s] of pieceEntries) {
+        const deltaPart =
+          s.medianDeltaMs != null && s.meanDeltaMs != null
+            ? ` Δmed=${fmtSigned(s.medianDeltaMs)}ms Δmean=${fmtSigned(s.meanDeltaMs)}ms`
+            : "";
+        lines.push(
+          `${piece}: in=${s.inputs} blk(v=${s.blockedMinVelocity},deb=${s.blockedDebounce},xt=${s.blockedCrosstalk}) ok(P=${s.perfect},G=${s.good},B=${s.bad}) noMatch=${s.noMatch} missed=${s.notesMissed}${deltaPart}`,
+        );
+      }
+    }
+
+    const missedEvents = events.filter((ev): ev is TraceNoteMissedEvent => ev.type === "NOTE_MISSED");
+    const missedTail = missedEvents.slice(-Math.max(1, maxHighlightEvents));
+    if (missedTail.length > 0) {
+      lines.push(`--- Últimos ${missedTail.length} NOTE_MISSED (±${MISSED_NEARBY_WINDOW_MS}ms) ---`);
+      for (const ev of missedTail) {
         const chord = ev.expectedChordPieces.length ? `[${ev.expectedChordPieces.join("+")}]` : "[]";
         const nearby =
           ev.nearbyRawInputs.length === 0
-            ? "NENHUM MIDI ±200ms"
+            ? `NENHUM MIDI ±${MISSED_NEARBY_WINDOW_MS}ms`
             : ev.nearbyRawInputs
                 .map((r) => {
                   const noteStr = r.rawNote != null ? `n${r.rawNote}` : r.source;
                   const blockStr = r.stageBlocked ? ` BLOCKED:${r.stageBlocked}` : "";
+                  const lagStr = r.callbackLagMs != null && r.callbackLagMs >= 10 ? ` lag=${Math.round(r.callbackLagMs)}ms` : "";
                   const dtSign = r.dtFromNoteMs >= 0 ? `+${r.dtFromNoteMs}` : `${r.dtFromNoteMs}`;
-                  return `${noteStr}(${r.mappedPiece ?? "?"} v${r.velocity} ${dtSign}ms${blockStr})`;
+                  return `${noteStr}(${r.mappedPiece ?? "?"} v${r.velocity} ${dtSign}ms${lagStr}${blockStr})`;
                 })
                 .join(", ");
         lines.push(
           `#${ev.seq} NOTE_MISSED piece=${ev.piece} beat=${ev.beat} chord=${chord} | nearby: ${nearby}`,
         );
-      } else {
+      }
+    }
+
+    const blockedEvents = events.filter(
+      (ev): ev is TraceInputEvent => ev.type === "INPUT" && ev.stageBlocked != null,
+    );
+    const blockedTail = blockedEvents.slice(-Math.min(15, Math.max(1, maxHighlightEvents)));
+    if (blockedTail.length > 0) {
+      lines.push(`--- Últimos ${blockedTail.length} BLOCKED ---`);
+      for (const ev of blockedTail) {
         const rawStr =
           ev.rawNote != null
             ? `midi=${ev.rawNote} ch=${ev.channel ?? "?"} v=${ev.velocity}`
             : `${ev.source} v=${ev.velocity}`;
-        const blockStr = ev.stageBlocked ? `BLOCKED:${ev.stageBlocked}` : `VERDICT:${ev.verdict}`;
         const detailStr = formatFilterDetailInline(ev.filterDetail);
-        const chordStr = ev.expectedAtBeat.length ? ` exp=[${ev.expectedAtBeat.join("+")}]` : "";
-        const deltaStr = ev.deltaMs != null ? ` Δ${ev.deltaMs}ms` : "";
-        const reasonStr = ev.rejectReason ? ` (${ev.rejectReason})` : "";
+        const lagStr = ev.callbackLagMs != null && ev.callbackLagMs >= 10 ? ` lag=${Math.round(ev.callbackLagMs)}ms` : "";
         lines.push(
-          `#${ev.seq} ${blockStr} ${rawStr} piece=${ev.mappedPiece ?? "null"} beat=${ev.effectiveBeat ?? "?"}${deltaStr}${chordStr}${detailStr}${reasonStr}`,
+          `#${ev.seq} BLOCKED:${ev.stageBlocked} ${rawStr} piece=${ev.mappedPiece ?? "null"} beat=${ev.effectiveBeat ?? "?"}${lagStr}${detailStr}`,
         );
       }
+    }
+
+    if (missedTail.length === 0 && blockedTail.length === 0) {
+      lines.push("Eventos críticos (BLOCKED / NOTE_MISSED): nenhum registrado.");
     }
 
     return lines.join("\n");
@@ -626,6 +826,7 @@ export class HitTraceRecorder {
     return {
       enabled: this.enabled,
       recording: this.recording,
+      recordOnlyWhilePlaying: this.recordOnlyWhilePlaying,
       eventCount: this.count,
       droppedCount: this.dropped,
       capacity: this.capacity,
@@ -654,8 +855,23 @@ function formatFilterDetailInline(detail: TraceFilterDetail | null): string {
   return parts.length ? ` {${parts.join(" ")}}` : "";
 }
 
+function computeMedian(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function fmtSigned(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
 function nowWallMs(): number {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
 }
 
 function round2(n: number): number {

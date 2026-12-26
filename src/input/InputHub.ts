@@ -57,6 +57,8 @@ export class InputHub {
   private hitInterceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null = null;
   /** Optional predicate for isolated modes (e.g. WaitMode) indicating whether a piece is expected right now. */
   private expectedPieceInterceptor: ((pieceId: PieceId) => boolean) | null = null;
+  /** Optional predicate for isolated modes indicating whether playback is currently active. */
+  private playingInterceptor: (() => boolean) | null = null;
   private denied = false;
   private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
@@ -141,9 +143,18 @@ export class InputHub {
   setHitInterceptor(
     interceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null,
     expectedPieceCheck?: ((pieceId: PieceId) => boolean) | null,
+    isPlayingCheck?: (() => boolean) | null,
   ) {
     this.hitInterceptor = interceptor;
     this.expectedPieceInterceptor = interceptor ? (expectedPieceCheck ?? null) : null;
+    this.playingInterceptor = interceptor ? (isPlayingCheck ?? null) : null;
+  }
+
+  private isActivelyPlaying(): boolean {
+    if (this.hitInterceptor) {
+      return this.playingInterceptor ? this.playingInterceptor() : true;
+    }
+    return this.clock.playing && !this.clock.paused;
   }
 
   private isPieceExpectedInWindow(pieceId: PieceId): boolean {
@@ -250,13 +261,25 @@ export class InputHub {
 
   private _onMidi(event: MIDIMessageEvent) {
     const data = event.data;
-    if (!data || data.length < 3) return;
+    const tracing = hitTrace.isRecording();
+    if (!data || data.length < 3) {
+      if (tracing) hitTrace.recordNonNoteOnMidi("other", this.isActivelyPlaying());
+      return;
+    }
     const status = data[0];
     const note = data[1];
     const velocity = data[2];
     const cmd = status & 0xf0;
-    if (cmd === 0x80 || (cmd === 0x90 && velocity === 0)) return;
-    if (cmd !== 0x90) return;
+    if (cmd === 0x80 || (cmd === 0x90 && velocity === 0)) {
+      if (tracing) hitTrace.recordNonNoteOnMidi("noteOff", this.isActivelyPlaying());
+      return;
+    }
+    if (cmd !== 0x90) {
+      if (tracing) {
+        hitTrace.recordNonNoteOnMidi(cmd === 0xb0 && note === 4 ? "cc4" : "other", this.isActivelyPlaying());
+      }
+      return;
+    }
 
     if (this.learnPiece) {
       this.capture(this.learnPiece, { kind: "midi", note });
@@ -267,7 +290,15 @@ export class InputHub {
     const label = piece ? PIECES[piece].label : "sem peça";
     const now = this.nowMs();
     const channel = status & 0x0f;
-    const tracing = hitTrace.isRecording();
+    const isPlaying = tracing ? this.isActivelyPlaying() : false;
+    const midiEventTimeStamp =
+      tracing && typeof event.timeStamp === "number" && Number.isFinite(event.timeStamp)
+        ? event.timeStamp
+        : null;
+    const callbackLagMs =
+      midiEventTimeStamp != null && Math.abs(now - midiEventTimeStamp) < 60_000
+        ? Math.round((now - midiEventTimeStamp) * 100) / 100
+        : null;
     const audioSec = tracing && this.clock.ctx ? this.clock.effectiveNow() : null;
     const effectiveBeat = tracing && this.clock.playing ? this.clock.effectiveBeat() : null;
 
@@ -276,6 +307,8 @@ export class InputHub {
       if (tracing) {
         hitTrace.recordInput({
           wallMs: now,
+          midiEventTimeStamp,
+          callbackLagMs,
           audioSec,
           effectiveBeat,
           source: "midi",
@@ -286,6 +319,7 @@ export class InputHub {
           mappedPiece: piece,
           stageBlocked: "minVelocity",
           filterDetail: { minVelocity: this.minVelocity },
+          isPlaying,
         });
       }
       this.listeners.onMidiEvent?.({
@@ -313,6 +347,8 @@ export class InputHub {
         if (tracing) {
           hitTrace.recordInput({
             wallMs: now,
+            midiEventTimeStamp,
+            callbackLagMs,
             audioSec,
             effectiveBeat,
             source: "midi",
@@ -323,6 +359,7 @@ export class InputHub {
             mappedPiece: piece,
             stageBlocked: "crosstalk",
             filterDetail: evalRes.detail,
+            isPlaying,
           });
         }
         this.listeners.onMidiEvent?.({
@@ -360,6 +397,8 @@ export class InputHub {
       if (tracing) {
         hitTrace.recordInput({
           wallMs: now,
+          midiEventTimeStamp,
+          callbackLagMs,
           audioSec,
           effectiveBeat,
           source: "midi",
@@ -369,6 +408,7 @@ export class InputHub {
           channel,
           mappedPiece: null,
           stageBlocked: "unmapped",
+          isPlaying,
         });
       }
       return;
@@ -376,6 +416,8 @@ export class InputHub {
     if (tracing) {
       hitTrace.recordInput({
         wallMs: now,
+        midiEventTimeStamp,
+        callbackLagMs,
         audioSec,
         effectiveBeat,
         source: "midi",
@@ -387,6 +429,7 @@ export class InputHub {
         stageBlocked: null,
         filterDetail: bypassedDetail,
         crosstalkBypassed,
+        isPlaying,
       });
     }
     this.emit(piece, velocity, "midi", true);
@@ -474,6 +517,7 @@ export class InputHub {
         velocity,
         mappedPiece: pieceId,
         stageBlocked: null,
+        isPlaying: this.isActivelyPlaying(),
       });
     }
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
