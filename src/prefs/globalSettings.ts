@@ -58,14 +58,28 @@ export type GlobalAudioSettings = {
   sessionSyncOnFirstPlay: boolean;
   /** Active audio/visual timing compensation in ms (`outputLatencyByProfile[outputProfile]`, -300..1000). */
   latencyMs: number;
-  /** Master output volume (0..1). */
+  /** Master output volume (0..1) applied via unified `AudioClock.outputNode()`. */
   masterVolume: number;
+  /** Master mute toggle (remembers `masterVolume` when unmuting). */
+  masterMuted: boolean;
   /** Backing track / song stems volume (0..1). */
   backingVolume: number;
   /** Metronome and count-in stick click volume (0..1). */
   metronomeVolume: number;
   /** Internal synthesized pad hit volume (0..1). */
   padVolume: number;
+  /** Persisted per-track/stem linear volumes (0..1), keyed by track id (`drums`, `bass`, `other`, `vocals`, `song`, etc.). */
+  trackVolumes: Record<string, number>;
+  /** Persisted per-track mute states, keyed by track id. */
+  trackMutes: Record<string, boolean>;
+  /** Persisted MIDI drum-group volumes (0..1), keyed by group id (`kick`, `snare`, `hihat`, `toms`, `cymbals`). */
+  midiDrumVolumes: Record<string, number>;
+  /** Persisted MIDI drum-group mute states. */
+  midiDrumMutes: Record<string, boolean>;
+  /** Persisted MIDI drum master volume (0..1). */
+  midiDrumMasterVolume: number;
+  /** Persisted MIDI drum master mute toggle. */
+  midiDrumMasterMuted: boolean;
   /** Silence live app pad feedback (use drum module sound instead). Mirrors active profile. */
   muteInternalPads: boolean;
   /** Whether the Start Screen background music should play automatically (default true). */
@@ -119,9 +133,16 @@ export function defaultGlobalSettings(): GlobalSettings {
       sessionSyncOnFirstPlay: false,
       latencyMs: DEFAULT_WIRED_LATENCY_MS,
       masterVolume: 0.85,
+      masterMuted: false,
       backingVolume: 0.85,
       metronomeVolume: 0.8,
       padVolume: 0.85,
+      trackVolumes: {},
+      trackMutes: {},
+      midiDrumVolumes: {},
+      midiDrumMutes: {},
+      midiDrumMasterVolume: 1,
+      midiDrumMasterMuted: false,
       muteInternalPads: false,
       startMusicEnabled: true,
       drumKitMode: "acoustic",
@@ -247,9 +268,21 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
       sessionSyncOnFirstPlay: activeSessionSyncOnFirstPlay,
       latencyMs: activeLatencyMs,
       masterVolume: round2(clamp(audioRaw.masterVolume, 0, 1, base.audio.masterVolume)),
+      masterMuted: typeof audioRaw.masterMuted === "boolean" ? audioRaw.masterMuted : base.audio.masterMuted,
       backingVolume: round2(clamp(audioRaw.backingVolume, 0, 1, base.audio.backingVolume)),
       metronomeVolume: round2(clamp(audioRaw.metronomeVolume, 0, 1, base.audio.metronomeVolume)),
       padVolume: round2(clamp(audioRaw.padVolume, 0, 1, base.audio.padVolume)),
+      trackVolumes: parseVolumeMap(audioRaw.trackVolumes),
+      trackMutes: parseBooleanMap(audioRaw.trackMutes),
+      midiDrumVolumes: parseVolumeMap(audioRaw.midiDrumVolumes),
+      midiDrumMutes: parseBooleanMap(audioRaw.midiDrumMutes),
+      midiDrumMasterVolume: round2(
+        clamp(audioRaw.midiDrumMasterVolume, 0, 1, base.audio.midiDrumMasterVolume),
+      ),
+      midiDrumMasterMuted:
+        typeof audioRaw.midiDrumMasterMuted === "boolean"
+          ? audioRaw.midiDrumMasterMuted
+          : base.audio.midiDrumMasterMuted,
       muteInternalPads: activeMuteInternalPads,
       startMusicEnabled:
         typeof audioRaw.startMusicEnabled === "boolean"
@@ -392,6 +425,46 @@ function parseOutputProfile(value: unknown, fallback: AudioOutputProfileId): Aud
 
 function parseDrumKitMode(value: unknown, fallback: DrumKitSoundMode): DrumKitSoundMode {
   return value === "acoustic" || value === "synth" ? value : fallback;
+}
+
+/** Audio settings patch that restores Master + all individual track/channel volumes to defaults. */
+export function defaultMixerVolumesPatch(): Partial<GlobalAudioSettings> {
+  const base = defaultGlobalSettings().audio;
+  return {
+    masterVolume: base.masterVolume,
+    masterMuted: false,
+    backingVolume: base.backingVolume,
+    metronomeVolume: base.metronomeVolume,
+    padVolume: base.padVolume,
+    trackVolumes: {},
+    trackMutes: {},
+    midiDrumVolumes: {},
+    midiDrumMutes: {},
+    midiDrumMasterVolume: 1,
+    midiDrumMasterMuted: false,
+  };
+}
+
+function parseVolumeMap(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (!k || k.length > 64) continue;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      out[k] = round2(Math.min(1, Math.max(0, v)));
+    }
+  }
+  return out;
+}
+
+function parseBooleanMap(value: unknown): Record<string, boolean> {
+  if (!isRecord(value)) return {};
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (!k || k.length > 64) continue;
+    if (typeof v === "boolean") out[k] = v;
+  }
+  return out;
 }
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {

@@ -385,6 +385,20 @@ export class ScoreLoop {
     return chordUnhitAt(this.ordered(), targetBeat, filter);
   }
 
+  /** All distinct chart pieces at `targetBeat` (hit, missed, or pending) for diagnostic tracing. */
+  allPiecesAtBeat(targetBeat: number, chordEps = 0.02): PieceId[] {
+    const sorted = this.ordered();
+    if (!sorted.length) return [];
+    const seen = new Set<PieceId>();
+    for (let i = 0; i < sorted.length; i++) {
+      const note = sorted[i];
+      if (note.beat < targetBeat - chordEps) continue;
+      if (note.beat > targetBeat + chordEps) break;
+      seen.add(note.piece);
+    }
+    return [...seen];
+  }
+
   /** Unhit notes that have already left the hit window, in the order they were spawned. */
   overdue(deadlineAc: number, timeAt: (beat: number) => number): RuntimeNote[] {
     return collectOverdue(this.ordered(), deadlineAc, timeAt);

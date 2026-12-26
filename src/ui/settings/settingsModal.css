@@ -1045,3 +1045,62 @@
   opacity: 0.65;
   letter-spacing: 0.02em;
 }
+
+/* MIDI -> Filter -> Judgment Trace Recorder card in Dispositivo -> MIDI */
+.gset-trace-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--line, rgba(148, 163, 184, 0.35)) 45%, transparent);
+  color: inherit;
+  white-space: nowrap;
+}
+.gset-trace-badge.is-live {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+.gset-trace-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.gset-trace-badge.is-live .gset-trace-dot {
+  background: #ef4444;
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+}
+.gset-trace-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.8rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+.gset-trace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gset-trace-actions .gset-btn {
+  min-height: 44px;
+}
+.gset-btn.is-danger {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+.gset-trace-notice {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent, #22d3ee);
+}

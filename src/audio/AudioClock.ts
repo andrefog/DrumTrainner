@@ -65,6 +65,10 @@ export class AudioClock {
   private _schedulerGen = 0;
   private _nextBeat = 0;
   private _nextClickTime = 0;
+  private masterGainNode: GainNode | null = null;
+  private masterGainCtx: AudioContext | null = null;
+  private _masterVolume = 0.85;
+  private _masterMuted = false;
   private synth: Synth | null = null;
   private onSchedule: ScheduleHook | null = null;
   private onPlayState: (() => void) | null = null;
@@ -82,6 +86,58 @@ export class AudioClock {
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     return this.ctx;
+  }
+
+  /**
+   * Unified master output GainNode connected directly before `ctx.destination`.
+   * Every audio source (stems, WAV drum samples, metronome/count-in, pad hits, WaitMode, Studio)
+   * routes through this single node so Master Volume & Master Mute govern the entire app.
+   */
+  outputNode(): AudioNode {
+    const ctx = this.ensure();
+    if (this.masterGainNode && this.masterGainCtx === ctx) {
+      return this.masterGainNode;
+    }
+    if (typeof ctx.createGain === "function") {
+      const gain = ctx.createGain();
+      gain.gain.value = this.effectiveMasterGain();
+      gain.connect(ctx.destination);
+      this.masterGainNode = gain;
+      this.masterGainCtx = ctx;
+      return gain;
+    }
+    return ctx.destination;
+  }
+
+  /** Smoothly update unified master volume & mute using `setTargetAtTime` (click-free). */
+  setMasterGain(volume: number, muted: boolean) {
+    this._masterVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.85;
+    this._masterMuted = Boolean(muted);
+    const target = this.effectiveMasterGain();
+    const node = this.masterGainNode;
+    const ctx = this.masterGainCtx;
+    if (!node || !ctx) return;
+    try {
+      if (typeof node.gain.setTargetAtTime === "function") {
+        node.gain.setTargetAtTime(target, ctx.currentTime, 0.015);
+      } else {
+        node.gain.value = target;
+      }
+    } catch {
+      node.gain.value = target;
+    }
+  }
+
+  effectiveMasterGain(): number {
+    return this._masterMuted ? 0 : this._masterVolume;
+  }
+
+  getMasterGain(): { volume: number; muted: boolean; effective: number } {
+    return {
+      volume: this._masterVolume,
+      muted: this._masterMuted,
+      effective: this.effectiveMasterGain(),
+    };
   }
 
   now(): number {

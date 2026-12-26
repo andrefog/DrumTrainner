@@ -104,7 +104,7 @@ export class InstrumentRack {
     if (!this.master) {
       this.master = ctx.createGain();
       this.master.gain.value = 0.35;
-      this.master.connect(ctx.destination);
+      this.master.connect(this.clock.outputNode());
     }
     const live = new Set(this.parts.map((part) => part.id));
     for (const [id, gain] of this.gains) {

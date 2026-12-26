@@ -2,6 +2,21 @@ import type { PieceId } from "../types/score";
 
 export type CrosstalkReason = "crosstalk" | "hihat_pedal";
 
+export type CrosstalkDetail = {
+  strongPiece?: PieceId;
+  strongVel?: number;
+  dtMs?: number;
+  ratio?: number;
+  sinceHatMs?: number;
+  pedalMinVel?: number;
+  crosstalkReason: CrosstalkReason;
+};
+
+export type CrosstalkEvaluation = {
+  reason: CrosstalkReason | null;
+  detail: CrosstalkDetail | null;
+};
+
 export type CrosstalkConfig = {
   /** Time window (ms) after a strong hit during which weak hits on other pads are suppressed. */
   windowMs: number;
@@ -74,46 +89,106 @@ export class CrosstalkFilter {
    * Returns `null` if the hit should pass, or the suppression reason if it should be ignored.
    */
   evaluate(pieceId: PieceId, velocity: number, nowMs: number): CrosstalkReason | null {
-    if (!this.enabled) return null;
+    return this.evaluateDetailed(pieceId, velocity, nowMs).reason;
+  }
 
-    if (this.isAccidentalPedal(pieceId, velocity, nowMs)) {
-      return "hihat_pedal";
+  /**
+   * Evaluates a MIDI hit with full diagnostic metadata (`strongPiece`, `strongVel`, `dtMs`, `ratio`).
+   * Optional `isExpectedInWindow` prevents dropping a legitimate simultaneous chord strike
+   * when the chart explicitly expects `pieceId` inside the active hit window.
+   */
+  evaluateDetailed(
+    pieceId: PieceId,
+    velocity: number,
+    nowMs: number,
+    isExpectedInWindow?: (piece: PieceId) => boolean,
+  ): CrosstalkEvaluation & { bypassedForExpectedNote?: boolean } {
+    if (!this.enabled) return { reason: null, detail: null };
+
+    const pedalDetail = this.checkAccidentalPedal(pieceId, velocity, nowMs);
+    if (pedalDetail) {
+      if (isExpectedInWindow?.(pieceId)) {
+        this.recordAcceptedHit(pieceId, velocity, nowMs);
+        return { reason: null, detail: pedalDetail, bypassedForExpectedNote: true };
+      }
+      return { reason: "hihat_pedal", detail: pedalDetail };
     }
 
-    if (this.isPadCrosstalk(pieceId, velocity, nowMs)) {
-      return "crosstalk";
+    const padDetail = this.checkPadCrosstalk(pieceId, velocity, nowMs);
+    if (padDetail) {
+      if (isExpectedInWindow?.(pieceId)) {
+        this.recordAcceptedHit(pieceId, velocity, nowMs);
+        return { reason: null, detail: padDetail, bypassedForExpectedNote: true };
+      }
+      return { reason: "crosstalk", detail: padDetail };
     }
 
+    this.recordAcceptedHit(pieceId, velocity, nowMs);
+    return { reason: null, detail: null };
+  }
+
+  private recordAcceptedHit(pieceId: PieceId, velocity: number, nowMs: number) {
     if (pieceId === "hihat_closed" || pieceId === "hihat_open") {
       this.lastHatStickAtMs = nowMs;
     }
     if (velocity >= this.cfg.strongMinVel) {
       this.recordStrongHit(pieceId, velocity, nowMs);
     }
+  }
 
+  private checkAccidentalPedal(
+    pieceId: PieceId,
+    velocity: number,
+    nowMs: number,
+  ): CrosstalkDetail | null {
+    if (pieceId !== "hihat_pedal") return null;
+    if (velocity < this.cfg.pedalMinVel) {
+      return {
+        crosstalkReason: "hihat_pedal",
+        pedalMinVel: this.cfg.pedalMinVel,
+      };
+    }
+    const sinceHat = nowMs - this.lastHatStickAtMs;
+    if (sinceHat >= 0 && sinceHat <= this.cfg.pedalHatWindowMs && velocity < this.cfg.pedalDeliberateVel) {
+      return {
+        crosstalkReason: "hihat_pedal",
+        sinceHatMs: Math.round(sinceHat * 10) / 10,
+      };
+    }
     return null;
   }
 
-  private isAccidentalPedal(pieceId: PieceId, velocity: number, nowMs: number): boolean {
-    if (pieceId !== "hihat_pedal") return false;
-    if (velocity < this.cfg.pedalMinVel) return true;
-    const sinceHat = nowMs - this.lastHatStickAtMs;
-    return sinceHat >= 0 && sinceHat <= this.cfg.pedalHatWindowMs && velocity < this.cfg.pedalDeliberateVel;
-  }
-
-  private isPadCrosstalk(pieceId: PieceId, velocity: number, nowMs: number): boolean {
-    if (velocity > this.cfg.weakMaxVel) return false;
+  private checkPadCrosstalk(
+    pieceId: PieceId,
+    velocity: number,
+    nowMs: number,
+  ): CrosstalkDetail | null {
+    if (velocity > this.cfg.weakMaxVel) return null;
     return (
-      this.matchesSlot(this.slotA, pieceId, velocity, nowMs) ||
-      this.matchesSlot(this.slotB, pieceId, velocity, nowMs)
+      this.matchSlotDetail(this.slotA, pieceId, velocity, nowMs) ??
+      this.matchSlotDetail(this.slotB, pieceId, velocity, nowMs)
     );
   }
 
-  private matchesSlot(slot: StrongSlot, pieceId: PieceId, velocity: number, nowMs: number): boolean {
-    if (slot.piece === null || slot.piece === pieceId) return false;
+  private matchSlotDetail(
+    slot: StrongSlot,
+    pieceId: PieceId,
+    velocity: number,
+    nowMs: number,
+  ): CrosstalkDetail | null {
+    if (slot.piece === null || slot.piece === pieceId) return null;
     const elapsed = nowMs - slot.atMs;
-    if (elapsed < 0 || elapsed > this.cfg.windowMs) return false;
-    return velocity <= slot.vel * this.cfg.weakVelRatio;
+    if (elapsed < 0 || elapsed > this.cfg.windowMs) return null;
+    if (velocity <= slot.vel * this.cfg.weakVelRatio) {
+      return {
+        crosstalkReason: "crosstalk",
+        strongPiece: slot.piece,
+        strongVel: slot.vel,
+        dtMs: Math.round(elapsed * 10) / 10,
+        ratio: slot.vel > 0 ? Math.round((velocity / slot.vel) * 1000) / 1000 : 0,
+      };
+    }
+    return null;
   }
 
   private recordStrongHit(pieceId: PieceId, velocity: number, nowMs: number) {

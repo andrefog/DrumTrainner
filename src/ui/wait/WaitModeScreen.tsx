@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hitTrace } from "../../debug/hitTrace";
 import { useWakeLock } from "../../hooks/useWakeLock";
 import type { GameEngine } from "../../engine/GameEngine";
 import {
@@ -212,7 +213,7 @@ export function WaitModeScreen({
         const gain = ctx.createGain();
         gain.gain.value = 0.72;
         src.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(engine.clock.outputNode());
         src.start(ctx.currentTime + delaySec, Math.min(loopEnd - 0.01, Math.max(loopStart, offset)));
         songAudioSourceRef.current = src;
         songAudioGainRef.current = gain;
@@ -341,7 +342,26 @@ export function WaitModeScreen({
         }
       }
       triggerFlash(pieceId);
-      const res = wait.registerHit(pieceId, velocity, t - engine.clock.latencyMs / 1000);
+      const effectiveT = t - engine.clock.latencyMs / 1000;
+      const res = wait.registerHit(pieceId, velocity, effectiveT);
+      if (hitTrace.isRecording()) {
+        const verdict =
+          res.judgment === "poor"
+            ? "bad"
+            : res.judgment ?? (res.accepted ? null : "no_match");
+        hitTrace.annotateJudgment({
+          piece: pieceId,
+          velocity,
+          source,
+          audioSec: effectiveT,
+          effectiveBeat: wait.snapshot().continuousBeat,
+          verdict,
+          deltaMs: res.deltaMs,
+          matchedNoteId: res.matchedInstanceId ?? res.matchedStepId,
+          expectedAtBeat: wait.expectedPiecesForStep(res.matchedStepId),
+          rejectReason: res.accepted ? null : (res.outOfWindowHint?.kind ?? "no_match"),
+        });
+      }
       if (
         res.matchedStepId != null ||
         res.judgment != null ||
@@ -356,12 +376,12 @@ export function WaitModeScreen({
 
   // Intercept existing InputHub (Web MIDI + keyboard + gamepad + Alesis mapping + debounce + crosstalk)
   useEffect(() => {
-    engine.input.setHitInterceptor(handlePieceInput);
+    engine.input.setHitInterceptor(handlePieceInput, (piece) => wait.hasExpectedPieceInWindow(piece));
     return () => {
       engine.input.setHitInterceptor(null);
       window.clearTimeout(flashTimerRef.current);
     };
-  }, [engine.input, handlePieceInput]);
+  }, [engine.input, handlePieceInput, wait]);
 
   // Escape returns cleanly to the sheet / roadmap / drills list
   useEffect(() => {

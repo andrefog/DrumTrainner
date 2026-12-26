@@ -104,6 +104,7 @@ export function generateRoomImpulseResponse(
  */
 export class DrumMasterBus {
   private ctx: AudioContext | null = null;
+  private dest: AudioNode | null = null;
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private convolver: ConvolverNode | null = null;
@@ -135,19 +136,21 @@ export class DrumMasterBus {
   }
 
   /** Ensure the FX chain is built for `ctx` and return the Master Bus input node. */
-  ensure(ctx: AudioContext): GainNode {
-    if (this.ctx === ctx && this.masterGain) {
+  ensure(ctx: AudioContext, destination?: AudioNode): GainNode {
+    const finalDest = destination ?? ctx.destination;
+    if (this.ctx === ctx && this.dest === finalDest && this.masterGain) {
       return this.masterGain;
     }
 
     this.dispose();
     this.ctx = ctx;
+    this.dest = finalDest;
 
     const masterGain = ctx.createGain();
     masterGain.gain.value = 1;
 
     // Gentle drum-bus glue compressor (prevents clipping without squashing transients)
-    let outputStage: AudioNode = ctx.destination;
+    let outputStage: AudioNode = finalDest;
     if (typeof ctx.createDynamicsCompressor === "function") {
       const comp = ctx.createDynamicsCompressor();
       const now = ctx.currentTime;
@@ -156,7 +159,7 @@ export class DrumMasterBus {
       setParam(comp.ratio, 3, now);
       setParam(comp.attack, 0.006, now);
       setParam(comp.release, 0.14, now);
-      comp.connect(ctx.destination);
+      comp.connect(finalDest);
       this.compressor = comp;
       outputStage = comp;
     }

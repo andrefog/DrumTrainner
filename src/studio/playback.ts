@@ -339,7 +339,7 @@ export class StudioPreview {
     const gain = ctx.createGain();
     gain.gain.value = 0.7;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.clock.outputNode());
     source.start(this.clock.timeForBeat(projectedBeat), offset);
     this.backingSource = source;
     this.backingGain = gain;

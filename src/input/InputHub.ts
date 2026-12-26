@@ -1,4 +1,5 @@
 import type { AudioClock } from "../audio/AudioClock";
+import { hitTrace } from "../debug/hitTrace";
 import type { HitJudge } from "../judge/HitJudge";
 import { PIECES } from "../pieces/mapping";
 import { DEFAULT_DEBOUNCE_MS, DEFAULT_MIN_VELOCITY } from "../prefs/globalSettings";
@@ -54,6 +55,8 @@ export class InputHub {
   listeners: InputListeners = {};
   /** Optional modal/mode interceptor that receives debounced hits instead of HitJudge. */
   private hitInterceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null = null;
+  /** Optional predicate for isolated modes (e.g. WaitMode) indicating whether a piece is expected right now. */
+  private expectedPieceInterceptor: ((pieceId: PieceId) => boolean) | null = null;
   private denied = false;
   private unsupported = false;
   private _lastPieceAt: Record<string, number> = {};
@@ -135,8 +138,19 @@ export class InputHub {
   }
 
   /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
-  setHitInterceptor(interceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null) {
+  setHitInterceptor(
+    interceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null,
+    expectedPieceCheck?: ((pieceId: PieceId) => boolean) | null,
+  ) {
     this.hitInterceptor = interceptor;
+    this.expectedPieceInterceptor = interceptor ? (expectedPieceCheck ?? null) : null;
+  }
+
+  private isPieceExpectedInWindow(pieceId: PieceId): boolean {
+    if (this.hitInterceptor) {
+      return this.expectedPieceInterceptor ? this.expectedPieceInterceptor(pieceId) : false;
+    }
+    return this.judge.hasExpectedUnhitInWindow(pieceId);
   }
 
   getHitInterceptor() {
@@ -252,8 +266,28 @@ export class InputHub {
     const piece = this.bindings.pieceFor({ kind: "midi", note });
     const label = piece ? PIECES[piece].label : "sem peça";
     const now = this.nowMs();
+    const channel = status & 0x0f;
+    const tracing = hitTrace.isRecording();
+    const audioSec = tracing && this.clock.ctx ? this.clock.effectiveNow() : null;
+    const effectiveBeat = tracing && this.clock.playing ? this.clock.effectiveBeat() : null;
+
     if (shouldIgnoreMidiVelocity(velocity, this.minVelocity)) {
       const reasonText = `vel < ${this.minVelocity}`;
+      if (tracing) {
+        hitTrace.recordInput({
+          wallMs: now,
+          audioSec,
+          effectiveBeat,
+          source: "midi",
+          rawStatus: status,
+          rawNote: note,
+          velocity,
+          channel,
+          mappedPiece: piece,
+          stageBlocked: "minVelocity",
+          filterDetail: { minVelocity: this.minVelocity },
+        });
+      }
       this.listeners.onMidiEvent?.({
         rawNote: note,
         piece,
@@ -267,10 +301,30 @@ export class InputHub {
       }
       return;
     }
+
+    let crosstalkBypassed = false;
+    let bypassedDetail = null;
     if (piece) {
-      const reason = this.crosstalk.evaluate(piece, velocity, now);
-      if (reason) {
-        const tag = reason === "hihat_pedal" ? "pedal" : "crosstalk";
+      const evalRes = this.crosstalk.evaluateDetailed(piece, velocity, now, (p) =>
+        this.isPieceExpectedInWindow(p),
+      );
+      if (evalRes.reason) {
+        const tag = evalRes.reason === "hihat_pedal" ? "pedal" : "crosstalk";
+        if (tracing) {
+          hitTrace.recordInput({
+            wallMs: now,
+            audioSec,
+            effectiveBeat,
+            source: "midi",
+            rawStatus: status,
+            rawNote: note,
+            velocity,
+            channel,
+            mappedPiece: piece,
+            stageBlocked: "crosstalk",
+            filterDetail: evalRes.detail,
+          });
+        }
         this.listeners.onMidiEvent?.({
           rawNote: note,
           piece,
@@ -284,7 +338,12 @@ export class InputHub {
         }
         return;
       }
+      if (evalRes.bypassedForExpectedNote) {
+        crosstalkBypassed = true;
+        bypassedDetail = evalRes.detail;
+      }
     }
+
     const text = `Nota ${note} · vel ${velocity} · ${label}`;
     this.noteKind("midi");
     this.listeners.onMidiEvent?.({
@@ -297,8 +356,40 @@ export class InputHub {
     });
     this.listeners.onMidiMonitor?.(text);
     this.listeners.onHit?.(text);
-    if (!piece) return;
-    this.emit(piece, velocity, "midi");
+    if (!piece) {
+      if (tracing) {
+        hitTrace.recordInput({
+          wallMs: now,
+          audioSec,
+          effectiveBeat,
+          source: "midi",
+          rawStatus: status,
+          rawNote: note,
+          velocity,
+          channel,
+          mappedPiece: null,
+          stageBlocked: "unmapped",
+        });
+      }
+      return;
+    }
+    if (tracing) {
+      hitTrace.recordInput({
+        wallMs: now,
+        audioSec,
+        effectiveBeat,
+        source: "midi",
+        rawStatus: status,
+        rawNote: note,
+        velocity,
+        channel,
+        mappedPiece: piece,
+        stageBlocked: null,
+        filterDetail: bypassedDetail,
+        crosstalkBypassed,
+      });
+    }
+    this.emit(piece, velocity, "midi", true);
   }
 
   private _bindKeyboard() {
@@ -371,11 +462,31 @@ export class InputHub {
     return typeof performance !== "undefined" ? performance.now() : Date.now();
   }
 
-  emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
+  emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer", alreadyTraced = false) {
     const now = this.nowMs();
+    const tracing = hitTrace.isRecording();
+    if (tracing && !alreadyTraced) {
+      hitTrace.recordInput({
+        wallMs: now,
+        audioSec: this.clock.ctx ? this.clock.effectiveNow() : null,
+        effectiveBeat: this.clock.playing ? this.clock.effectiveBeat() : null,
+        source,
+        velocity,
+        mappedPiece: pieceId,
+        stageBlocked: null,
+      });
+    }
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
     const elapsed = now - last;
-    if (elapsed >= 0 && elapsed < this.debounceMs) return;
+    if (elapsed >= 0 && elapsed < this.debounceMs) {
+      if (tracing) {
+        hitTrace.markActiveInputBlocked("debounce", {
+          dtMs: Math.round(elapsed * 10) / 10,
+          debounceMs: this.debounceMs,
+        });
+      }
+      return;
+    }
     this._lastPieceAt[pieceId] = now;
     if (this.hitInterceptor) {
       this.hitInterceptor(pieceId, velocity, source);

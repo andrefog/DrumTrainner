@@ -2,8 +2,9 @@ import { DEFAULT_JUDGE_DIFFICULTY, isJudgeDifficulty, type JudgeDifficultyId } f
 import type { CountInStyle } from "../train/countIn";
 import { isCountInStyle } from "../train/countIn";
 import { defaultThemeForExperienceMode, isValidHexColor, resolveThemeId, type ThemeId } from "../theme/themes";
+import { PIECE_ORDER } from "../pieces/mapping";
 import type { LaneLayoutMode } from "../prefs/uiPrefs";
-import type { VisualMode } from "../types/score";
+import type { PieceId, VisualMode } from "../types/score";
 import type { FestivityChoice } from "../seasonal/registry";
 import { isFestivityChoice } from "../seasonal/registry";
 import type { RegionChoice } from "../region/region";
@@ -56,6 +57,8 @@ export type ProfilePrefs = {
   zoom: number;
   /** Whether to display the static groove reference card when available. */
   showGrooveCard: boolean;
+  /** Explicitly enabled drum pieces persisted strictly per profile (never mutated by visual song-lane filtering). */
+  enabledPieces: PieceId[];
 };
 
 export const AVATAR_CHOICES = ["🥁", "🎵", "⭐", "🐱", "🦁", "🚀", "🎸", "🌈"] as const;
@@ -90,6 +93,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     autoStickingDefault: false,
     zoom: 1.2,
     showGrooveCard: true,
+    enabledPieces: [...PIECE_ORDER],
   };
 }
 
@@ -151,7 +155,22 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
       typeof value.autoStickingDefault === "boolean" ? value.autoStickingDefault : base.autoStickingDefault,
     zoom: Math.round(clamp(value.zoom, 0.8, 2, base.zoom) * 10) / 10,
     showGrooveCard: typeof value.showGrooveCard === "boolean" ? value.showGrooveCard : base.showGrooveCard,
+    enabledPieces: parseEnabledPieces(value.enabledPieces),
   };
+}
+
+const VALID_PIECE_SET = new Set<string>(PIECE_ORDER);
+
+export function parseEnabledPieces(value: unknown): PieceId[] {
+  if (!Array.isArray(value)) return [...PIECE_ORDER];
+  const seen = new Set<PieceId>();
+  for (const item of value) {
+    if (typeof item === "string" && VALID_PIECE_SET.has(item)) {
+      seen.add(item as PieceId);
+    }
+  }
+  if (seen.size === 0) return [...PIECE_ORDER];
+  return PIECE_ORDER.filter((id) => seen.has(id));
 }
 
 function isMode(value: unknown): value is VisualMode {

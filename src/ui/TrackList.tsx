@@ -22,6 +22,11 @@ export type TrackListProps = {
   mix: TrackMix;
   volumes: Readonly<Record<string, number>>;
   midiDrumMix: MidiDrumMixState;
+  masterVolume?: number;
+  masterMuted?: boolean;
+  onMasterVolume?: (volume: number) => void;
+  onToggleMasterMute?: () => void;
+  onResetVolumes?: () => void;
   pieceColors?: PieceColors;
   separating: boolean;
   progress: string;
@@ -45,6 +50,11 @@ export function TrackList({
   mix,
   volumes,
   midiDrumMix,
+  masterVolume,
+  masterMuted = false,
+  onMasterVolume,
+  onToggleMasterMute,
+  onResetVolumes,
   pieceColors = DEFAULT_COLORS,
   separating,
   progress,
@@ -176,9 +186,45 @@ export function TrackList({
   };
 
   const { view } = dynamicMix;
+  const masterPct = Math.round((masterMuted ? 0 : (masterVolume ?? 0.85)) * 100);
 
   return (
     <div className="track-list" data-screen="tracks" data-mix-mode={view.kind}>
+      {onMasterVolume ? (
+        <div className={`master-vol-card${masterMuted ? " is-muted" : ""}`} data-master-volume="1">
+          <div className="master-vol-head">
+            <span className="master-vol-title">
+              <SoundIcon />
+              <span>Volume Mestre</span>
+            </span>
+            <button
+              type="button"
+              className={`track-mute master-mute-btn${masterMuted ? " is-on" : ""}`}
+              aria-label={masterMuted ? "Desmutar Volume Mestre" : "Silenciar Volume Mestre"}
+              aria-pressed={masterMuted}
+              title={masterMuted ? "Ativar som mestre" : "Silenciar tudo (Mute mestre)"}
+              onClick={onToggleMasterMute}
+            >
+              <SpeakerOffIcon size={20} />
+            </button>
+          </div>
+          <div className="track-vol-row">
+            <input
+              type="range"
+              className="track-vol-slider"
+              min={0}
+              max={100}
+              step={1}
+              value={masterPct}
+              aria-label="Volume Mestre"
+              onChange={(event) => onMasterVolume(Number(event.target.value) / 100)}
+            />
+            <span className="track-vol-pct" aria-hidden="true">
+              {masterMuted ? "Mudo" : `${masterPct}%`}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <div className="mix-source-switch" role="group" aria-label="Modo de reprodução">
         <button
           type="button"
@@ -374,6 +420,13 @@ export function TrackList({
             </>
           )}
         </>
+      ) : null}
+      {onResetVolumes ? (
+        <div className="track-reset-row">
+          <button type="button" className="track-reset-btn" onClick={onResetVolumes}>
+            Restaurar volumes
+          </button>
+        </div>
       ) : null}
     </div>
   );

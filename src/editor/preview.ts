@@ -210,7 +210,7 @@ class BackingVoice {
     const gain = ctx.createGain();
     gain.gain.value = 0.7;
     source.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(clock.outputNode());
     source.start(clock.timeForBeat(beat), offset);
     this.source = source;
     this.gain = gain;

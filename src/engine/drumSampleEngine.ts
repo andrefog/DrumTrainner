@@ -113,6 +113,8 @@ export type DrumSampleEngineOptions = {
   microVariationEnabled?: boolean;
   random?: () => number;
   assetCache?: SampleAssetCache;
+  /** Optional master output destination provider (e.g. `AudioClock.outputNode()`). */
+  outputNode?: () => AudioNode;
   /** Monotonic clock in milliseconds (defaults to `performance.now()`). */
   nowMs?: () => number;
 };
@@ -278,6 +280,7 @@ export class DrumSampleEngine {
   private readonly onChokeOpenHat: ((when: number) => void) | null;
   private readonly random: () => number;
   private readonly nowMs: () => number;
+  private readonly outputNode: (() => AudioNode) | null;
   private readonly assetCache: SampleAssetCache;
   private readonly bus: DrumMasterBus;
   private readonly roundRobin: RoundRobinPicker;
@@ -309,6 +312,7 @@ export class DrumSampleEngine {
     this.onChokeOpenHat = options.onChokeOpenHat ?? null;
     this.random = options.random ?? Math.random;
     this.nowMs = options.nowMs ?? defaultMonotonicNowMs;
+    this.outputNode = options.outputNode ?? null;
     // Isolate test/custom fetchers automatically unless a cache is explicitly passed
     this.assetCache =
       options.assetCache ??
@@ -360,7 +364,7 @@ export class DrumSampleEngine {
 
   /** Ensure and return the Master Bus input node (allows per-group guide GainNodes to inherit FX). */
   ensureMasterInput(ctx: AudioContext): AudioNode {
-    return this.bus.ensure(ctx);
+    return this.bus.ensure(ctx, this.outputNode?.());
   }
 
   /**
@@ -636,7 +640,7 @@ export class DrumSampleEngine {
     const baseGain = params.gainOverride ?? computeVelocityGain(velocity) * params.gainScale;
     const peakGain = Math.max(0.0001, baseGain * sample.gain * gainFactor);
 
-    const targetInput = params.destination ?? this.bus.ensure(ctx);
+    const targetInput = params.destination ?? this.bus.ensure(ctx, this.outputNode?.());
     const source = ctx.createBufferSource();
     source.buffer = sample.buffer;
     if (detuneCents !== 0 && source.detune) {

@@ -333,9 +333,9 @@ export class StemMixer {
         limiter.attack.value = 0.003;
         limiter.release.value = 0.12;
         this.master.connect(limiter);
-        limiter.connect(ctx.destination);
+        limiter.connect(this.clock.outputNode());
       } else {
-        this.master.connect(ctx.destination);
+        this.master.connect(this.clock.outputNode());
       }
     }
     for (const id of this.buffers.keys()) {

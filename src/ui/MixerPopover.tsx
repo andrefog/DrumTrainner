@@ -16,6 +16,11 @@ export function MixerPopover({
   mix,
   volumes,
   midiDrumMix,
+  masterVolume,
+  masterMuted = false,
+  onMasterVolume,
+  onToggleMasterMute,
+  onResetVolumes,
   pieceColors,
   separating,
   progress,
@@ -38,6 +43,11 @@ export function MixerPopover({
   mix: TrackMix;
   volumes: Readonly<Record<string, number>>;
   midiDrumMix: MidiDrumMixState;
+  masterVolume?: number;
+  masterMuted?: boolean;
+  onMasterVolume?: (volume: number) => void;
+  onToggleMasterMute?: () => void;
+  onResetVolumes?: () => void;
   pieceColors?: PieceColors;
   separating: boolean;
   progress: string;
@@ -80,9 +90,9 @@ export function MixerPopover({
     <div className="mixer-anchor" ref={anchor}>
       <button
         type="button"
-        className={`round-btn${open ? " is-on" : ""}`}
-        aria-label="Mix"
-        title="Mix"
+        className={`round-btn${open ? " is-on" : ""}${masterMuted ? " is-master-muted" : ""}`}
+        aria-label={masterMuted ? "Mix (Volume Mestre silenciado)" : "Mix"}
+        title={masterMuted ? "Mix (Volume Mestre silenciado)" : "Mix"}
         aria-pressed={open}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -131,6 +141,11 @@ export function MixerPopover({
                 mix={mix}
                 volumes={volumes}
                 midiDrumMix={midiDrumMix}
+                masterVolume={masterVolume}
+                masterMuted={masterMuted}
+                onMasterVolume={onMasterVolume}
+                onToggleMasterMute={onToggleMasterMute}
+                onResetVolumes={onResetVolumes}
                 pieceColors={pieceColors}
                 separating={separating}
                 progress={progress}
