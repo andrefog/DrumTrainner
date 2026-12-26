@@ -1,4 +1,11 @@
 import { AudioClock } from "../audio/AudioClock";
+import {
+  CALIBRATION_BPM,
+  CALIBRATION_CLICKS,
+  buildCalibrationClickTimes,
+  readBrowserReportedLatency,
+  type BrowserAudioLatencyInfo,
+} from "../audio/outputLatency";
 import { InstrumentRack } from "../audio/InstrumentRack";
 import type { InstrumentPart } from "../audio/instrumentParts";
 import { isFullKit, kitAudioChoice, voicedPieces } from "../audio/kitPlayback";
@@ -17,6 +24,7 @@ import type { PieceColors } from "../pieces/colors";
 import { PIECE_ORDER } from "../pieces/mapping";
 import type { SessionSummary } from "../judge/scoring";
 import { InputHub, type MidiDevice, type MidiMonitorEvent } from "../input/InputHub";
+import type { InputSource } from "../input/hitAudio";
 import type { MidiStatus } from "../input/midiMap";
 import type { GlobalSettings } from "../prefs/globalSettings";
 import { beatForSheetBar } from "../notation/sheetSeek";
@@ -924,7 +932,8 @@ export class GameEngine {
       }
       return;
     }
-    if (this.countIn.advance(this.clock.now(), this.ctxTime())) this.emitHud();
+    const visualNow = this.clock.effectiveNow();
+    if (this.countIn.advance(visualNow, this.ctxTime() != null ? visualNow : null)) this.emitHud();
   }
 
   private maybeFinish() {
@@ -936,7 +945,7 @@ export class GameEngine {
       once: this.loop.once,
       loopOn: Boolean(activeLoopSpan(this.loopMarks)),
       playing: this.clock.playing && !this.clock.paused,
-      now: this.clock.now(),
+      now: this.clock.effectiveNow(),
       endAt: this.clock.timeForBeat(endBeat),
     })) return;
     this.finished = true;
@@ -1037,6 +1046,64 @@ export class GameEngine {
   /** Plays 4 metronome clicks for latency/audio calibration. */
   async playMetronomeTest(bpm = 100): Promise<boolean> {
     return this.synth.playMetronomeTest(bpm);
+  }
+
+  /** Informational browser-reported outputLatency + baseLatency (never replaces profile compensation). */
+  getBrowserLatencyInfo(): BrowserAudioLatencyInfo {
+    return readBrowserReportedLatency(this.clock.ctx);
+  }
+
+  /** Current AudioContext timestamp in seconds (or null if context has not started yet). */
+  getAudioTimeSec(): number | null {
+    return this.clock.ctx ? this.clock.ctx.currentTime : null;
+  }
+
+  /**
+   * Schedules a sequence of metronome clicks on `AudioContext.currentTime` for the interactive
+   * device latency calibrator, giving enough lead-in so even high-latency Bluetooth outputs
+   * never clip the first click.
+   */
+  async scheduleCalibrationClicks(
+    bpm = CALIBRATION_BPM,
+    count = CALIBRATION_CLICKS,
+  ): Promise<{ clickTimesSec: number[]; nowSec: number } | null> {
+    const ctx = this.clock.ensure();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        return null;
+      }
+    }
+    if (ctx.state !== "running") return null;
+    const nowSec = ctx.currentTime;
+    const leadSec = Math.max(0.45, Math.max(0, this.clock.latencyMs) / 1000 + 0.15);
+    const clickTimesSec = buildCalibrationClickTimes(nowSec + leadSec, bpm, count);
+    for (let i = 0; i < clickTimesSec.length; i++) {
+      this.synth.click(clickTimesSec[i], i % 4 === 0);
+    }
+    return { clickTimesSec, nowSec };
+  }
+
+  /**
+   * Temporarily intercepts live drum/MIDI/gamepad hits for the latency calibrator, restoring
+   * any previous interceptor cleanly on dispose.
+   */
+  subscribeCalibrationHits(
+    onTap: (audioTimeSec: number, source: InputSource) => void,
+  ): () => void {
+    const previous = this.input.getHitInterceptor();
+    this.input.setHitInterceptor((_pieceId, _velocity, source) => {
+      const ctx = this.clock.ctx;
+      if (ctx && ctx.state === "running") {
+        onTap(ctx.currentTime, source);
+      }
+    });
+    return () => {
+      if (this.input.getHitInterceptor() !== previous) {
+        this.input.setHitInterceptor(previous);
+      }
+    };
   }
 
   /** Set the 4-level hit-judgment difficulty. */

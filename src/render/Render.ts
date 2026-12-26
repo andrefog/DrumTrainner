@@ -246,8 +246,8 @@ export class Render {
     if ((this._cssW < 2 || this._cssH < 2) && this.canvas?.offsetParent) this._resize();
     const dtSec = Math.min(0.05, Math.max(0.001, dt || 1 / 60));
     const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const beat = this.clock.currentBeat();
-    this.loop.ensureFuture(beat);
+    const beat = this.clock.effectiveBeat();
+    this.loop.ensureFuture(Math.max(this.clock.currentBeat(), beat));
     if (this.clock.playing && !this.clock.paused) this.judge.scanMisses();
     this.judge.updateVisuals(dtSec);
     this.refreshSoft(beat);
@@ -408,7 +408,7 @@ export class Render {
 
   private refreshSoft(beat: number) {
     if (!this.loop.score) return;
-    const absBar = Math.floor(beat / this.clock.beatsPerBar);
+    const absBar = Math.max(0, Math.floor(beat / this.clock.beatsPerBar));
     if (absBar === this._lastSoftBar && this.loop.score === this._lastSoftScore) return;
     this._lastSoftBar = absBar;
     this._lastSoftScore = this.loop.score;

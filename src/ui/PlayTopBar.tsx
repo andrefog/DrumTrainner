@@ -1,4 +1,9 @@
 import type { ReactNode } from "react";
+import {
+  AUDIO_OUTPUT_PROFILE_META,
+  formatOutputProfileBadge,
+  type AudioOutputProfileId,
+} from "../audio/outputLatency";
 import { useFullscreen, type FullscreenState } from "../hooks/useFullscreen";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
@@ -29,6 +34,9 @@ export function PlayTopBar({
   canForkCopy = false,
   judgeDifficulty,
   onJudgeDifficulty,
+  outputProfile,
+  outputLatencyMs = 0,
+  onToggleOutputProfile,
   playing,
   countIn,
   loop,
@@ -69,6 +77,9 @@ export function PlayTopBar({
   canForkCopy?: boolean;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
+  outputProfile?: AudioOutputProfileId;
+  outputLatencyMs?: number;
+  onToggleOutputProfile?: () => void;
   playing: boolean;
   countIn: boolean;
   loop: LoopMarks;
@@ -155,6 +166,19 @@ export function PlayTopBar({
           </div>
           <div className="song-sub-row">
             <DifficultyPicker value={judgeDifficulty} onChange={onJudgeDifficulty} variant="topbar" />
+            {outputProfile && onToggleOutputProfile ? (
+              <button
+                type="button"
+                className={`output-profile-pill is-${outputProfile}`}
+                data-output-profile={outputProfile}
+                aria-label={`Saída de áudio: ${AUDIO_OUTPUT_PROFILE_META[outputProfile].label} (${outputLatencyMs} ms). Toque para alternar`}
+                title={`Saída de áudio: ${AUDIO_OUTPUT_PROFILE_META[outputProfile].label} (${outputLatencyMs} ms) — clique para alternar`}
+                onClick={onToggleOutputProfile}
+              >
+                <span className="output-profile-dot" aria-hidden="true" />
+                <span>{formatOutputProfileBadge(outputProfile, outputLatencyMs)}</span>
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

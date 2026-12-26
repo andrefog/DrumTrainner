@@ -14,7 +14,7 @@ export function CountInOverlay({
   accessory = null,
 }: {
   view: CountInView;
-  clock: { now(): number };
+  clock: { now(): number; effectiveNow?(): number };
   character: CountCharacterId | null;
   animate: boolean;
   accessory?: "hat" | null;
@@ -30,7 +30,8 @@ export function CountInOverlay({
     let frame = 0;
     let shown = "";
     const tick = () => {
-      const pose = countInPose(clock.now(), view);
+      const now = clock.effectiveNow ? clock.effectiveNow() : clock.now();
+      const pose = countInPose(now, view);
       node.style.opacity = String(pose.opacity);
       if (animate && !reduced) {
         node.style.setProperty("--stick", pose.closure.toFixed(3));

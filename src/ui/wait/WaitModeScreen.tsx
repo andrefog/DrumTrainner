@@ -188,12 +188,18 @@ export function WaitModeScreen({
       const buffer = engine.stems.practiceBackingBuffer();
       if (!ctx || ctx.state !== "running" || !buffer) return;
       const totalPassageBeats = Math.max(0.25, passage.barCount * passage.beatsPerBar);
-      const wrappedBeat = ((localBeat % totalPassageBeats) + totalPassageBeats) % totalPassageBeats;
+      const latencySec = engine.clock.latencyMs / 1000;
+      const audioBeat = localBeat + (latencySec * bpm) / 60;
       const loopStart = Math.max(0, Math.min(buffer.duration - 0.05, span.startSec));
       const loopEnd = Math.max(loopStart + 0.05, Math.min(buffer.duration, span.endSec));
       const spanSec = loopEnd - loopStart;
-      const offset = loopStart + (wrappedBeat / totalPassageBeats) * spanSec;
       const rate = Math.max(0.25, Math.min(2, bpm / Math.max(30, span.baseBpm)));
+      const delaySec = audioBeat < 0 ? (-audioBeat * 60) / Math.max(30, bpm) : 0;
+      const wrappedBeat =
+        audioBeat < 0
+          ? 0
+          : ((audioBeat % totalPassageBeats) + totalPassageBeats) % totalPassageBeats;
+      const offset = loopStart + (wrappedBeat / totalPassageBeats) * spanSec;
       try {
         const src = ctx.createBufferSource();
         src.buffer = buffer;
@@ -205,7 +211,7 @@ export function WaitModeScreen({
         gain.gain.value = 0.72;
         src.connect(gain);
         gain.connect(ctx.destination);
-        src.start(ctx.currentTime, Math.min(loopEnd - 0.01, Math.max(loopStart, offset)));
+        src.start(ctx.currentTime + delaySec, Math.min(loopEnd - 0.01, Math.max(loopStart, offset)));
         songAudioSourceRef.current = src;
         songAudioGainRef.current = gain;
         songAudioPlayingRef.current = true;
@@ -300,7 +306,14 @@ export function WaitModeScreen({
     setSnap(wait.snapshot());
   }, [wait]);
 
-  const nowSec = useCallback(() => engine.clock.ensure().currentTime, [engine]);
+  const latencySec = useCallback(() => engine.clock.latencyMs / 1000, [engine.clock]);
+
+  const effectiveCtxTime = useCallback((): number | undefined => {
+    const ctx = engine.clock.ctx;
+    return ctx ? ctx.currentTime - engine.clock.latencyMs / 1000 : undefined;
+  }, [engine.clock]);
+
+  const nowSec = useCallback(() => engine.clock.ensure().currentTime, [engine.clock]);
 
   const triggerFlash = useCallback((pieceId: PieceId) => {
     dualStageRef.current?.flashHit(pieceId);
@@ -326,7 +339,7 @@ export function WaitModeScreen({
         }
       }
       triggerFlash(pieceId);
-      const res = wait.registerHit(pieceId, velocity, t);
+      const res = wait.registerHit(pieceId, velocity, t - engine.clock.latencyMs / 1000);
       if (res.matchedStepId != null || res.judgment != null || wait.status === "armed") {
         publishSnap();
       }
@@ -369,12 +382,13 @@ export function WaitModeScreen({
         const ctx = engine.clock.ctx;
         if (ctx && ctx.state === "running") {
           const t = ctx.currentTime;
-          const changed = wait.advance(t);
-          const clicks = wait.collectMetronomeClicks(t, METRONOME_LOOKAHEAD_SEC);
+          const outLatencySec = engine.clock.latencyMs / 1000;
+          const changed = wait.advance(t - outLatencySec);
+          const clicks = wait.collectMetronomeClicks(t, METRONOME_LOOKAHEAD_SEC, outLatencySec);
           for (const click of clicks) {
             engine.synth.click(click.whenSec, click.accent);
           }
-          const guideHits = wait.collectGuideHits(t, METRONOME_LOOKAHEAD_SEC);
+          const guideHits = wait.collectGuideHits(t, METRONOME_LOOKAHEAD_SEC, outLatencySec);
           for (const gh of guideHits) {
             engine.synth.hit(
               gh.piece,
@@ -409,11 +423,12 @@ export function WaitModeScreen({
   const handleStartChallenge = useCallback(async () => {
     const t = await ensureAudioRunning();
     if (t == null) return;
+    const lat = latencySec();
     lastReportedPassRef.current = 0;
     reportedChallengeRef.current = null;
-    wait.beginFromBriefing(t);
+    wait.beginFromBriefing(t - lat, lat);
     publishSnap();
-  }, [ensureAudioRunning, publishSnap, wait]);
+  }, [ensureAudioRunning, latencySec, publishSnap, wait]);
 
   const handleTogglePlay = useCallback(async () => {
     if (
@@ -428,15 +443,16 @@ export function WaitModeScreen({
     }
     const t = await ensureAudioRunning();
     if (t == null) return;
+    const lat = latencySec();
     if (wait.status === "briefing" || wait.status === "finished") {
       lastReportedPassRef.current = 0;
       reportedChallengeRef.current = null;
-      wait.beginFromBriefing(t);
+      wait.beginFromBriefing(t - lat, lat);
     } else {
-      wait.play(t);
+      wait.play(t - lat, lat);
     }
     publishSnap();
-  }, [ensureAudioRunning, publishSnap, wait]);
+  }, [ensureAudioRunning, latencySec, publishSnap, wait]);
 
   const handleRestart = useCallback(() => {
     const wasRunning =
@@ -445,12 +461,13 @@ export function WaitModeScreen({
       wait.status === "counting_in" ||
       wait.status === "armed";
     const t = engine.clock.ctx?.currentTime ?? nowSec();
+    const lat = latencySec();
     lastReportedPassRef.current = 0;
     reportedChallengeRef.current = null;
     stopSongAudio();
-    wait.restart(t, wasRunning);
+    wait.restart(t - lat, wasRunning, lat);
     publishSnap();
-  }, [engine.clock, nowSec, publishSnap, stopSongAudio, wait]);
+  }, [engine.clock, latencySec, nowSec, publishSnap, stopSongAudio, wait]);
 
   const handleFinishFreeSession = useCallback(() => {
     wait.finishSession();
@@ -459,22 +476,22 @@ export function WaitModeScreen({
 
   const handleBpmDelta = useCallback(
     (delta: number) => {
-      wait.setBpm(wait.bpm + delta, engine.clock.ctx?.currentTime);
+      wait.setBpm(wait.bpm + delta, effectiveCtxTime());
       if (adaptiveTempoRef.current && tempoStateRef.current) {
         tempoStateRef.current = syncAdaptiveTempoBpm(tempoStateRef.current, wait.bpm);
       }
       publishSnap();
     },
-    [engine.clock, publishSnap, wait],
+    [effectiveCtxTime, publishSnap, wait],
   );
 
   const handleBpmReset = useCallback(() => {
-    wait.setBpm(resolvedTempoGoal.targetBpm, engine.clock.ctx?.currentTime);
+    wait.setBpm(resolvedTempoGoal.targetBpm, effectiveCtxTime());
     if (adaptiveTempoRef.current && tempoStateRef.current) {
       tempoStateRef.current = syncAdaptiveTempoBpm(tempoStateRef.current, wait.bpm);
     }
     publishSnap();
-  }, [engine.clock, publishSnap, resolvedTempoGoal.targetBpm, wait]);
+  }, [effectiveCtxTime, publishSnap, resolvedTempoGoal.targetBpm, wait]);
 
   const handleToggleSongAudio = useCallback(async () => {
     const next = !songAudioEnabled;
@@ -492,16 +509,16 @@ export function WaitModeScreen({
 
   const handleToggleCallResponse = useCallback(() => {
     const next = !wait.callResponse;
-    wait.setCallResponse(next, engine.clock.ctx?.currentTime);
+    wait.setCallResponse(next, effectiveCtxTime());
     publishSnap();
-  }, [engine.clock, publishSnap, wait]);
+  }, [effectiveCtxTime, publishSnap, wait]);
 
   const handleCallResponsePause = useCallback(
     (next: CallResponsePauseId) => {
-      wait.setCallResponsePause(next, engine.clock.ctx?.currentTime);
+      wait.setCallResponsePause(next, effectiveCtxTime());
       publishSnap();
     },
-    [engine.clock, publishSnap, wait],
+    [effectiveCtxTime, publishSnap, wait],
   );
 
   const handleToggleAdaptiveTempo = useCallback(() => {
@@ -512,7 +529,7 @@ export function WaitModeScreen({
       const seeded = seedAdaptiveTempo(resolvedTempoGoal, wait.bpm);
       tempoStateRef.current = seeded;
       if (seeded.bpm !== wait.bpm) {
-        wait.setBpm(seeded.bpm, engine.clock.ctx?.currentTime);
+        wait.setBpm(seeded.bpm, effectiveCtxTime());
       }
       showTempoNotice(
         seeded.bpm < resolvedTempoGoal.targetBpm
@@ -524,21 +541,22 @@ export function WaitModeScreen({
       tempoStateRef.current = null;
       setTempoNotice(null);
     }
-  }, [engine.clock, publishSnap, resolvedTempoGoal, showTempoNotice, wait]);
+  }, [effectiveCtxTime, publishSnap, resolvedTempoGoal, showTempoNotice, wait]);
 
   const handleRetryAtTargetBpm = useCallback(async () => {
     const t = await ensureAudioRunning();
     if (t == null) return;
+    const lat = latencySec();
     adaptiveTempoRef.current = false;
     setAdaptiveTempo(false);
     tempoStateRef.current = null;
     setTempoNotice(null);
-    wait.setBpm(resolvedTempoGoal.targetBpm, t);
+    wait.setBpm(resolvedTempoGoal.targetBpm, t - lat);
     lastReportedPassRef.current = 0;
     reportedChallengeRef.current = null;
-    wait.beginFromBriefing(t);
+    wait.beginFromBriefing(t - lat, lat);
     publishSnap();
-  }, [ensureAudioRunning, publishSnap, resolvedTempoGoal.targetBpm, wait]);
+  }, [ensureAudioRunning, latencySec, publishSnap, resolvedTempoGoal.targetBpm, wait]);
 
   const handleToggleMetronome = useCallback(() => {
     wait.setMetronome(!wait.metronome);
@@ -547,39 +565,39 @@ export function WaitModeScreen({
 
   const handleDifficulty = useCallback(
     (next: WaitDifficulty) => {
-      wait.setDifficulty(next, engine.clock.ctx?.currentTime);
+      wait.setDifficulty(next, effectiveCtxTime());
       publishSnap();
     },
-    [engine.clock, publishSnap, wait],
+    [effectiveCtxTime, publishSnap, wait],
   );
 
   const handleChordMode = useCallback(
     (next: WaitChordMode) => {
-      wait.setChordMode(next, engine.clock.ctx?.currentTime);
+      wait.setChordMode(next, effectiveCtxTime());
       publishSnap();
     },
-    [engine.clock, publishSnap, wait],
+    [effectiveCtxTime, publishSnap, wait],
   );
 
   const handleStartMode = useCallback(
     (next: PracticeStartMode) => {
       setStartModeState(next);
       writePracticeStartMode(browserPrefs, next);
-      wait.setStartMode(next, engine.clock.ctx?.currentTime);
+      wait.setStartMode(next, effectiveCtxTime());
       publishSnap();
     },
-    [engine.clock, publishSnap, wait],
+    [effectiveCtxTime, publishSnap, wait],
   );
 
   const handleTogglePiece = useCallback(
     (piece: PieceId) => {
       const next = !wait.isPieceEnabled(piece);
-      wait.setPieceEnabled(piece, next, engine.clock.ctx?.currentTime);
+      wait.setPieceEnabled(piece, next, effectiveCtxTime());
       if (next) engine.synth.hit(piece, null, 95);
       else engine.synth.muteClick();
       publishSnap();
     },
-    [engine.clock, engine.synth, publishSnap, wait],
+    [effectiveCtxTime, engine.synth, publishSnap, wait],
   );
 
   const barRangeLabel = useMemo(() => formatBarRangeLabel(passage), [passage]);

@@ -2,9 +2,9 @@ import { DIFFICULTY_LABELS, type Difficulty } from "../import/drumMap";
 import type { ImportTrack } from "../import/session";
 import type { ListenMode } from "../audio/mixRows";
 import { separateButtonLabel, type CheckpointSummary } from "../separate/checkpoint";
+import { OffsetMsControl } from "./OffsetMsControl";
 
 const AUDIO_ACCEPT = ".mp3,.ogg,.opus,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav";
-const NUDGES = [-100, -10, 10, 100] as const;
 
 export function MixerPanel({
   difficulties,
@@ -30,7 +30,7 @@ export function MixerPanel({
   onSeparate,
   onCancelSeparate,
   onLoad,
-  onShift,
+  onShift: _onShift,
   onOffset,
   onTest,
 }: {
@@ -57,10 +57,11 @@ export function MixerPanel({
   onSeparate: () => void;
   onCancelSeparate?: () => void;
   onLoad: (file: File) => void;
-  onShift: (delta: number) => void;
+  onShift?: (delta: number) => void;
   onOffset: (ms: number) => void;
   onTest: () => void;
 }) {
+  void _onShift;
   const separating = separatePhase === "download" || separatePhase === "separate";
   const progress = separating ? separateDetail || "Separando trilhas…" : "";
   return (
@@ -129,20 +130,24 @@ export function MixerPanel({
       {audioOn ? (
         <div className="sync-box">
           <h3>Sincronizar áudio</h3>
-          <p className="drawer-hint">Arraste até a batida coincidir com a partitura. Testar toca do início.</p>
-          <label className="slider-row">
-            Deslocamento
-            <input type="range" min={-2000} max={2000} step={1} aria-label="Deslocamento do áudio" value={Math.max(-2000, Math.min(2000, offsetMs))} onChange={(event) => onOffset(Number(event.target.value))} />
-            <span className="val">{offsetMs} ms</span>
-          </label>
-          <div className="choice-row">
-            {NUDGES.map((delta) => (
-              <button key={delta} type="button" className="btn tiny" onClick={() => onShift(delta)}>
-                {delta > 0 ? `+${delta}` : delta} ms
+          <p className="drawer-hint">Ajuste por música até a batida coincidir com a partitura. Testar toca do início.</p>
+          <OffsetMsControl
+            label="Deslocamento"
+            ariaLabel="Deslocamento do áudio em milissegundos"
+            value={offsetMs}
+            min={-2000}
+            max={2000}
+            resetValue={0}
+            resetLabel="Zerar"
+            onChange={(nextMs) => {
+              if (nextMs !== offsetMs) onOffset(nextMs);
+            }}
+            headerAction={
+              <button type="button" className="btn tiny" onClick={onTest}>
+                Testar
               </button>
-            ))}
-            <button type="button" className="btn tiny" onClick={onTest}>Testar</button>
-          </div>
+            }
+          />
           {note ? <p className="drawer-hint">{note}</p> : null}
         </div>
       ) : null}

@@ -306,16 +306,26 @@ export class AudioClock {
     this.seekBeat(this.beatForAudioTime(Math.max(0, filePos)), keepPlaying);
   }
 
-  /** Apply user latency: effective hit time = AC now - latency. */
+  /** Apply user output latency: effective heard/visual time = AC now - latency. */
   effectiveNow(): number {
     return this.now() - this.latencyMs / 1000;
   }
 
+  /**
+   * Compensated musical beat used by visuals (2D/3D highway, sheet playhead) and hit judgment.
+   * Allows negative preroll beats before 0:00 while output latency (e.g. Bluetooth) catches up
+   * so opening notes travel smoothly onto the hit line without freezing or clipping.
+   */
   effectiveBeat(): number {
     if (!this.playing || this.paused) return this.pausedBeats;
     const elapsed = this.effectiveNow() - this.origin;
-    if (elapsed <= 0) return this.pausedBeats;
-    return this.beatForAudioTime(this.audioTimeForBeat(this.pausedBeats) + fileAdvance(elapsed, this.playbackRate));
+    const file = this.audioTimeForBeat(this.pausedBeats) + elapsed * clampSpeed(this.playbackRate);
+    return this.beatForAudioTime(file);
+  }
+
+  /** Projected visual/sheet beat inside `[startBeat, endBeat)` with output latency applied. */
+  projectedEffectiveBeat(): number {
+    return this.projectedBeat(this.effectiveBeat());
   }
 
   /**

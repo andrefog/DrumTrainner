@@ -139,6 +139,10 @@ export class InputHub {
     this.hitInterceptor = interceptor;
   }
 
+  getHitInterceptor() {
+    return this.hitInterceptor;
+  }
+
   armLearn(piece: PieceId | null) {
     this.learnPiece = piece;
     this.listeners.onLearn?.(piece);

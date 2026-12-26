@@ -1,0 +1,144 @@
+.offset-ms-control {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.offset-ms-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offset-ms-label-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.offset-ms-label {
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.offset-ms-range-hint {
+  font-size: 0.74rem;
+  font-weight: 600;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.offset-ms-header-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.offset-ms-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.offset-ms-field {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid var(--dt-secondary-border, rgba(148, 163, 184, 0.38));
+  background: var(--dt-surface-2, rgba(15, 23, 42, 0.3));
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.offset-ms-field.is-focused {
+  border-color: var(--accent, #22d3ee);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18);
+}
+
+.offset-ms-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 0 6px 0 0;
+}
+
+.offset-ms-suffix {
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  font-weight: 800;
+  opacity: 0.72;
+  user-select: none;
+}
+
+.offset-ms-util-btn {
+  flex: 0 0 auto;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--dt-secondary-border, rgba(148, 163, 184, 0.38));
+  background: var(--dt-secondary-bg, rgba(148, 163, 184, 0.14));
+  color: var(--dt-secondary-text, inherit);
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.offset-ms-util-btn:active {
+  transform: scale(0.96);
+}
+
+.offset-ms-util-btn.is-reset {
+  padding: 0 14px;
+}
+
+.offset-ms-steppers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(48px, 1fr));
+  gap: 8px;
+}
+
+.offset-ms-step-btn {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 6px;
+  border-radius: 12px;
+  border: 1px solid var(--dt-secondary-border, rgba(148, 163, 184, 0.36));
+  background: var(--dt-secondary-bg, rgba(148, 163, 184, 0.14));
+  color: var(--dt-secondary-text, inherit);
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.offset-ms-step-btn:active {
+  transform: scale(0.95);
+  border-color: var(--accent, #22d3ee);
+  background: rgba(34, 211, 238, 0.18);
+}

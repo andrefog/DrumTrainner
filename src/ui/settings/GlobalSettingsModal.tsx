@@ -10,6 +10,7 @@ import type {
 import { GlobalAudioTab } from "./GlobalAudioTab";
 import { GlobalMidiTab } from "./GlobalMidiTab";
 import { GlobalSystemTab } from "./GlobalSystemTab";
+import type { CalibrationHost } from "./LatencyCalibrator";
 import "./settingsModal.css";
 
 export type GlobalSettingsTabId = "midi" | "audio" | "system";
@@ -31,6 +32,7 @@ export function GlobalSettingsModal({
   onPatchSystem,
   onTestMetronome,
   onTestSound,
+  calibrationHost,
   onExportBackup,
   onImportBackup,
   onClearCache,
@@ -52,6 +54,7 @@ export function GlobalSettingsModal({
   onPatchSystem: (patch: Partial<GlobalSystemSettings>) => void;
   onTestMetronome: () => void;
   onTestSound: () => void;
+  calibrationHost?: CalibrationHost;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => { ok: boolean; message: string };
   onClearCache: () => Promise<{ clearedStems: boolean; clearedModel: boolean }>;
@@ -142,6 +145,7 @@ export function GlobalSettingsModal({
               onChange={onPatchAudio}
               onTestMetronome={onTestMetronome}
               onTestSound={onTestSound}
+              calibrationHost={calibrationHost}
             />
           ) : (
             <GlobalSystemTab

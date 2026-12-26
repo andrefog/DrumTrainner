@@ -122,6 +122,9 @@ describe("independent persistence between globalSettings and profileSettings", (
       crosstalkFilter: true,
     });
     expect(reloadedGlobal.get().audio).toEqual({
+      outputProfile: "wired",
+      outputLatencyByProfile: { wired: -25, bluetooth: 446 },
+      muteInternalPadsByProfile: { wired: true, bluetooth: true },
       latencyMs: -25,
       masterVolume: 0.9,
       backingVolume: 0.7,
@@ -177,7 +180,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     const parsed = parseGlobalSettings({
       midi: { debounceMs: 999, minVelocity: -5 },
       audio: {
-        latencyMs: 500,
+        latencyMs: 1500,
         masterVolume: 2.5,
         muteInternalPads: true,
         drumKitMode: "invalid-mode",
@@ -187,7 +190,7 @@ describe("independent persistence between globalSettings and profileSettings", (
     });
     expect(parsed.midi.debounceMs).toBe(120);
     expect(parsed.midi.minVelocity).toBe(0);
-    expect(parsed.audio.latencyMs).toBe(150);
+    expect(parsed.audio.latencyMs).toBe(1000);
     expect(parsed.audio.masterVolume).toBe(1);
     expect(parsed.audio.drumKitMode).toBe("acoustic");
     expect(parsed.audio.roomAmbience).toBe(1);

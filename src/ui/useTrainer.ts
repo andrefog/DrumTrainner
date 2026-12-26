@@ -446,7 +446,7 @@ export function useTrainer() {
       return;
     }
     const times = chartNoteTimesSec(chart);
-    const position = engine.clock.audioTimeForBeat(engine.clock.currentBeat());
+    const position = engine.clock.audioTimeForBeat(engine.clock.effectiveBeat());
     const ms = tapSyncOffsetMs(times[0], position);
     commitOffset(ms);
     setSyncNote(`1ª batida alinhada em ${formatOffsetMs(ms)}.`);
