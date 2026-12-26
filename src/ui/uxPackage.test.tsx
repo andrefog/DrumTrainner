@@ -279,11 +279,12 @@ describe("Summary modal contrast & mascot mood rules", () => {
     );
     expect(html).toContain("summary has-mascot");
     expect(html).toContain('data-mascot="liz"');
+    expect(html).toContain('data-mascot-side="left"');
     expect(html).toContain('data-expression="frustrated"');
-    expect(html).toContain("summary-card is-perfect");
-    expect(html).toContain("summary-card is-good");
-    expect(html).toContain("summary-card is-poor");
-    expect(html).toContain("summary-card is-miss");
+    expect(html).toContain("summary-chart-group is-perfect");
+    expect(html).toContain("summary-chart-group is-good");
+    expect(html).toContain("summary-chart-group is-poor");
+    expect(html).toContain("summary-chart-group is-miss");
   });
 });
 
