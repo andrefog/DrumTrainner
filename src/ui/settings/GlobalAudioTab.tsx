@@ -7,7 +7,7 @@ import {
   formatOutputProfileBadge,
   type AudioOutputProfileId,
 } from "../../audio/outputLatency";
-import type { GlobalAudioSettings } from "../../prefs/globalSettings";
+import { defaultMixerVolumesPatch, type GlobalAudioSettings } from "../../prefs/globalSettings";
 import { OffsetMsControl } from "../OffsetMsControl";
 import { LatencyCalibrator, type CalibrationHost } from "./LatencyCalibrator";
 
@@ -177,27 +177,52 @@ export function GlobalAudioTab({
             <h3 className="gset-card-title">Mixer global</h3>
             <p className="gset-card-sub">Volumes independentes compartilhados por todos os perfis.</p>
           </div>
-          {onTestSound ? (
-            <button type="button" className="gset-btn" onClick={onTestSound}>
-              Testar som
+          <div className="gset-inline-actions">
+            {onTestSound ? (
+              <button type="button" className="gset-btn" onClick={onTestSound}>
+                Testar som
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="gset-btn"
+              onClick={() => onChange(defaultMixerVolumesPatch())}
+            >
+              Restaurar volumes
             </button>
-          ) : null}
+          </div>
         </div>
 
-        <label className="gset-slider-block">
+        <div className="gset-slider-block">
           <div className="gset-slider-top">
-            <span>Master</span>
-            <strong>{pct(settings.masterVolume)}</strong>
+            <span>Volume Mestre</span>
+            <div className="gset-inline-actions">
+              <strong>{settings.masterMuted ? "Mudo" : pct(settings.masterVolume)}</strong>
+              <button
+                type="button"
+                className={`gset-btn${settings.masterMuted ? " is-danger" : ""}`}
+                aria-pressed={settings.masterMuted}
+                onClick={() => onChange({ masterMuted: !settings.masterMuted })}
+              >
+                {settings.masterMuted ? "Desmutar" : "Silenciar"}
+              </button>
+            </div>
           </div>
           <input
             type="range"
             min={0}
             max={100}
             aria-label="Volume Master"
-            value={Math.round(settings.masterVolume * 100)}
-            onChange={(event) => onChange({ masterVolume: Number(event.target.value) / 100 })}
+            value={settings.masterMuted ? 0 : Math.round(settings.masterVolume * 100)}
+            onChange={(event) => {
+              const nextVol = Number(event.target.value) / 100;
+              onChange({
+                masterVolume: nextVol,
+                ...(nextVol > 0 && settings.masterMuted ? { masterMuted: false } : {}),
+              });
+            }}
           />
-        </label>
+        </div>
 
         <label className="gset-slider-block">
           <div className="gset-slider-top">

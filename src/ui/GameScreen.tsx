@@ -16,7 +16,8 @@ import {
 import { drumActiveMeasureRange, formatTrainButtonMeta } from "../train/drumActiveMeasureRange";
 import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
-import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
+import { KIT_PROFILES, detectKitProfile, enableExtraPiece, type KitProfileId } from "../input/kitProfile";
+import { PIECE_ORDER } from "../pieces/mapping";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { computePerspectiveHudSlot } from "../layout/perspectiveHudSlot";
 import { useViewportLayoutBudget } from "../layout/useViewportLayoutBudget";
@@ -106,6 +107,11 @@ export function GameScreen({
   onToggleOutputProfile,
   onResyncSession,
   onPlayOverride,
+  masterVolume,
+  masterMuted = false,
+  onMasterVolume,
+  onToggleMasterMute,
+  onEnabledPiecesChange,
   countAnimation,
   accessory,
   onProfile,
@@ -153,6 +159,11 @@ export function GameScreen({
   onToggleOutputProfile?: () => void;
   onResyncSession?: (songBpm: number) => void;
   onPlayOverride?: (songBpm: number, proceed: () => void) => void;
+  masterVolume?: number;
+  masterMuted?: boolean;
+  onMasterVolume?: (volume: number) => void;
+  onToggleMasterMute?: () => void;
+  onEnabledPiecesChange?: (next: PieceId[]) => void;
   countAnimation: boolean;
   accessory: "hat" | null;
   onProfile: (profile: KitProfileId) => void;
@@ -163,7 +174,7 @@ export function GameScreen({
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
 }) {
-  const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, adoptPieces, enableAllPieces, pieceHeld } = trainer;
+  const { engine, hud, gameRef, upperRef, activePieces, applyPieces, commitPieces, enableAllPieces, pieceHeld } = trainer;
   const shellRef = useRef<HTMLDivElement>(null);
   const [auxSheetWanted, setAuxSheetWanted] = useState(true);
   const budget = useViewportLayoutBudget(shellRef, {
@@ -188,7 +199,6 @@ export function GameScreen({
   }
   const [explicitSticking, setExplicitSticking] = useState(true);
   const toast = useToastNotice();
-  const seenDevice = useRef("");
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
   const activeSelection = bars?.key === songKey ? bars : null;
@@ -290,17 +300,13 @@ export function GameScreen({
     engine.setPieceListener((piece) => {
       if (!profileId || pieceHeld(piece)) return;
       const next = enableExtraPiece(activePieces, KIT_PROFILES[profileId], piece);
-      if (next) applyPieces(next);
+      if (next) {
+        applyPieces(next);
+        onEnabledPiecesChange?.(next);
+      }
     });
     return () => engine.setPieceListener(null);
-  }, [engine, profileId, activePieces, applyPieces, pieceHeld]);
-
-  useEffect(() => {
-    if (!device || device.id === seenDevice.current) return;
-    seenDevice.current = device.id;
-    if (!profileId) return;
-    adoptPieces(initialPieces(KIT_PROFILES[profileId]));
-  }, [device, profileId, adoptPieces]);
+  }, [engine, profileId, activePieces, applyPieces, pieceHeld, onEnabledPiecesChange]);
 
   const kitPieces = KIT_PROFILES[profileId ?? "generic"].pieces;
   const songNotes = engine.loop.score?.notes;
@@ -436,8 +442,15 @@ export function GameScreen({
   }, [engine]);
 
   const handleTogglePiece = useCallback((id: PieceId) => {
-    commitPieces(togglePiece(latestRef.current.activePieces, id));
-  }, [commitPieces]);
+    const next = togglePiece(latestRef.current.activePieces, id);
+    commitPieces(next);
+    onEnabledPiecesChange?.(next);
+  }, [commitPieces, onEnabledPiecesChange]);
+
+  const handleEnableAllPieces = useCallback(() => {
+    enableAllPieces();
+    onEnabledPiecesChange?.([...PIECE_ORDER]);
+  }, [enableAllPieces, onEnabledPiecesChange]);
 
   const rawScore = engine.loop.score;
   const scoreHasExplicitSticking = useMemo(
@@ -734,6 +747,11 @@ export function GameScreen({
             mix={trainer.trackMix}
             volumes={trainer.trackVolumes}
             midiDrumMix={trainer.midiDrumMix}
+            masterVolume={masterVolume}
+            masterMuted={masterMuted}
+            onMasterVolume={onMasterVolume}
+            onToggleMasterMute={onToggleMasterMute}
+            onResetVolumes={trainer.resetAllVolumes}
             pieceColors={colors}
             separating={separating}
             progress={separating ? trainer.separateDetail : ""}
@@ -798,7 +816,7 @@ export function GameScreen({
           aria-label="Pista"
         >
           {trainer.mode === "melodics" ? (
-            <LaneRail lanes={lanes} flashPiece={hud.flashPiece} colors={colors} activePieces={activePieces} onToggle={handleTogglePiece} onEnableAll={enableAllPieces} />
+            <LaneRail lanes={lanes} flashPiece={hud.flashPiece} colors={colors} activePieces={activePieces} onToggle={handleTogglePiece} onEnableAll={handleEnableAllPieces} />
           ) : null}
           <div ref={stageWrapRef} className="highway-stage">
             <canvas ref={gameRef} className="game-canvas" />
@@ -979,7 +997,7 @@ export function GameScreen({
             colors={colors}
             activePieces={activePieces}
             onToggle={handleTogglePiece}
-            onEnableAll={enableAllPieces}
+            onEnableAll={handleEnableAllPieces}
           />
         </div>
       )}

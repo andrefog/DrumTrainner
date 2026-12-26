@@ -1,5 +1,6 @@
 import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
+import { hitTrace } from "../debug/hitTrace";
 import { shouldPlayHitSound, type InputSource } from "../input/hitAudio";
 import { PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
@@ -100,7 +101,34 @@ export class HitJudge {
     return !this.enabled || this.enabled.has(pieceId);
   }
 
+  /**
+   * True when the active chart expects an unhit note of `pieceId` inside the current hit window.
+   * Used by `InputHub` so the anti-crosstalk filter never drops a legitimate simultaneous chord strike.
+   */
+  hasExpectedUnhitInWindow(pieceId: PieceId): boolean {
+    if (!this.clock.playing || this.clock.paused || !this.allows(pieceId)) return false;
+    const beatNow = this.clock.effectiveBeat();
+    const windows = getHitWindows(this.windowPreset);
+    const window = windowBeats(windows.poorMs, this.clock.beatDuration(beatNow), this.clock.playbackRate);
+    if (this.loop.upcomingUnhit(pieceId, beatNow, window) != null) return true;
+    if (this.difficulty === "mamae") {
+      return this.loop.upcomingUnhitAny(beatNow, window, (n) => this.allows(n.piece), pieceId) != null;
+    }
+    if (this.difficulty === "ninguem") {
+      return (
+        this.loop.upcomingUnhitAny(
+          beatNow,
+          window,
+          (n) => this.allows(n.piece) && !this.isPadUsedForBeat(n.beat, pieceId),
+          pieceId,
+        ) != null
+      );
+    }
+    return false;
+  }
+
   registerInput(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
+    const tracing = hitTrace.isRecording();
     this.flash(pieceId);
     const muteInternalPads = typeof this.synth.getMix === "function" ? this.synth.getMix().muteInternalPads : false;
     if (shouldPlayHitSound(source, this.clock.hitSound, muteInternalPads)) {
@@ -110,11 +138,26 @@ export class HitJudge {
         this.synth.hit(pieceId, this.clock.now(), velocity);
       }
     }
-    if (!this.allows(pieceId) || !this.clock.playing || this.clock.paused) {
+    if (!this.allows(pieceId)) {
+      if (tracing) hitTrace.markActiveInputBlocked("disabledPiece");
+      this.listeners.onFlashPiece?.(pieceId);
+      return;
+    }
+    if (!this.clock.playing || this.clock.paused) {
+      if (tracing) {
+        hitTrace.annotateJudgment({
+          piece: pieceId,
+          velocity,
+          source,
+          verdict: "no_match",
+          rejectReason: this.clock.paused ? "paused" : "not_playing",
+        });
+      }
       this.listeners.onFlashPiece?.(pieceId);
       return;
     }
 
+    const audioNow = this.clock.effectiveNow();
     const beatNow = this.clock.effectiveBeat();
     const windows = getHitWindows(this.windowPreset);
     const window = windowBeats(windows.poorMs, this.clock.beatDuration(beatNow), this.clock.playbackRate);
@@ -122,17 +165,56 @@ export class HitJudge {
     if (this.difficulty === "mamae") {
       const anchor = this.loop.upcomingUnhitAny(beatNow, window, (n) => this.allows(n.piece), pieceId);
       if (!anchor) {
+        if (tracing) {
+          hitTrace.annotateJudgment({
+            piece: pieceId,
+            velocity,
+            source,
+            audioSec: audioNow,
+            effectiveBeat: beatNow,
+            verdict: "no_match",
+            expectedAtBeat: this.loop.allPiecesAtBeat(beatNow, window),
+            rejectReason: "no_upcoming_note",
+          });
+        }
         this.listeners.onFlashPiece?.(pieceId);
         return;
       }
-      const deltaMs = hitDeltaMs(this.clock.timeForBeat(anchor.beat), this.clock.effectiveNow());
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(anchor.beat), audioNow);
       const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment === "miss") {
+        if (tracing) {
+          hitTrace.annotateJudgment({
+            piece: pieceId,
+            velocity,
+            source,
+            audioSec: audioNow,
+            effectiveBeat: beatNow,
+            verdict: "no_match",
+            deltaMs,
+            expectedAtBeat: this.loop.allPiecesAtBeat(anchor.beat),
+            rejectReason: "out_of_window",
+          });
+        }
         this.listeners.onFlashPiece?.(pieceId);
         return;
       }
       const chord = this.loop.chordAt(anchor.beat, (n) => this.allows(n.piece));
-      this.recordHit(chord.length ? chord : [anchor], judgment, deltaMs, pieceId);
+      const matched = chord.length ? chord : [anchor];
+      this.recordHit(matched, judgment, deltaMs, pieceId);
+      if (tracing) {
+        hitTrace.annotateJudgment({
+          piece: pieceId,
+          velocity,
+          source,
+          audioSec: audioNow,
+          effectiveBeat: beatNow,
+          verdict: judgment === "poor" ? "bad" : judgment,
+          deltaMs,
+          matchedNoteId: anchor.id,
+          expectedAtBeat: this.loop.allPiecesAtBeat(anchor.beat),
+        });
+      }
       return;
     }
 
@@ -144,36 +226,118 @@ export class HitJudge {
         pieceId,
       );
       if (!note) {
+        if (tracing) {
+          hitTrace.annotateJudgment({
+            piece: pieceId,
+            velocity,
+            source,
+            audioSec: audioNow,
+            effectiveBeat: beatNow,
+            verdict: "no_match",
+            expectedAtBeat: this.loop.allPiecesAtBeat(beatNow, window),
+            rejectReason: "no_upcoming_note",
+          });
+        }
         this.listeners.onFlashPiece?.(pieceId);
         return;
       }
-      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), audioNow);
       const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment === "miss") {
+        if (tracing) {
+          hitTrace.annotateJudgment({
+            piece: pieceId,
+            velocity,
+            source,
+            audioSec: audioNow,
+            effectiveBeat: beatNow,
+            verdict: "no_match",
+            deltaMs,
+            expectedAtBeat: this.loop.allPiecesAtBeat(note.beat),
+            rejectReason: "out_of_window",
+          });
+        }
         this.listeners.onFlashPiece?.(pieceId);
         return;
       }
       this.markPadUsed(note.beat, pieceId);
       this.recordHit([note], judgment, deltaMs, pieceId);
+      if (tracing) {
+        hitTrace.annotateJudgment({
+          piece: pieceId,
+          velocity,
+          source,
+          audioSec: audioNow,
+          effectiveBeat: beatNow,
+          verdict: judgment === "poor" ? "bad" : judgment,
+          deltaMs,
+          matchedNoteId: note.id,
+          expectedAtBeat: this.loop.allPiecesAtBeat(note.beat),
+        });
+      }
       return;
     }
 
     const note = this.loop.upcomingUnhit(pieceId, beatNow, window);
     if (note && this.allows(note.piece)) {
-      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow());
+      const deltaMs = hitDeltaMs(this.clock.timeForBeat(note.beat), audioNow);
       const judgment = classifyDelta(deltaMs, this.windowPreset);
       if (judgment !== "miss") {
         this.recordHit([note], judgment, deltaMs, pieceId);
+        if (tracing) {
+          hitTrace.annotateJudgment({
+            piece: pieceId,
+            velocity,
+            source,
+            audioSec: audioNow,
+            effectiveBeat: beatNow,
+            verdict: judgment === "poor" ? "bad" : judgment,
+            deltaMs,
+            matchedNoteId: note.id,
+            expectedAtBeat: this.loop.allPiecesAtBeat(note.beat),
+          });
+        }
         return;
       }
     }
 
     if (this.difficulty === "estepario" && !this.shouldIgnoreExtraHit(pieceId, beatNow, window)) {
-      const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), this.clock.effectiveNow()) : 0;
+      const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), audioNow) : 0;
       this.recordExtraMiss(pieceId, deltaMs);
+      if (tracing) {
+        hitTrace.annotateJudgment({
+          piece: pieceId,
+          velocity,
+          source,
+          audioSec: audioNow,
+          effectiveBeat: beatNow,
+          verdict: "miss",
+          deltaMs,
+          expectedAtBeat: note
+            ? this.loop.allPiecesAtBeat(note.beat)
+            : this.loop.allPiecesAtBeat(beatNow, window),
+          rejectReason: note ? "out_of_window" : "extra_hit_miss",
+        });
+      }
       return;
     }
 
+    if (tracing) {
+      const deltaMs = note ? hitDeltaMs(this.clock.timeForBeat(note.beat), audioNow) : null;
+      hitTrace.annotateJudgment({
+        piece: pieceId,
+        velocity,
+        source,
+        audioSec: audioNow,
+        effectiveBeat: beatNow,
+        verdict: "no_match",
+        deltaMs,
+        expectedAtBeat: note
+          ? this.loop.allPiecesAtBeat(note.beat)
+          : this.loop.allPiecesAtBeat(beatNow, window),
+        rejectReason: note ? "out_of_window" : "no_upcoming_note",
+      });
+    }
     this.listeners.onFlashPiece?.(pieceId);
   }
 
@@ -241,7 +405,7 @@ export class HitJudge {
       text: meta.floater,
       color: meta.color,
       x: 0.5,
-      y: 0.5,
+      y: 0.55,
       life: 1,
       piece: pieceId,
     });
@@ -253,6 +417,9 @@ export class HitJudge {
     if (!this.clock.playing || this.clock.paused) return;
     const now = this.clock.effectiveNow();
     const limit = getHitWindows(this.windowPreset).poorMs / 1000;
+    const tracing = hitTrace.isRecording();
+    const wallNow = tracing ? (typeof performance !== "undefined" ? performance.now() : Date.now()) : 0;
+    const effectiveBeat = tracing ? this.clock.effectiveBeat() : 0;
     let any = false;
     for (const note of this.loop.overdue(now - limit, (beat) => this.clock.timeForBeat(beat))) {
       if (!this.allows(note.piece)) {
@@ -271,10 +438,22 @@ export class HitJudge {
           text: meta.floater,
           color: meta.color,
           x: 0.5,
-          y: 0.5,
+          y: 0.55,
           life: 1,
           piece: note.piece,
         });
+        if (tracing) {
+          hitTrace.recordNoteMissed({
+            wallMs: wallNow,
+            noteExpectedWallMs: wallNow - late * 1000,
+            audioSec: now,
+            effectiveBeat,
+            noteId: note.id,
+            piece: note.piece,
+            beat: note.beat,
+            expectedChordPieces: this.loop.allPiecesAtBeat(note.beat),
+          });
+        }
         any = true;
       }
     }

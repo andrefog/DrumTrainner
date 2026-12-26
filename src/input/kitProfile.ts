@@ -22,6 +22,7 @@ const PRO_PIECES: readonly PieceId[] = [
   "hihat_open",
   "hihat_pedal",
   "tom_high",
+  "tom_mid",
   "tom_floor",
   "crash",
   "ride",
@@ -37,8 +38,8 @@ export const KIT_PROFILES: Record<KitProfileId, KitProfile> = {
   "alesis-nitro-pro-xl": {
     id: "alesis-nitro-pro-xl",
     label: "Alesis Nitro Pro XL",
-    pieces: [...PRO_PIECES, "tom_mid"],
-    extra: ["tom_mid", "crash"],
+    pieces: PRO_PIECES,
+    extra: [],
   },
   generic: {
     id: "generic",

@@ -45,7 +45,10 @@ const SPECS: Record<string, HitSpec> = {
 export type DrumHitOptions = Omit<PlayHitOptions, "gainScale">;
 
 export type SynthMix = {
+  /** Master volume multiplier (synced into `AudioClock.setMasterGain`). */
   masterVolume: number;
+  /** Master mute toggle (synced into `AudioClock.setMasterGain`). */
+  masterMuted?: boolean;
   metronomeVolume: number;
   padVolume: number;
   muteInternalPads: boolean;
@@ -57,6 +60,7 @@ export type SynthMix = {
 export function audioSettingsToSynthMix(audio: GlobalAudioSettings): SynthMix {
   return {
     masterVolume: audio.masterVolume,
+    masterMuted: audio.masterMuted,
     metronomeVolume: audio.metronomeVolume,
     padVolume: audio.padVolume,
     muteInternalPads: audio.muteInternalPads,
@@ -165,6 +169,7 @@ export class Synth {
   };
   private mix: SynthMix = {
     masterVolume: 0.85,
+    masterMuted: false,
     metronomeVolume: 0.8,
     padVolume: 0.85,
     muteInternalPads: false,
@@ -181,6 +186,7 @@ export class Synth {
       new DrumSampleEngine({
         mode: this.mix.drumKitMode,
         roomAmbience: this.mix.roomAmbience,
+        outputNode: () => this.clock.outputNode(),
         fallback: (pieceId, when, velocity, gainScale, destination) =>
           this.synthesizeVoice(this.clock.ensure(), pieceId, when, velocity, gainScale, destination),
         onChokeOpenHat: (when) => this.chokeOpenHat(when),
@@ -191,6 +197,7 @@ export class Synth {
     const prevMode = this.mix.drumKitMode;
     this.mix = {
       masterVolume: patch.masterVolume !== undefined ? clamp01(patch.masterVolume) : this.mix.masterVolume,
+      masterMuted: patch.masterMuted !== undefined ? Boolean(patch.masterMuted) : Boolean(this.mix.masterMuted),
       metronomeVolume: patch.metronomeVolume !== undefined ? clamp01(patch.metronomeVolume) : this.mix.metronomeVolume,
       padVolume: patch.padVolume !== undefined ? clamp01(patch.padVolume) : this.mix.padVolume,
       muteInternalPads: patch.muteInternalPads !== undefined ? patch.muteInternalPads : this.mix.muteInternalPads,
@@ -200,6 +207,7 @@ export class Synth {
           : this.mix.drumKitMode,
       roomAmbience: patch.roomAmbience !== undefined ? clamp01(patch.roomAmbience) : this.mix.roomAmbience,
     };
+    this.clock.setMasterGain(this.mix.masterVolume, Boolean(this.mix.masterMuted));
     this.sampleEngine.setMode(this.mix.drumKitMode);
     this.sampleEngine.setRoomAmbience(this.mix.roomAmbience);
     if (prevMode !== "acoustic" && this.mix.drumKitMode === "acoustic" && this.clock.ctx) {
@@ -283,12 +291,12 @@ export class Synth {
   }
 
   private metronomeGain(): number {
-    return this.mix.masterVolume * this.mix.metronomeVolume;
+    return this.mix.metronomeVolume;
   }
 
   private padGain(bypassMute: boolean): number {
     if (!bypassMute && this.mix.muteInternalPads) return 0;
-    return this.mix.masterVolume * this.mix.padVolume;
+    return this.mix.padVolume;
   }
 
   /** Reusable 1-second white-noise buffer per AudioContext (zero per-hit buffer allocations or RNG loops). */
@@ -316,7 +324,7 @@ export class Synth {
     tone.gain.exponentialRampToValueAtTime(Math.max(0.0002, (accent ? 0.22 : 0.13) * scale), when + 0.001);
     tone.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
     osc.connect(tone);
-    tone.connect(ctx.destination);
+    tone.connect(this.clock.outputNode());
     osc.start(when);
     osc.stop(when + 0.05);
 
@@ -326,7 +334,7 @@ export class Synth {
     noise.gain.setValueAtTime(Math.max(0.0002, (accent ? 0.28 : 0.16) * scale), when);
     noise.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
     src.connect(noise);
-    noise.connect(ctx.destination);
+    noise.connect(this.clock.outputNode());
     src.start(when, Math.random() * 0.5, 0.04);
     this.sticks.push(osc, src);
   }
@@ -356,7 +364,7 @@ export class Synth {
     tone.gain.exponentialRampToValueAtTime(0.045, t + 0.004);
     tone.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     osc.connect(tone);
-    tone.connect(ctx.destination);
+    tone.connect(this.clock.outputNode());
     osc.start(t);
     osc.stop(t + 0.06);
   }
@@ -373,7 +381,7 @@ export class Synth {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (accent ? 0.22 : 0.12) * scale), when + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, when + (accent ? 0.07 : 0.045));
     o.connect(g);
-    g.connect(ctx.destination);
+    g.connect(this.clock.outputNode());
     o.start(when);
     o.stop(when + 0.09);
   }
@@ -463,7 +471,7 @@ export class Synth {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, s.gain * v * scale), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s.dur);
-    g.connect(destination ?? ctx.destination);
+    g.connect(destination ?? this.clock.outputNode());
     if (pieceId === "hihat_open") {
       this.openHatGains = this.openHatGains.filter((entry) => entry.endsAt > t);
       this.openHatGains.push({ gain: g, endsAt: t + s.dur });
@@ -500,7 +508,7 @@ export class Synth {
 
   /** Short 1-bar rock groove preview scheduled strictly on AudioContext.currentTime. */
   async playTestGroove(): Promise<boolean> {
-    if (this.mix.masterVolume <= 0.001) return false;
+    if (this.mix.masterMuted || this.mix.masterVolume <= 0.001) return false;
     const ctx = this.clock.ensure();
     if (ctx.state === "suspended") {
       try {

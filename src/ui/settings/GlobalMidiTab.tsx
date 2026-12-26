@@ -1,6 +1,7 @@
 import type { MidiDevice, MidiMonitorEvent } from "../../input/InputHub";
 import type { MidiStatus } from "../../input/midiMap";
 import type { GlobalMidiSettings } from "../../prefs/globalSettings";
+import { HitTraceMidiSection } from "../HitTraceControls";
 import { midiStatusSummary } from "./midiStatus";
 
 export function GlobalMidiTab({
@@ -158,15 +159,21 @@ export function GlobalMidiTab({
         <label className="gset-toggle">
           <input
             type="checkbox"
+            aria-label="Filtro anti-crosstalk"
             checked={settings.crosstalkFilter}
             onChange={(event) => onChange({ crosstalkFilter: event.target.checked })}
           />
           <span>
-            <strong>Filtro inteligente de crosstalk</strong>
-            <small>Suprime vibrações entre pads vizinhos e chick acidental do pedal do chimbal.</small>
+            <strong>Filtro anti-crosstalk</strong>
+            <small>
+              Suprime vibrações fracas entre pads vizinhos e chick acidental do pedal (notas esperadas na
+              música são preservadas automaticamente).
+            </small>
           </span>
         </label>
       </section>
+
+      <HitTraceMidiSection />
     </div>
   );
 }

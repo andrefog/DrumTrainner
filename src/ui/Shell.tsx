@@ -11,6 +11,7 @@ import {
 import { armEarlySamplePreload } from "../audio/Synth";
 import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
+import { hitTrace, type TraceMode } from "../debug/hitTrace";
 import { downloadChart } from "../enchor/client";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
 import { waitPassToSessionSummary } from "../engine/waitMode";
@@ -88,6 +89,7 @@ import {
 } from "./navigationStack";
 import { AppMenu } from "./AppMenu";
 import { AudioSessionProvider, type AudioSessionContextValue } from "./AudioSessionContext";
+import { HitTraceFloatingPill } from "./HitTraceControls";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
 import { ProfilePicker } from "./ProfilePicker";
@@ -131,7 +133,7 @@ export function Shell() {
   const startTheme = useStartScreenTheme({
     active: picking || !profiles.active,
     enabled: global.settings.audio.startMusicEnabled,
-    masterVolume: global.settings.audio.masterVolume,
+    masterVolume: global.settings.audio.masterMuted ? 0 : global.settings.audio.masterVolume,
     backingVolume: global.settings.audio.backingVolume,
     onEnabledChange: (next) => global.patchAudio({ startMusicEnabled: next }),
   });
@@ -541,6 +543,7 @@ export function Shell() {
     trainer.engine.setZoom(prefs.zoom);
     trainer.setMode(prefs.visualMode);
     trainer.engine.setMode(prefs.visualMode);
+    trainer.adoptPieces(prefs.enabledPieces);
 
     // Restore this profile's own last song (or fall back to its preset when switching profiles)
     const profileShelf = readShelfState(player.id);
@@ -565,6 +568,38 @@ export function Shell() {
       presetId: trainer.presetId,
     };
   }, [activeSongEntry, trainer.presetId]);
+
+  const traceContextRef = useRef({
+    songTitle: "",
+    bpm: 120,
+    mode: "play" as TraceMode,
+    outputLatencyMs: 0,
+    crosstalkEnabled: true,
+    minVelocity: 10,
+    debounceMs: 25,
+  });
+  const activeTraceMode: TraceMode = isLearningActive
+    ? "learn"
+    : topRoute.kind === "game-wait" || topRoute.kind === "drills"
+      ? "train"
+      : "play";
+  traceContextRef.current = {
+    songTitle: trainer.chart
+      ? trainer.chart.artist
+        ? `${trainer.chart.artist} — ${trainer.chart.title}`
+        : trainer.chart.title
+      : (scoreById(trainer.presetId)?.title ?? currentSongEntry.title),
+    bpm: trainer.chart?.tempo[0]?.bpm ?? scoreById(trainer.presetId)?.bpm ?? trainer.bpm,
+    mode: activeTraceMode,
+    outputLatencyMs: effectiveOutputLatencyMs,
+    crosstalkEnabled: global.settings.midi.crosstalkFilter,
+    minVelocity: global.settings.midi.minVelocity,
+    debounceMs: global.settings.midi.debounceMs,
+  };
+  useEffect(() => {
+    hitTrace.setContextProvider(() => traceContextRef.current);
+    return () => hitTrace.setContextProvider(null);
+  }, []);
 
   const handleExportBackup = useCallback(() => {
     const json = exportAppBackup({
@@ -945,6 +980,18 @@ export function Shell() {
           onToggleOutputProfile={handleToggleOutputProfile}
           onResyncSession={handleOpenResync}
           onPlayOverride={handlePlayWithSessionSync}
+          masterVolume={global.settings.audio.masterVolume}
+          masterMuted={global.settings.audio.masterMuted}
+          onMasterVolume={(volume) =>
+            handlePatchGlobalAudio({
+              masterVolume: volume,
+              ...(volume > 0 && global.settings.audio.masterMuted ? { masterMuted: false } : {}),
+            })
+          }
+          onToggleMasterMute={() =>
+            handlePatchGlobalAudio({ masterMuted: !global.settings.audio.masterMuted })
+          }
+          onEnabledPiecesChange={(next) => save({ enabledPieces: next })}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -1417,6 +1464,7 @@ export function Shell() {
           </div>
         ) : null}
       </div>
+      <HitTraceFloatingPill />
       <ToastMessage message={shellToast.message} theme={theme} onDismiss={shellToast.dismiss} />
       <span hidden data-map-rev={mapRev} />
       </AudioSessionProvider>

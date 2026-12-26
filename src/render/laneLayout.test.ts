@@ -72,8 +72,8 @@ describe("lane set", () => {
     ]);
   });
 
-  it("drops the extra tom from the Nitro Pro kit", () => {
-    expect(lanes("kit", groove, KIT_PROFILES["alesis-nitro-pro"].pieces)).not.toContain("tom_mid");
+  it("keeps tom_mid on the Nitro Pro kit in kit mode", () => {
+    expect(lanes("kit", groove, KIT_PROFILES["alesis-nitro-pro"].pieces)).toContain("tom_mid");
   });
 
   it("folds an open hi-hat lane into the closed hi-hat lane", () => {

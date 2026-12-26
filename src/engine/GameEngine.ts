@@ -1027,8 +1027,9 @@ export class GameEngine {
     this.input.setMinVelocity(global.midi.minVelocity);
     this.setCrosstalkFilter(global.midi.crosstalkFilter);
     this.clock.setLatency(global.audio.latencyMs);
+    this.clock.setMasterGain(global.audio.masterVolume, global.audio.masterMuted);
     this.synth.setMix(audioSettingsToSynthMix(global.audio));
-    this.stems.setMaster(global.audio.masterVolume * global.audio.backingVolume);
+    this.stems.setMaster(global.audio.backingVolume);
     if (
       global.midi.selectedDeviceId &&
       global.midi.selectedDeviceId !== this.midiSelectedId &&

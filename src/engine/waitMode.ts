@@ -5,6 +5,7 @@ import {
   type HitWindowPresetId,
 } from "../judge/hitWindows";
 import { tendencyLabel, type SessionSummary, type TendencyLabel } from "../judge/scoring";
+import { hitTrace } from "../debug/hitTrace";
 import { computeTimingStats } from "./consistency";
 import { accuracyOf, isPlatinumAccuracy, starsFor } from "../learn/stars";
 import type { StarRating } from "../learn/types";
@@ -1942,8 +1943,52 @@ export class WaitModeEngine {
     };
   }
 
+  /**
+   * True when an active unjudged Wait Mode step inside the hit window requires `piece`.
+   * Used by `InputHub` so the anti-crosstalk filter never drops a legitimate chord note in Learn/Train.
+   */
+  hasExpectedPieceInWindow(piece: PieceId): boolean {
+    if (this._status !== "playing" && this._status !== "waiting" && this._status !== "armed") {
+      return false;
+    }
+    const beatsPerSec = Math.max(0.25, this._bpm / 60);
+    const windowBeatsSpan = (getHitWindows(this._hitWindowPreset).poorMs / 1000) * beatsPerSec * 1.1;
+    const currentBeat = this._continuousBeat;
+    for (const inst of this._windowInstances) {
+      if (inst.judged || inst.step.required.length === 0) continue;
+      if (this.isListenCycle(inst.cycle)) continue;
+      if (!inst.step.required.includes(piece)) continue;
+      if (this._status === "waiting" && inst.instanceId === this._waitingInstanceId) return true;
+      if (Math.abs(inst.absBeat - currentBeat) <= windowBeatsSpan) return true;
+    }
+    return false;
+  }
+
+  /** Pieces expected at `stepId` (or near current continuous beat) for diagnostic hit traces. */
+  expectedPiecesForStep(stepId: number | null): PieceId[] {
+    if (stepId != null) {
+      const found = this._windowInstances.find((inst) => inst.step.id === stepId);
+      if (found) return [...found.step.required];
+    }
+    let best: WaitStepInstance | null = null;
+    let bestDist = Infinity;
+    for (const inst of this._windowInstances) {
+      if (inst.judged || inst.step.required.length === 0) continue;
+      const dist = Math.abs(inst.absBeat - this._continuousBeat);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = inst;
+      }
+    }
+    return best ? [...best.step.required] : [];
+  }
+
   private finalizeInstance(inst: WaitStepInstance, judgment: Judgment, deltaMs: number) {
     if (inst.judged) return;
+    const tracingMiss = judgment === "miss" && hitTrace.isRecording() && !this.isListenCycle(inst.cycle);
+    const missedPieces = tracingMiss
+      ? inst.step.required.filter((p) => !inst.pieceJudgments.has(p) && !inst.partialHits.has(p))
+      : [];
     inst.judged = true;
     inst.judgment = judgment;
     const roundedDelta = Number.isFinite(deltaMs) ? Math.round(deltaMs) : 0;
@@ -1953,6 +1998,22 @@ export class WaitModeEngine {
       }
     }
     inst.partialHits.clear();
+    if (tracingMiss && missedPieces.length > 0) {
+      const wallNow = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const lateMs = Number.isFinite(deltaMs) && deltaMs > 0 ? deltaMs : 0;
+      for (const piece of missedPieces) {
+        hitTrace.recordNoteMissed({
+          wallMs: wallNow,
+          noteExpectedWallMs: wallNow - lateMs,
+          audioSec: this._lastTickSec,
+          effectiveBeat: this._continuousBeat,
+          noteId: `${inst.instanceId}:${piece}`,
+          piece,
+          beat: inst.absBeat,
+          expectedChordPieces: inst.step.required,
+        });
+      }
+    }
 
     const stats = this.statsForCycle(inst.cycle);
     if (judgment === "perfect") stats.perfect += 1;

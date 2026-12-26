@@ -13,25 +13,30 @@ describe("device auto-detect", () => {
 });
 
 describe("kit profiles", () => {
-  it("starts the XL without the extra tom and crash", () => {
-    const pieces = initialPieces(KIT_PROFILES["alesis-nitro-pro-xl"]);
-    expect(pieces).not.toContain("tom_mid");
-    expect(pieces).not.toContain("crash");
-    expect(pieces).toContain("kick");
-    expect(pieces).toContain("ride");
-    expect(initialPieces(KIT_PROFILES["alesis-nitro-pro"])).toContain("crash");
-    expect(initialPieces(KIT_PROFILES["alesis-nitro-pro"])).not.toContain("tom_mid");
+  it("includes tom_mid and all standard kit pads on both Alesis Nitro Pro and XL profiles by default", () => {
+    const proPieces = initialPieces(KIT_PROFILES["alesis-nitro-pro"]);
+    const xlPieces = initialPieces(KIT_PROFILES["alesis-nitro-pro-xl"]);
+    expect(proPieces).toContain("tom_mid");
+    expect(proPieces).toContain("crash");
+    expect(proPieces).toContain("kick");
+    expect(proPieces).toContain("ride");
+    expect(xlPieces).toContain("tom_mid");
+    expect(xlPieces).toContain("crash");
   });
 
-  it("enables an extra pad the first time it is hit", () => {
-    const profile = KIT_PROFILES["alesis-nitro-pro-xl"];
-    const base = initialPieces(profile);
-    const withTom = enableExtraPiece(base, profile, "tom_mid");
+  it("enables an extra pad the first time it is hit when a custom profile marks it as extra", () => {
+    const customProfile = {
+      ...KIT_PROFILES["alesis-nitro-pro-xl"],
+      extra: ["tom_mid", "crash"] as const,
+    };
+    const base = initialPieces(customProfile);
+    expect(base).not.toContain("tom_mid");
+    const withTom = enableExtraPiece(base, customProfile, "tom_mid");
     expect(withTom).toContain("tom_mid");
     expect(withTom).not.toContain("crash");
-    expect(enableExtraPiece(withTom ?? base, profile, "tom_mid")).toBeNull();
-    expect(enableExtraPiece(base, profile, "snare")).toBeNull();
-    const withCrash = enableExtraPiece(base, profile, "crash");
+    expect(enableExtraPiece(withTom ?? base, customProfile, "tom_mid")).toBeNull();
+    expect(enableExtraPiece(base, customProfile, "snare")).toBeNull();
+    const withCrash = enableExtraPiece(base, customProfile, "crash");
     expect(withCrash).toContain("crash");
   });
 });

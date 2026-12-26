@@ -38,6 +38,11 @@ import { fileFromUrl, firstAudioOf, mixFileOf } from "../import/packageAudio";
 import { isSeparateStemAudio } from "../import/playback";
 import { isFullKit } from "../audio/kitPlayback";
 import { PIECE_ORDER } from "../pieces/mapping";
+import {
+  defaultMixerVolumesPatch,
+  sharedGlobalSettingsStore,
+  type GlobalAudioSettings,
+} from "../prefs/globalSettings";
 import { scoreById } from "../score/catalog";
 import { AudioDesk } from "../separate/AudioDesk";
 import type { CheckpointSummary } from "../separate/checkpoint";
@@ -116,8 +121,12 @@ export function useTrainer() {
   const [listenMode, setListenMode] = useState<ListenMode>("none");
   const [mixRows, setMixRows] = useState<MixRow[]>([]);
   const [trackMix, setTrackMix] = useState<TrackMix>({ muted: {}, solo: null });
-  const [trackVolumes, setTrackVolumes] = useState<Record<string, number>>({});
-  const [midiDrumMix, setMidiDrumMix] = useState<MidiDrumMixState>(() => initialMidiDrumMix(false));
+  const [trackVolumes, setTrackVolumes] = useState<Record<string, number>>(() => ({
+    ...sharedGlobalSettingsStore().get().audio.trackVolumes,
+  }));
+  const [midiDrumMix, setMidiDrumMix] = useState<MidiDrumMixState>(() =>
+    restoreMidiDrumMixFromAudio(sharedGlobalSettingsStore().get().audio, false),
+  );
   const [melodicParts, setMelodicParts] = useState<InstrumentPart[]>([]);
   const [separationNotice, setSeparationNotice] = useState<{
     id: number;
@@ -482,8 +491,10 @@ export function useTrainer() {
     setBpm(defaultBpm);
     setSeparateHint("");
     setGuideNotice(false);
-    trackVolumesRef.current = {};
-    setTrackVolumes({});
+    const persistedAudio = sharedGlobalSettingsStore().get().audio;
+    const restoredVolumes = { ...persistedAudio.trackVolumes };
+    trackVolumesRef.current = restoredVolumes;
+    setTrackVolumes(restoredVolumes);
     const audible = scoreHasMixerAudio(playback);
     const stemPack = isSeparateStemAudio(playback);
     let mode: ListenMode = stemPack ? "stems" : audible ? "song" : "none";
@@ -500,9 +511,10 @@ export function useTrainer() {
     setAudioError("");
     setStemsReady(false);
     stemsReadyRef.current = false;
-    const freshMidiDrums = initialMidiDrumMix(false);
+    const freshMidiDrums = restoreMidiDrumMixFromAudio(persistedAudio, false);
     midiDrumMixRef.current = freshMidiDrums;
     setMidiDrumMix(freshMidiDrums);
+    engine.setMidiDrumMix(freshMidiDrums);
     bump();
     publishParts(song);
     try {
@@ -518,8 +530,8 @@ export function useTrainer() {
         engine.setLiveBpm(savedPrefs.bpm);
       }
       const rows = rowsFor(mode);
-      const fallbackMix = initialTrackMix(rows, mode);
-      if (mode === "none") {
+      const fallbackMix = applyPersistedTrackMutes(initialTrackMix(rows, mode), persistedAudio.trackMutes);
+      if (mode === "none" && persistedAudio.trackMutes[DRUM_TRACK_ID] === undefined) {
         // In MIDI Mode, drums start audible unless saved preferences explicitly muted them.
         fallbackMix.muted[DRUM_TRACK_ID] = false;
       }
@@ -537,6 +549,7 @@ export function useTrainer() {
         const syncedMidi = { ...freshMidiDrums, masterMuted: !drumsOn };
         midiDrumMixRef.current = syncedMidi;
         setMidiDrumMix(syncedMidi);
+        engine.setMidiDrumMix(syncedMidi);
       }
       applyListenEngine(mode, mix);
       guidePlanRef.current(guideRef.current, mix);
@@ -851,7 +864,12 @@ export function useTrainer() {
   }
 
   function toggleTrackMute(id: string) {
-    rememberMix(muteTrack(mixRef.current, id));
+    const next = muteTrack(mixRef.current, id);
+    rememberMix(next);
+    const prevMutes = sharedGlobalSettingsStore().get().audio.trackMutes;
+    sharedGlobalSettingsStore().patchAudio({
+      trackMutes: { ...prevMutes, [id]: Boolean(next.muted[id]) },
+    });
   }
 
   function toggleTrackSolo(id: string) {
@@ -863,6 +881,7 @@ export function useTrainer() {
     const nextVolumes = { ...trackVolumesRef.current, [id]: clamped };
     trackVolumesRef.current = nextVolumes;
     setTrackVolumes(nextVolumes);
+    sharedGlobalSettingsStore().patchAudio({ trackVolumes: nextVolumes });
 
     const row = rowsRef.current.find((item) => item.id === id);
     if (id === "song") {
@@ -877,13 +896,24 @@ export function useTrainer() {
     }
 
     if (clamped > 1e-4 && mixRef.current.muted[id]) {
-      rememberMix(withMuted(mixRef.current, id, false));
+      const unmuted = withMuted(mixRef.current, id, false);
+      rememberMix(unmuted);
+      const prevMutes = sharedGlobalSettingsStore().get().audio.trackMutes;
+      sharedGlobalSettingsStore().patchAudio({
+        trackMutes: { ...prevMutes, [id]: false },
+      });
     }
   }
 
   function commitMidiDrumMix(next: MidiDrumMixState) {
     midiDrumMixRef.current = next;
     setMidiDrumMix(next);
+    sharedGlobalSettingsStore().patchAudio({
+      midiDrumVolumes: { ...next.volumes },
+      midiDrumMutes: { ...next.muted },
+      midiDrumMasterVolume: next.masterVolume,
+      midiDrumMasterMuted: next.masterMuted,
+    });
     if (modeRef.current !== "none") return;
     const groups = buildMidiDrumGroups(currentChartNotes());
     const drumsOn = !allMidiDrumsMuted(next, groups);
@@ -987,8 +1017,10 @@ export function useTrainer() {
     engine.setInstrumentParts([]);
     rowsRef.current = [];
     mixRef.current = { muted: {}, solo: null };
-    trackVolumesRef.current = {};
-    setTrackVolumes({});
+    const persistedAudio = sharedGlobalSettingsStore().get().audio;
+    const restoredVolumes = { ...persistedAudio.trackVolumes };
+    trackVolumesRef.current = restoredVolumes;
+    setTrackVolumes(restoredVolumes);
     modeRef.current = "none";
     separatedRef.current = false;
     setMixRows([]);
@@ -998,8 +1030,13 @@ export function useTrainer() {
     setSeparateHint("");
     setDifficulties([]);
     setBoundPackage(false);
-    const drumsOn = savedPrefs?.trackMix?.muted?.[DRUM_TRACK_ID] === true ? false : true;
-    const freshMidiDrums = initialMidiDrumMix(!drumsOn);
+    const drumsOn =
+      savedPrefs?.trackMix?.muted?.[DRUM_TRACK_ID] === true
+        ? false
+        : persistedAudio.trackMutes[DRUM_TRACK_ID] === true
+          ? false
+          : true;
+    const freshMidiDrums = restoreMidiDrumMixFromAudio(persistedAudio, !drumsOn);
     guideRef.current = drumsOn;
     setGuide(drumsOn);
     midiDrumMixRef.current = freshMidiDrums;
@@ -1046,10 +1083,16 @@ export function useTrainer() {
       stemsReadyRef.current = true;
       setStemsReady(true);
       setFullMixReady(false);
-      trackVolumesRef.current = {};
-      setTrackVolumes({});
+      const persistedAudio = sharedGlobalSettingsStore().get().audio;
+      const restoredVolumes = { ...persistedAudio.trackVolumes };
+      trackVolumesRef.current = restoredVolumes;
+      setTrackVolumes(restoredVolumes);
       quietClick();
-      const mix = installRows("song");
+      const fallbackMix = applyPersistedTrackMutes(
+        initialTrackMix(rowsFor("song"), "song"),
+        persistedAudio.trackMutes,
+      );
+      const mix = installRows("song", fallbackMix);
       guideRef.current = false;
       setGuide(false);
       applyListenEngine("song", mix);
@@ -1135,6 +1178,18 @@ export function useTrainer() {
       }),
     [listenMode, separated, hasSongAudio, loadedStemList, melodicParts, chartNotesForMix, canSeparate],
   );
+
+  function resetAllVolumes() {
+    sharedGlobalSettingsStore().patchAudio(defaultMixerVolumesPatch());
+    trackVolumesRef.current = {};
+    setTrackVolumes({});
+    const freshMidi = initialMidiDrumMix(false);
+    midiDrumMixRef.current = freshMidi;
+    setMidiDrumMix(freshMidi);
+    engine.setMidiDrumMix(freshMidi);
+    const cleanMix = initialTrackMix(rowsRef.current, modeRef.current);
+    rememberMix(cleanMix);
+  }
 
   return {
     engine,
@@ -1241,6 +1296,7 @@ export function useTrainer() {
     toggleTrackMute,
     toggleTrackSolo,
     setTrackVolume,
+    resetAllVolumes,
     toggleMidiDrumGroup,
     setMidiDrumGroupVolume,
     toggleAllMidiDrums,
@@ -1269,3 +1325,44 @@ export function useTrainer() {
 }
 
 export type Trainer = ReturnType<typeof useTrainer>;
+
+function restoreMidiDrumMixFromAudio(
+  audio: GlobalAudioSettings,
+  fallbackMasterMuted: boolean,
+): MidiDrumMixState {
+  const base = initialMidiDrumMix(fallbackMasterMuted);
+  const volumes = { ...base.volumes };
+  const muted = { ...base.muted };
+  for (const key of Object.keys(volumes) as MidiDrumGroupId[]) {
+    const savedVol = audio.midiDrumVolumes[key];
+    if (typeof savedVol === "number" && Number.isFinite(savedVol)) {
+      volumes[key] = Math.min(1, Math.max(0, savedVol));
+    }
+    const savedMute = audio.midiDrumMutes[key];
+    if (typeof savedMute === "boolean") {
+      muted[key] = savedMute;
+    }
+  }
+  return {
+    masterVolume:
+      typeof audio.midiDrumMasterVolume === "number" && Number.isFinite(audio.midiDrumMasterVolume)
+        ? Math.min(1, Math.max(0, audio.midiDrumMasterVolume))
+        : base.masterVolume,
+    masterMuted: audio.midiDrumMasterMuted || fallbackMasterMuted,
+    volumes,
+    muted,
+  };
+}
+
+function applyPersistedTrackMutes(
+  base: TrackMix,
+  savedMutes: Readonly<Record<string, boolean>>,
+): TrackMix {
+  const muted = { ...base.muted };
+  for (const [id, isMuted] of Object.entries(savedMutes)) {
+    if (id in muted || typeof isMuted === "boolean") {
+      muted[id] = Boolean(isMuted);
+    }
+  }
+  return { ...base, muted };
+}
