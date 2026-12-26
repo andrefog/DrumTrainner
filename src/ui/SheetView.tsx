@@ -45,7 +45,9 @@ import {
 
 type Clock = {
   currentBeat(): number;
+  effectiveBeat?(): number;
   projectedBeat?(): number;
+  projectedEffectiveBeat?(): number;
   beatsPerBar: number;
   silentBeforeBeat?: number | null;
 };
@@ -175,7 +177,13 @@ export const SheetView = memo(function SheetView({
       let frame = 0;
       const tick = () => {
         frame = requestAnimationFrame(tick);
-        const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
+        const rawBeat = clock.projectedEffectiveBeat
+          ? clock.projectedEffectiveBeat()
+          : clock.effectiveBeat
+            ? clock.effectiveBeat()
+            : clock.projectedBeat
+              ? clock.projectedBeat()
+              : clock.currentBeat();
         const beat =
           clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
             ? clock.silentBeforeBeat
@@ -183,11 +191,15 @@ export const SheetView = memo(function SheetView({
         const span = Math.max(1, beats);
         const count = bars.length;
         if (count <= 0) return;
-        let bar = Math.floor(beat / span);
-        if (looping) bar = ((bar % count) + count) % count;
-        else bar = Math.min(count - 1, Math.max(0, bar));
+        let bar = 0;
+        let beatInBar = 0;
+        if (beat >= 0) {
+          bar = Math.floor(beat / span);
+          if (looping) bar = ((bar % count) + count) % count;
+          else bar = Math.min(count - 1, Math.max(0, bar));
+          beatInBar = ((beat % span) + span) % span;
+        }
         const measure = layout.barToMeasure[bar] ?? 0;
-        const beatInBar = ((beat % span) + span) % span;
         const noteOffsetX = noteX(beatInBar, span, measureW) * bottomGeom.scale;
         const pos = computeBottomStripPlayhead({
           mode: bottomFlow,
@@ -211,19 +223,29 @@ export const SheetView = memo(function SheetView({
     let lastRow = -1;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
+      const rawBeat = clock.projectedEffectiveBeat
+        ? clock.projectedEffectiveBeat()
+        : clock.effectiveBeat
+          ? clock.effectiveBeat()
+          : clock.projectedBeat
+            ? clock.projectedBeat()
+            : clock.currentBeat();
       const beat =
         clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
           ? clock.silentBeforeBeat
           : rawBeat;
       const span = Math.max(1, beats);
-      let bar = Math.floor(beat / span);
       const count = bars.length;
       if (count <= 0) return;
-      if (looping) bar = ((bar % count) + count) % count;
-      else bar = Math.min(count - 1, Math.max(0, bar));
+      let bar = 0;
+      let beatInBar = 0;
+      if (beat >= 0) {
+        bar = Math.floor(beat / span);
+        if (looping) bar = ((bar % count) + count) % count;
+        else bar = Math.min(count - 1, Math.max(0, bar));
+        beatInBar = ((beat % span) + span) % span;
+      }
       const measure = layout.barToMeasure[bar] ?? 0;
-      const beatInBar = ((beat % span) + span) % span;
       const box = playheadBox(measure, beatInBar, span, perRow, measureW, renderedMeasureW);
       head.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
       if (box.row === lastRow) return;

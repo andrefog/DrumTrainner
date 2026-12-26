@@ -1,70 +1,160 @@
+import { useState } from "react";
+import {
+  AUDIO_LATENCY_MAX_MS,
+  AUDIO_LATENCY_MIN_MS,
+  AUDIO_OUTPUT_PROFILES,
+  AUDIO_OUTPUT_PROFILE_META,
+  formatOutputProfileBadge,
+  type AudioOutputProfileId,
+} from "../../audio/outputLatency";
 import type { GlobalAudioSettings } from "../../prefs/globalSettings";
+import { OffsetMsControl } from "../OffsetMsControl";
+import { LatencyCalibrator, type CalibrationHost } from "./LatencyCalibrator";
 
 export function GlobalAudioTab({
   settings,
   onChange,
   onTestMetronome,
   onTestSound,
+  calibrationHost,
 }: {
   settings: GlobalAudioSettings;
   onChange: (patch: Partial<GlobalAudioSettings>) => void;
   onTestMetronome: () => void;
   onTestSound?: () => void;
+  calibrationHost?: CalibrationHost;
 }) {
+  const [calibrating, setCalibrating] = useState(false);
+  const [browserRefresh, setBrowserRefresh] = useState(0);
+
   const pct = (value: number) => `${Math.round(value * 100)}%`;
+  const activeProfile: AudioOutputProfileId = settings.outputProfile;
+  const activeMeta = AUDIO_OUTPUT_PROFILE_META[activeProfile];
+  const activeLatency = settings.latencyMs;
+
+  void browserRefresh;
+  const browserLatency = calibrationHost?.getBrowserLatencyInfo() ?? null;
+
+  const setProfile = (profile: AudioOutputProfileId) => {
+    setCalibrating(false);
+    onChange({ outputProfile: profile });
+  };
+
+  const setActiveLatency = (nextMs: number) => {
+    const clamped = Math.round(Math.min(AUDIO_LATENCY_MAX_MS, Math.max(AUDIO_LATENCY_MIN_MS, nextMs)));
+    onChange({ latencyMs: clamped });
+  };
 
   return (
     <div className="gset-panel" data-tab="audio">
       <section className="gset-card">
         <div className="gset-card-head">
           <div>
-            <h3 className="gset-card-title">Offset de latência</h3>
-            <p className="gset-card-sub">Compensa atraso entre áudio do computador e linha de acerto.</p>
+            <h3 className="gset-card-title">Saída de áudio e latência</h3>
+            <p className="gset-card-sub">
+              Configuração global salva neste aparelho. O deslocamento de “Sincronizar áudio” continua salvo por música.
+            </p>
           </div>
-          <button type="button" className="gset-btn" onClick={onTestMetronome}>
-            Testar metrônomo
-          </button>
+          <span className={`gset-output-pill is-${activeProfile}`} data-output-profile={activeProfile}>
+            {formatOutputProfileBadge(activeProfile, activeLatency)}
+          </span>
         </div>
 
-        <label className="gset-slider-block">
-          <div className="gset-slider-top">
-            <span>Compensação</span>
-            <strong>{settings.latencyMs > 0 ? `+${settings.latencyMs}` : settings.latencyMs} ms</strong>
-          </div>
-          <input
-            type="range"
-            min={-150}
-            max={150}
-            step={5}
-            aria-label="Offset de latência em ms"
-            value={settings.latencyMs}
-            onChange={(event) => onChange({ latencyMs: Number(event.target.value) })}
+        <div className="gset-output-profiles" role="radiogroup" aria-label="Perfil de saída de áudio">
+          {AUDIO_OUTPUT_PROFILES.map((profileId) => {
+            const meta = AUDIO_OUTPUT_PROFILE_META[profileId];
+            const selected = activeProfile === profileId;
+            const storedMs = settings.outputLatencyByProfile[profileId];
+            return (
+              <button
+                key={profileId}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={`gset-profile-card${selected ? " is-active" : ""}`}
+                onClick={() => setProfile(profileId)}
+              >
+                <span className="gset-profile-card-top">
+                  <strong>{meta.label}</strong>
+                  <span className="gset-profile-ms">
+                    {profileId === "bluetooth" ? `~${storedMs} ms` : `${storedMs} ms`}
+                  </span>
+                </span>
+                <small>{meta.description}</small>
+              </button>
+            );
+          })}
+        </div>
+
+        <OffsetMsControl
+          label={`Compensação (${activeMeta.label})`}
+          ariaLabel="Compensação de latência da saída em milissegundos"
+          value={activeLatency}
+          min={AUDIO_LATENCY_MIN_MS}
+          max={AUDIO_LATENCY_MAX_MS}
+          resetValue={activeMeta.defaultLatencyMs}
+          resetLabel={activeMeta.defaultLatencyMs === 0 ? "Zerar" : `Padrão (${activeMeta.defaultLatencyMs})`}
+          onChange={setActiveLatency}
+          headerAction={
+            <>
+              {calibrationHost ? (
+                <button
+                  type="button"
+                  className={`gset-btn${calibrating ? "" : " is-accent"}`}
+                  aria-expanded={calibrating}
+                  onClick={() => setCalibrating((prev) => !prev)}
+                >
+                  {calibrating ? "Fechar calibrador" : "Calibrar"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="gset-btn"
+                onClick={() => {
+                  onTestMetronome();
+                  setBrowserRefresh((n) => n + 1);
+                }}
+              >
+                Testar metrônomo
+              </button>
+            </>
+          }
+        />
+
+        {calibrating && calibrationHost ? (
+          <LatencyCalibrator
+            profile={activeProfile}
+            currentLatencyMs={activeLatency}
+            host={calibrationHost}
+            onApply={(suggestedMs) => setActiveLatency(suggestedMs)}
+            onClose={() => setCalibrating(false)}
           />
-        </label>
+        ) : null}
 
-        <div className="gset-stepper-row">
-          <button
-            type="button"
-            className="gset-btn is-compact"
-            onClick={() => onChange({ latencyMs: Math.max(-150, settings.latencyMs - 5) })}
-          >
-            −5 ms
-          </button>
-          <button
-            type="button"
-            className="gset-btn is-compact"
-            onClick={() => onChange({ latencyMs: 0 })}
-          >
-            Zerar (0 ms)
-          </button>
-          <button
-            type="button"
-            className="gset-btn is-compact"
-            onClick={() => onChange({ latencyMs: Math.min(150, settings.latencyMs + 5) })}
-          >
-            +5 ms
-          </button>
-        </div>
+        <p className="gset-browser-latency" role="note">
+          <strong>Referência do navegador:</strong>{" "}
+          {browserLatency?.supported && browserLatency.totalMs != null
+            ? `${browserLatency.totalMs} ms (saída ${browserLatency.outputMs ?? 0} ms + base ${browserLatency.baseMs ?? 0} ms).`
+            : "indisponível ou áudio ainda não iniciado."}
+          {" "}
+          Usamos sempre o valor do perfil acima como compensação principal, pois o Bluetooth raramente reporta o atraso real ao navegador.
+        </p>
+
+        <div className="gset-divider" />
+
+        <label className="gset-toggle">
+          <input
+            type="checkbox"
+            checked={settings.muteInternalPads}
+            onChange={(event) => onChange({ muteInternalPads: event.target.checked })}
+          />
+          <span>
+            <strong>Desligar retorno sonoro dos pads no app (usar som do módulo)</strong>
+            <small>
+              Ativado por padrão no modo Bluetooth para evitar atraso dobrado dos pads. Mantém a música de fundo, stems e samples pré-agendados da faixa intactos.
+            </small>
+          </span>
+        </label>
       </section>
 
       <section className="gset-card">
@@ -139,18 +229,6 @@ export function GlobalAudioTab({
             value={Math.round(settings.padVolume * 100)}
             onChange={(event) => onChange({ padVolume: Number(event.target.value) / 100 })}
           />
-        </label>
-
-        <label className="gset-toggle">
-          <input
-            type="checkbox"
-            checked={settings.muteInternalPads}
-            onChange={(event) => onChange({ muteInternalPads: event.target.checked })}
-          />
-          <span>
-            <strong>Silenciar som interno dos pads</strong>
-            <small>Ative quando ouvir o som direto do módulo da bateria (ex.: Alesis Nitro Pro), evitando som duplo.</small>
-          </span>
         </label>
       </section>
 

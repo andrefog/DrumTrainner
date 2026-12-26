@@ -571,6 +571,18 @@ export function Shell() {
     void trainer.engine.playMetronomeTest(100);
   }, [trainer.engine]);
 
+  const handleToggleOutputProfile = useCallback(() => {
+    const nextProfile = global.settings.audio.outputProfile === "bluetooth" ? "wired" : "bluetooth";
+    const updated = global.patchAudio({ outputProfile: nextProfile });
+    const ms = updated.audio.latencyMs;
+    shellToast.show(
+      nextProfile === "bluetooth"
+        ? `Saída Bluetooth (~${ms} ms) · retorno dos pads desligado`
+        : `Saída Cabo P2 (${ms} ms)`,
+      3200,
+    );
+  }, [global, shellToast]);
+
   const handleTestSound = useCallback(async () => {
     return trainer.engine.playSoundTest();
   }, [trainer.engine]);
@@ -748,6 +760,9 @@ export function Shell() {
           locale={global.settings.system.locale}
           judgeDifficulty={judgeDifficulty}
           onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
+          outputProfile={global.settings.audio.outputProfile}
+          outputLatencyMs={global.settings.audio.latencyMs}
+          onToggleOutputProfile={handleToggleOutputProfile}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -1026,6 +1041,7 @@ export function Shell() {
             onPatchGlobalSystem={global.patchSystem}
             onTestMetronome={handleTestMetronome}
             onTestSound={() => void handleTestSound()}
+            calibrationHost={trainer.engine}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onClearCache={clearAppCache}
@@ -1141,6 +1157,7 @@ export function Shell() {
             onPatchSystem={global.patchSystem}
             onTestMetronome={handleTestMetronome}
             onTestSound={() => void handleTestSound()}
+            calibrationHost={trainer.engine}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             onClearCache={clearAppCache}

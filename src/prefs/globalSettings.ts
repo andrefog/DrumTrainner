@@ -1,10 +1,24 @@
 import { useCallback, useSyncExternalStore } from "react";
+import {
+  AUDIO_LATENCY_MAX_MS,
+  AUDIO_LATENCY_MIN_MS,
+  DEFAULT_BLUETOOTH_LATENCY_MS,
+  DEFAULT_WIRED_LATENCY_MS,
+  type AudioOutputLatencyMap,
+  type AudioOutputMutePadsMap,
+  type AudioOutputProfileId,
+} from "../audio/outputLatency";
 import { DEFAULT_ROOM_AMBIENCE, type DrumKitSoundMode } from "../engine/drumSampleEngine";
 import { learnLocalStorage, type KeyValueStorage } from "../learn/storage";
 
 export const GLOBAL_SETTINGS_STORAGE_KEY = "drumtrainner.global.v1";
 
-export type { DrumKitSoundMode };
+export type {
+  AudioOutputLatencyMap,
+  AudioOutputMutePadsMap,
+  AudioOutputProfileId,
+  DrumKitSoundMode,
+};
 
 export type AppLocale = "pt-BR";
 
@@ -30,7 +44,13 @@ export type GlobalMidiSettings = {
 };
 
 export type GlobalAudioSettings = {
-  /** Audio/visual timing offset in ms (-150..150). */
+  /** Active device audio output profile (per-device in localStorage: wired vs Bluetooth). */
+  outputProfile: AudioOutputProfileId;
+  /** Independent memorized latency compensation (ms) per output profile. */
+  outputLatencyByProfile: AudioOutputLatencyMap;
+  /** Independent memorized internal-pad-mute setting per output profile (Bluetooth defaults true). */
+  muteInternalPadsByProfile: AudioOutputMutePadsMap;
+  /** Active audio/visual timing compensation in ms (`outputLatencyByProfile[outputProfile]`, -300..1000). */
   latencyMs: number;
   /** Master output volume (0..1). */
   masterVolume: number;
@@ -40,7 +60,7 @@ export type GlobalAudioSettings = {
   metronomeVolume: number;
   /** Internal synthesized pad hit volume (0..1). */
   padVolume: number;
-  /** Silence internal pad synth hits (useful when monitoring directly from the Alesis module). */
+  /** Silence live app pad feedback (use drum module sound instead). Mirrors active profile. */
   muteInternalPads: boolean;
   /** Whether the Start Screen background music should play automatically (default true). */
   startMusicEnabled: boolean;
@@ -77,7 +97,16 @@ export function defaultGlobalSettings(): GlobalSettings {
       crosstalkFilter: true,
     },
     audio: {
-      latencyMs: 0,
+      outputProfile: "wired",
+      outputLatencyByProfile: {
+        wired: DEFAULT_WIRED_LATENCY_MS,
+        bluetooth: DEFAULT_BLUETOOTH_LATENCY_MS,
+      },
+      muteInternalPadsByProfile: {
+        wired: false,
+        bluetooth: true,
+      },
+      latencyMs: DEFAULT_WIRED_LATENCY_MS,
       masterVolume: 0.85,
       backingVolume: 0.85,
       metronomeVolume: 0.8,
@@ -118,6 +147,56 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
   const audioRaw = isRecord(value.audio) ? value.audio : {};
   const systemRaw = isRecord(value.system) ? value.system : {};
 
+  const outputProfile = parseOutputProfile(audioRaw.outputProfile, base.audio.outputProfile);
+  const rawLatencyMap = isRecord(audioRaw.outputLatencyByProfile) ? audioRaw.outputLatencyByProfile : null;
+  const legacyLatency =
+    typeof audioRaw.latencyMs === "number" && Number.isFinite(audioRaw.latencyMs)
+      ? Math.round(clamp(audioRaw.latencyMs, AUDIO_LATENCY_MIN_MS, AUDIO_LATENCY_MAX_MS, base.audio.latencyMs))
+      : null;
+
+  const outputLatencyByProfile: AudioOutputLatencyMap = {
+    wired: Math.round(
+      clamp(
+        rawLatencyMap ? rawLatencyMap.wired : outputProfile === "wired" ? legacyLatency : base.audio.outputLatencyByProfile.wired,
+        AUDIO_LATENCY_MIN_MS,
+        AUDIO_LATENCY_MAX_MS,
+        base.audio.outputLatencyByProfile.wired,
+      ),
+    ),
+    bluetooth: Math.round(
+      clamp(
+        rawLatencyMap
+          ? rawLatencyMap.bluetooth
+          : outputProfile === "bluetooth"
+            ? legacyLatency
+            : base.audio.outputLatencyByProfile.bluetooth,
+        AUDIO_LATENCY_MIN_MS,
+        AUDIO_LATENCY_MAX_MS,
+        base.audio.outputLatencyByProfile.bluetooth,
+      ),
+    ),
+  };
+
+  const rawMuteMap = isRecord(audioRaw.muteInternalPadsByProfile) ? audioRaw.muteInternalPadsByProfile : null;
+  const legacyMute = typeof audioRaw.muteInternalPads === "boolean" ? audioRaw.muteInternalPads : null;
+  const muteInternalPadsByProfile: AudioOutputMutePadsMap = {
+    wired:
+      typeof rawMuteMap?.wired === "boolean"
+        ? rawMuteMap.wired
+        : outputProfile === "wired" && legacyMute !== null
+          ? legacyMute
+          : base.audio.muteInternalPadsByProfile.wired,
+    bluetooth:
+      typeof rawMuteMap?.bluetooth === "boolean"
+        ? rawMuteMap.bluetooth
+        : outputProfile === "bluetooth" && legacyMute !== null
+          ? legacyMute
+          : base.audio.muteInternalPadsByProfile.bluetooth,
+  };
+
+  const activeLatencyMs = outputLatencyByProfile[outputProfile];
+  const activeMuteInternalPads = muteInternalPadsByProfile[outputProfile];
+
   return {
     version: 1,
     midi: {
@@ -129,13 +208,15 @@ export function parseGlobalSettings(value: unknown): GlobalSettings {
         typeof midiRaw.crosstalkFilter === "boolean" ? midiRaw.crosstalkFilter : base.midi.crosstalkFilter,
     },
     audio: {
-      latencyMs: Math.round(clamp(audioRaw.latencyMs, -150, 150, base.audio.latencyMs)),
+      outputProfile,
+      outputLatencyByProfile,
+      muteInternalPadsByProfile,
+      latencyMs: activeLatencyMs,
       masterVolume: round2(clamp(audioRaw.masterVolume, 0, 1, base.audio.masterVolume)),
       backingVolume: round2(clamp(audioRaw.backingVolume, 0, 1, base.audio.backingVolume)),
       metronomeVolume: round2(clamp(audioRaw.metronomeVolume, 0, 1, base.audio.metronomeVolume)),
       padVolume: round2(clamp(audioRaw.padVolume, 0, 1, base.audio.padVolume)),
-      muteInternalPads:
-        typeof audioRaw.muteInternalPads === "boolean" ? audioRaw.muteInternalPads : base.audio.muteInternalPads,
+      muteInternalPads: activeMuteInternalPads,
       startMusicEnabled:
         typeof audioRaw.startMusicEnabled === "boolean"
           ? audioRaw.startMusicEnabled
@@ -172,7 +253,36 @@ export class GlobalSettingsStore {
   }
 
   patchAudio(patch: Partial<GlobalAudioSettings>): GlobalSettings {
-    return this.commit({ ...this.current, audio: { ...this.current.audio, ...patch } });
+    const prev = this.current.audio;
+    const nextProfile = patch.outputProfile ?? prev.outputProfile;
+    const nextLatencyMap: AudioOutputLatencyMap = {
+      ...prev.outputLatencyByProfile,
+      ...(patch.outputLatencyByProfile ?? {}),
+    };
+    if (patch.latencyMs !== undefined) {
+      nextLatencyMap[nextProfile] = patch.latencyMs;
+    }
+
+    const nextMuteMap: AudioOutputMutePadsMap = {
+      ...prev.muteInternalPadsByProfile,
+      ...(patch.muteInternalPadsByProfile ?? {}),
+    };
+    if (patch.muteInternalPads !== undefined) {
+      nextMuteMap[nextProfile] = patch.muteInternalPads;
+    }
+
+    return this.commit({
+      ...this.current,
+      audio: {
+        ...prev,
+        ...patch,
+        outputProfile: nextProfile,
+        outputLatencyByProfile: nextLatencyMap,
+        muteInternalPadsByProfile: nextMuteMap,
+        latencyMs: nextLatencyMap[nextProfile],
+        muteInternalPads: nextMuteMap[nextProfile],
+      },
+    });
   }
 
   patchSystem(patch: Partial<GlobalSystemSettings>): GlobalSettings {
@@ -230,6 +340,10 @@ function readGlobalSettings(storage: KeyValueStorage): GlobalSettings {
 
 function parseLocale(value: unknown): AppLocale {
   return value === "pt-BR" ? "pt-BR" : "pt-BR";
+}
+
+function parseOutputProfile(value: unknown, fallback: AudioOutputProfileId): AudioOutputProfileId {
+  return value === "wired" || value === "bluetooth" ? value : fallback;
 }
 
 function parseDrumKitMode(value: unknown, fallback: DrumKitSoundMode): DrumKitSoundMode {

@@ -42,6 +42,7 @@ import { PerspectiveArcadePadsSvg } from "./PerspectiveArcadePadsSvg";
 import { PieceFooter } from "./PieceFooter";
 import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
+import type { AudioOutputProfileId } from "../audio/outputLatency";
 import { PagedStaffIcon, RollingStaffIcon, StaffPanelIcon } from "./toolIcons";
 import { SeparationProgressBalloon } from "./SeparationProgressBalloon";
 import { SheetView } from "./SheetView";
@@ -94,6 +95,9 @@ export function GameScreen({
   locale = "pt-BR",
   judgeDifficulty,
   onJudgeDifficulty,
+  outputProfile,
+  outputLatencyMs,
+  onToggleOutputProfile,
   countAnimation,
   accessory,
   onProfile,
@@ -136,6 +140,9 @@ export function GameScreen({
   locale?: string;
   judgeDifficulty: JudgeDifficultyId;
   onJudgeDifficulty: (next: JudgeDifficultyId) => void;
+  outputProfile?: AudioOutputProfileId;
+  outputLatencyMs?: number;
+  onToggleOutputProfile?: () => void;
   countAnimation: boolean;
   accessory: "hat" | null;
   onProfile: (profile: KitProfileId) => void;
@@ -609,6 +616,9 @@ export function GameScreen({
         onReturnToEditor={onReturnToEditor}
         judgeDifficulty={judgeDifficulty}
         onJudgeDifficulty={onJudgeDifficulty}
+        outputProfile={outputProfile}
+        outputLatencyMs={outputLatencyMs}
+        onToggleOutputProfile={onToggleOutputProfile}
         playing={hud.playing}
         countIn={Boolean(hud.countIn)}
         loop={trainer.loop}

@@ -5057,3 +5057,47 @@ html[data-experience-mode="kids"] {
     justify-content: center;
   }
 }
+
+/* Compact Audio Output Profile quick-switcher pill in PlayTopBar */
+.output-profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dt-secondary-border, rgba(148, 163, 184, 0.35));
+  background: var(--dt-secondary-bg, rgba(15, 23, 42, 0.45));
+  color: var(--dt-secondary-text, inherit);
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.output-profile-pill:active {
+  transform: scale(0.96);
+}
+
+.output-profile-pill.is-bluetooth {
+  background: rgba(14, 116, 144, 0.9);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #f0f9ff;
+}
+
+.output-profile-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22c55e;
+  flex: 0 0 auto;
+}
+
+.output-profile-pill.is-bluetooth .output-profile-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+}

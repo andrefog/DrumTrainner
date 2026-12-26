@@ -37,6 +37,7 @@ import { ThemePickerButton } from "./ThemePickerButton";
 import { GlobalAudioTab } from "./settings/GlobalAudioTab";
 import { GlobalMidiTab } from "./settings/GlobalMidiTab";
 import { GlobalSystemTab } from "./settings/GlobalSystemTab";
+import type { CalibrationHost } from "./settings/LatencyCalibrator";
 import "./settings/settingsModal.css";
 
 export type SettingsTabId = "gameplay" | "visual" | "device" | "profile";
@@ -125,6 +126,7 @@ export function SettingsDialog({
   onPatchGlobalSystem,
   onTestMetronome,
   onTestSound,
+  calibrationHost,
   onExportBackup,
   onImportBackup,
   onClearCache,
@@ -199,6 +201,7 @@ export function SettingsDialog({
   onPatchGlobalSystem: (patch: Partial<GlobalSystemSettings>) => void;
   onTestMetronome: () => void;
   onTestSound: () => void;
+  calibrationHost?: CalibrationHost;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => { ok: boolean; message: string };
   onClearCache: () => Promise<{ clearedStems: boolean; clearedModel: boolean }>;
@@ -767,6 +770,7 @@ export function SettingsDialog({
                 onChange={onPatchGlobalAudio}
                 onTestMetronome={onTestMetronome}
                 onTestSound={onTestSound}
+                calibrationHost={calibrationHost}
               />
             ) : (
               <GlobalSystemTab

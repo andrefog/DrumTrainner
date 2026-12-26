@@ -698,10 +698,10 @@ export class WaitModeEngine {
   }
 
   /** Confirm the pre-start briefing card (or replay from finished) and enter `armed` or `counting_in`. */
-  beginFromBriefing(nowSec: number) {
+  beginFromBriefing(nowSec: number, outputLatencySec = 0) {
     this.resetSessionCounters();
     this._status = "ready";
-    this.play(nowSec);
+    this.play(nowSec, outputLatencySec);
   }
 
   /** Finish an active free-loop session on demand to inspect the mini-game summary. */
@@ -721,8 +721,8 @@ export class WaitModeEngine {
     this.bump();
   }
 
-  /** Start or resume playback anchored at `nowSec` (`AudioContext.currentTime`). */
-  play(nowSec: number) {
+  /** Start or resume playback anchored at `nowSec` (`AudioContext.currentTime - outputLatencySec`). */
+  play(nowSec: number, outputLatencySec = 0) {
     if (
       this._status === "playing" ||
       this._status === "counting_in" ||
@@ -731,7 +731,7 @@ export class WaitModeEngine {
       return;
     }
     if (this._status === "briefing" || this._status === "finished") {
-      this.beginFromBriefing(nowSec);
+      this.beginFromBriefing(nowSec, outputLatencySec);
       return;
     }
     if (this._status === "waiting") {
@@ -739,23 +739,26 @@ export class WaitModeEngine {
       return;
     }
     if (this._startMode === "count-in") {
-      this.enterCountIn(nowSec);
+      this.enterCountIn(nowSec, outputLatencySec);
       this.bump();
       return;
     }
     if (this._startMode === "first-hit") {
       if (this._callResponse) {
-        this.enterCountIn(nowSec);
+        this.enterCountIn(nowSec, outputLatencySec);
       } else {
         this.enterArmed(nowSec);
       }
       this.bump();
       return;
     }
+    if (outputLatencySec > 0 && this._continuousBeat === 0) {
+      this._continuousBeat = -(outputLatencySec / (60 / this._bpm));
+    }
     this._status = "playing";
     this._lastTickSec = nowSec;
     this._anchorAudioTimeSec = nowSec - this._continuousBeat * (60 / this._bpm);
-    this._nextMetroBeat = Math.ceil(this._continuousBeat - 1e-6);
+    this._nextMetroBeat = Math.max(0, Math.ceil(this._continuousBeat - 1e-6));
     this.ensureWindow(this.cycleIndex);
     this.bump();
   }
@@ -783,7 +786,7 @@ export class WaitModeEngine {
   }
 
   /** Restart from cycle 0. If `keepPlaying` is true, restarts honoring the active `startMode`. */
-  restart(nowSec?: number, keepPlaying = false) {
+  restart(nowSec?: number, keepPlaying = false, outputLatencySec = 0) {
     this._waitingInstanceId = null;
     this._waitingExpectedSec = null;
     this._armedInstanceId = null;
@@ -801,7 +804,7 @@ export class WaitModeEngine {
     this._nextMetroBeat = 0;
     if (keepPlaying && nowSec != null) {
       this._status = "ready";
-      this.play(nowSec);
+      this.play(nowSec, outputLatencySec);
       return;
     }
     this._status = "ready";
@@ -1360,8 +1363,14 @@ export class WaitModeEngine {
   /**
    * Collect upcoming Web Audio metronome / count-in clicks inside `[nowSec, nowSec + lookaheadSec]`
    * on the monotonic continuous timeline (zero double-clicks or hiccups across loop wraps or first-hit).
+   * `outputLatencySec` shifts the audio schedule ahead of the compensated visual beat so clicks
+   * arrive at the drummer's ears (e.g. Bluetooth) exactly when notes reach the Hit Line.
    */
-  collectMetronomeClicks(nowSec: number, lookaheadSec: number): WaitMetronomeClick[] {
+  collectMetronomeClicks(
+    nowSec: number,
+    lookaheadSec: number,
+    outputLatencySec = 0,
+  ): WaitMetronomeClick[] {
     if (
       this._status === "briefing" ||
       this._status === "finished" ||
@@ -1374,7 +1383,7 @@ export class WaitModeEngine {
 
     const secPerBeat = 60 / this._bpm;
     const clicks: WaitMetronomeClick[] = [];
-    const baseBeat = this._continuousBeat;
+    const baseBeat = this._continuousBeat + outputLatencySec / secPerBeat;
     const horizonBeat = baseBeat + lookaheadSec / secPerBeat;
 
     if (this._status === "counting_in") {
@@ -1431,12 +1440,16 @@ export class WaitModeEngine {
    * AudioContext timeline — during Call-and-Response `listen` cycles, or during play cycles
    * whenever `guideAudio` is enabled by the Wait Mode sound toggle.
    */
-  collectGuideHits(nowSec: number, lookaheadSec: number): WaitGuideHit[] {
+  collectGuideHits(
+    nowSec: number,
+    lookaheadSec: number,
+    outputLatencySec = 0,
+  ): WaitGuideHit[] {
     if (!this._callResponse && !this._guideAudio) return [];
     if (this._status !== "playing" && this._status !== "counting_in") return [];
 
     const secPerBeat = 60 / this._bpm;
-    const baseBeat = this._continuousBeat;
+    const baseBeat = this._continuousBeat + outputLatencySec / secPerBeat;
     const horizonBeat = baseBeat + lookaheadSec / secPerBeat;
     if (horizonBeat < -1e-6) return [];
 
@@ -1634,20 +1647,22 @@ export class WaitModeEngine {
     }
   }
 
-  private enterCountIn(nowSec: number) {
+  private enterCountIn(nowSec: number, outputLatencySec = 0) {
     const span = countInSpanBeats(this.passage.beatsPerBar, this._countInStyle);
     const clicks = countInClicks(this.passage.beatsPerBar, this._countInStyle);
+    const secPerBeat = 60 / this._bpm;
+    const leadLatencyBeats = outputLatencySec > 0 ? outputLatencySec / secPerBeat : 0;
     this._waitingInstanceId = null;
     this._waitingExpectedSec = null;
     this._armedInstanceId = null;
     this._armedWrongPiece = null;
     this._initialChordGraceInstanceId = null;
     this._initialChordAnchorSec = null;
-    this._continuousBeat = -span;
+    this._continuousBeat = -span - leadLatencyBeats;
     this.resetWindowState();
     this._status = "counting_in";
     this._lastTickSec = nowSec;
-    this._anchorAudioTimeSec = nowSec + span * (60 / this._bpm);
+    this._anchorAudioTimeSec = nowSec + (span + leadLatencyBeats) * secPerBeat;
     this._countInQueue = clicks.map((c) => ({
       beat: c.beat - span,
       label: c.label,
