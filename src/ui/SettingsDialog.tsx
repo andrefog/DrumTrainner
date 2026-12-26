@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { START_MODES, type StartMode } from "../audio/leadIn";
+import { formatBuildStamp } from "../buildInfo";
 import { bindingLabel, type BindingBook } from "../input/bindings";
 import type { MidiDevice, MidiMonitorEvent } from "../input/InputHub";
 import type { MidiStatus } from "../input/midiMap";
@@ -58,6 +59,7 @@ const SHEET_BG_SWATCHES: readonly { hex: string; label: string }[] = [
 
 export function SettingsDialog({
   initialTab = "gameplay",
+  initialDeviceSubTab = "audio",
   profileName,
   mascotId,
   experienceMode,
@@ -133,6 +135,7 @@ export function SettingsDialog({
   onClose,
 }: {
   initialTab?: SettingsTabId;
+  initialDeviceSubTab?: DeviceSubTab;
   profileName: string;
   mascotId: MascotChoice;
   experienceMode: ExperienceMode;
@@ -210,7 +213,7 @@ export function SettingsDialog({
   void _visualEffects;
   void _onVisualEffects;
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
-  const [deviceSubTab, setDeviceSubTab] = useState<DeviceSubTab>("keyboard");
+  const [deviceSubTab, setDeviceSubTab] = useState<DeviceSubTab>(initialDeviceSubTab);
   const [nameDraft, setNameDraft] = useState(profileName);
   const [capturingPiece, setCapturingPiece] = useState<PieceId | null>(null);
 
@@ -660,18 +663,18 @@ export function SettingsDialog({
           </div>
         ) : null}
 
-        {/* ABA 4: DISPOSITIVO (Teclado configurável + MIDI + Áudio + Sistema) */}
+        {/* ABA 3: DISPOSITIVO (Áudio + MIDI + Teclado configurável + Sistema) */}
         {activeTab === "device" ? (
           <div className="gset-panel" data-settings-panel="device">
             <div className="settings-subtabs is-four" role="tablist" aria-label="Seções de dispositivo">
               <button
                 type="button"
                 role="tab"
-                aria-selected={deviceSubTab === "keyboard"}
-                className={`settings-subtab${deviceSubTab === "keyboard" ? " is-active" : ""}`}
-                onClick={() => setDeviceSubTab("keyboard")}
+                aria-selected={deviceSubTab === "audio"}
+                className={`settings-subtab${deviceSubTab === "audio" ? " is-active" : ""}`}
+                onClick={() => setDeviceSubTab("audio")}
               >
-                Teclado
+                Áudio
               </button>
               <button
                 type="button"
@@ -685,11 +688,11 @@ export function SettingsDialog({
               <button
                 type="button"
                 role="tab"
-                aria-selected={deviceSubTab === "audio"}
-                className={`settings-subtab${deviceSubTab === "audio" ? " is-active" : ""}`}
-                onClick={() => setDeviceSubTab("audio")}
+                aria-selected={deviceSubTab === "keyboard"}
+                className={`settings-subtab${deviceSubTab === "keyboard" ? " is-active" : ""}`}
+                onClick={() => setDeviceSubTab("keyboard")}
               >
-                Áudio
+                Teclado
               </button>
               <button
                 type="button"
@@ -785,6 +788,11 @@ export function SettingsDialog({
           </div>
         ) : null}
         </div>
+        <footer className="settings-build-footer">
+          <span className="gset-build-stamp" data-build-stamp title="Versão e commit em execução neste aparelho">
+            {formatBuildStamp()}
+          </span>
+        </footer>
       </div>
     </Modal>
   );

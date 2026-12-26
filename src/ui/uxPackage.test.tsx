@@ -162,7 +162,13 @@ describe("Settings 4-tab layout & profile visual defaults", () => {
     expect(visualDarkHtml).toContain("is-disabled");
 
     const deviceHtml = renderToStaticMarkup(<SettingsDialog {...baseSettingsProps()} initialTab="device" />);
-    expect(deviceHtml).toContain("Atalhos de teclado");
+    expect(deviceHtml).toContain("Saída de áudio e latência");
+    expect(deviceHtml).toContain("data-build-stamp=");
+
+    const deviceKbdHtml = renderToStaticMarkup(
+      <SettingsDialog {...baseSettingsProps()} initialTab="device" initialDeviceSubTab="keyboard" />,
+    );
+    expect(deviceKbdHtml).toContain("Atalhos de teclado");
   });
 
   it("places Adult/Pro HUD telemetry strictly below combo and prevents duplicate overlay overlap when PerspectiveMascotHud is active", () => {

@@ -17,6 +17,8 @@ import {
 } from "../../engine/waitMode";
 import type { NoteStyle } from "../../prefs/uiPrefs";
 import type { ExperienceMode, ThemeId } from "../../theme/themes";
+import { AudioOutputQuickControls } from "../AudioOutputQuickControls";
+import { useAudioSession } from "../AudioSessionContext";
 import { NoteStyleSwitch } from "../NoteStyleSwitch";
 import { BackIcon, PauseIcon, PencilIcon, PlayIcon, SoundIcon } from "../toolIcons";
 import { HandsIcon, MetronomeIcon, SpeakerOffIcon } from "../transportIcons";
@@ -107,7 +109,9 @@ export function WaitModeHeader({
   onStartMode,
   onNoteStyle,
   onEditInStudio,
-}: Props) {
+  onPauseForResync,
+}: Props & { onPauseForResync?: () => void }) {
+  const audioSession = useAudioSession();
   const running =
     status === "playing" ||
     status === "waiting" ||
@@ -329,6 +333,18 @@ export function WaitModeHeader({
         <div className="wm-style-wrap">
           <NoteStyleSwitch noteStyle={noteStyle} theme={theme} onChange={onNoteStyle} />
         </div>
+        {audioSession ? (
+          <AudioOutputQuickControls
+            outputProfile={audioSession.outputProfile}
+            outputLatencyMs={audioSession.outputLatencyMs}
+            onToggleOutputProfile={audioSession.toggleOutputProfile}
+            onResyncSession={() => {
+              onPauseForResync?.();
+              audioSession.openResync(bpm);
+            }}
+            compactLabel
+          />
+        ) : null}
         {onEditInStudio ? (
           <button
             type="button"

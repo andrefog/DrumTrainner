@@ -1,9 +1,35 @@
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync, copyFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import type { ProxyOptions } from "vite";
 import { defineConfig, type Plugin } from "vitest/config";
+
+function resolveBuildMeta() {
+  let version = "0.2.0";
+  try {
+    const pkg = JSON.parse(readFileSync(path.resolve("package.json"), "utf8")) as { version?: string };
+    if (pkg.version) version = pkg.version;
+  } catch {
+    /* default version */
+  }
+  let commit = process.env.CF_PAGES_COMMIT_SHA?.trim().slice(0, 7) || "";
+  if (!commit) {
+    try {
+      commit = execSync("git rev-parse --short HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      commit = "dev";
+    }
+  }
+  return {
+    version,
+    commit: commit || "dev",
+    builtAt: new Date().toISOString(),
+  };
+}
+
+const buildMeta = resolveBuildMeta();
 
 const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -81,6 +107,11 @@ function enchorDevProxy(): Record<string, ProxyOptions> {
 }
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(buildMeta.version),
+    __APP_BUILD_COMMIT__: JSON.stringify(buildMeta.commit),
+    __APP_BUILD_TIME__: JSON.stringify(buildMeta.builtAt),
+  },
   plugins: [react(), onnxRuntimeAssets()],
   test: {
     environment: "node",

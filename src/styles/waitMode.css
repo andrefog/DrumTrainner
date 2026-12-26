@@ -56,11 +56,60 @@
   box-shadow: 0 2px 0 #1e1b2e;
 }
 
+.sheet-mark-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 2px solid var(--dt-ctrl-secondary-border, var(--line));
+  background: var(--dt-ctrl-secondary-bg, var(--control));
+  color: var(--dt-ctrl-secondary-text, var(--control-text));
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 110ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.sheet-mark-btn.is-active {
+  background: var(--dt-ctrl-tab-active-bg, var(--accent));
+  color: var(--dt-ctrl-tab-active-text, #ffffff);
+  border-color: transparent;
+}
+.sheet-mark-btn:active {
+  transform: scale(0.96);
+}
+
+.sheet-clear-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid var(--dt-ctrl-secondary-border, var(--line));
+  background: var(--dt-ctrl-secondary-bg, var(--control));
+  color: var(--dt-ctrl-secondary-text, var(--control-text));
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 110ms ease;
+}
+.sheet-clear-sel-btn:active {
+  transform: scale(0.95);
+}
+
 .sheet-train-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  min-height: 44px;
   padding: 0 14px;
   border-radius: 999px;
   border: 1.5px solid color-mix(in srgb, var(--accent) 65%, transparent);
@@ -70,17 +119,42 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
   box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 32%, transparent);
-  transition: transform 110ms ease, filter 110ms ease;
+  transition: transform 110ms ease, filter 110ms ease, opacity 120ms ease;
 }
 
-.sheet-train-btn:hover {
+.sheet-train-range {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+  white-space: nowrap;
+}
+
+.sheet-train-btn:hover:not(:disabled) {
   filter: brightness(1.08);
   transform: translateY(-1px);
 }
 
-.sheet-train-btn:active {
+.sheet-train-btn:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.sheet-train-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: grayscale(0.35);
+}
+
+.sheet-bottom-dock-controls .sheet-train-btn,
+.sheet-bottom-dock-controls .sheet-mark-btn,
+.sheet-bottom-dock-controls .sheet-clear-sel-btn {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 
 [data-color-scheme="dark"] .sheet-train-btn {

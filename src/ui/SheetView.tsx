@@ -1,4 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { SHEET_STEP, isCymbalPiece } from "../pieces/art";
 import { DEFAULT_COLORS, type PieceColors } from "../pieces/colors";
 import type { PieceId } from "../types/score";
@@ -29,6 +37,21 @@ import {
   sheetNoteStemAnchor,
 } from "../notation/geometry";
 import { beatInMeasureFromX, decideSheetClickAction } from "../notation/sheetSeek";
+import {
+  IDLE_TWO_TAP_MARK,
+  TOUCH_LONG_PRESS_MS,
+  applyTwoTapBar,
+  computeEdgeAutoScrollVelocity,
+  computeSelectionHandleRange,
+  exceededTouchMoveThreshold,
+  findSelectionBoundaryCells,
+  isTouchLikePointer,
+  toggleTwoTapMark,
+  twoTapHintLabel,
+  type BarSelection,
+  type SelectionHandleKind,
+  type TwoTapMarkState,
+} from "../notation/sheetSelection";
 import type { BottomSheetFlow } from "../prefs/uiPrefs";
 import { groupBeamsByBeat, type BeamableNote } from "../notation/beamGroups";
 import { computeFlamGraceGeometry, scoreMeasureWidth } from "../notation/flamGeometry";
@@ -37,10 +60,12 @@ import type { ExperienceMode, ThemeId } from "../theme/themes";
 import type { Score } from "../types/score";
 import {
   BottomStaffPanelIcon,
+  CloseIcon,
   CollapsePanelIcon,
   CompactStaffIcon,
   ExpandedStaffIcon,
   PencilIcon,
+  RangeBracketIcon,
 } from "./toolIcons";
 
 type Clock = {
@@ -61,15 +86,27 @@ type Props = {
   enabledPieces: readonly string[];
   looping: boolean;
   clock: Clock;
-  selection: { start: number; end: number } | null;
+  selection: BarSelection | null;
   collapseLabel: string;
   experienceMode?: ExperienceMode;
   theme?: ThemeId;
   showSticking?: boolean;
   useUniversalStickingNotation?: boolean;
   leftHanded?: boolean;
+  /** @deprecated Kept for backwards compatibility; use `trainDisabled`. */
   canTrain?: boolean;
+  /** Disables the always-visible Treinar button (e.g. chart has zero drum notes). */
+  trainDisabled?: boolean;
+  /** Contextual PT-BR tooltip for the Treinar button. */
+  trainTooltip?: string;
+  /** Optional compact bar-range tag shown alongside Treinar (e.g. "c. 9–40"). */
+  trainRangeLabel?: string | null;
   onTrain?: () => void;
+  /** Clears the active manual bar selection and loop marks. */
+  onClearSelection?: () => void;
+  /** Optional controlled state for 2-tap "Marcar trecho" mode (shared with bottom-dock controls). */
+  markMode?: TwoTapMarkState;
+  onMarkModeChange?: (next: TwoTapMarkState) => void;
   onEditInStudio?: () => void;
   /** Optional handler to move the side sheet to the bottom dock. */
   onDockBottom?: () => void;
@@ -85,6 +122,54 @@ type Props = {
   embedded?: boolean;
   playingBar?: number | null;
 };
+
+type PointerInteraction =
+  | {
+      kind: "mouse-drag";
+      pointerId: number;
+      startMin: number;
+      startMax: number;
+      lastMin: number;
+      lastMax: number;
+      clickBeatInBar: number;
+      moved: boolean;
+      lastClientX: number;
+      lastClientY: number;
+    }
+  | {
+      kind: "touch-pending";
+      pointerId: number;
+      startX: number;
+      startY: number;
+      lastClientX: number;
+      lastClientY: number;
+      startMin: number;
+      startMax: number;
+      lastMin: number;
+      lastMax: number;
+      clickBeatInBar: number;
+      timerId: number;
+    }
+  | {
+      kind: "touch-drag";
+      pointerId: number;
+      startMin: number;
+      startMax: number;
+      lastMin: number;
+      lastMax: number;
+      lastClientX: number;
+      lastClientY: number;
+    }
+  | {
+      kind: "handle";
+      handle: SelectionHandleKind;
+      pointerId: number;
+      anchorSelection: BarSelection;
+      lastMin: number;
+      lastMax: number;
+      lastClientX: number;
+      lastClientY: number;
+    };
 
 export const SheetView = memo(function SheetView({
   score,
@@ -102,7 +187,13 @@ export const SheetView = memo(function SheetView({
   useUniversalStickingNotation = true,
   leftHanded = false,
   canTrain,
+  trainDisabled,
+  trainTooltip,
+  trainRangeLabel = null,
   onTrain,
+  onClearSelection,
+  markMode: controlledMarkMode,
+  onMarkModeChange,
   onEditInStudio,
   onDockBottom,
   leanBottom = false,
@@ -146,6 +237,42 @@ export const SheetView = memo(function SheetView({
     [bottomFlow, layout.measures.length, measureW, viewportH, viewportW],
   );
 
+  // 2-tap "Marcar trecho" mode (controlled when shared with bottom controls, otherwise local).
+  const [localMarkMode, setLocalMarkMode] = useState<TwoTapMarkState>(IDLE_TWO_TAP_MARK);
+  const markMode = controlledMarkMode ?? localMarkMode;
+  const setMarkMode = useCallback(
+    (next: TwoTapMarkState) => {
+      if (onMarkModeChange) onMarkModeChange(next);
+      else setLocalMarkMode(next);
+    },
+    [onMarkModeChange],
+  );
+
+  // Active touch-selection / handle-drag flag (locks native scrolling ONLY while active).
+  const [touchSelecting, setTouchSelecting] = useState(false);
+  const [touchAnchorBar, setTouchAnchorBar] = useState<number | null>(null);
+  const interactionRef = useRef<PointerInteraction | null>(null);
+  const autoScrollRafRef = useRef<number>(0);
+  const autoScrollPrevTsRef = useRef<number>(0);
+
+  // Keep latest callbacks accessible inside async timers & rAF auto-scroll without stale closures.
+  const latestCallbacksRef = useRef({
+    onSelect,
+    onSeek,
+    selection,
+    markMode,
+    setMarkMode,
+    leanBottom,
+  });
+  latestCallbacksRef.current = {
+    onSelect,
+    onSeek,
+    selection,
+    markMode,
+    setMarkMode,
+    leanBottom,
+  };
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -166,6 +293,38 @@ export const SheetView = memo(function SheetView({
     return () => observer.disconnect();
   }, []);
 
+  // Block native touch scroll ONLY while a long-press selection or handle drag is active.
+  useEffect(() => {
+    if (!touchSelecting) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const preventTouchMove = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    el.addEventListener("touchmove", preventTouchMove, { passive: false });
+    return () => el.removeEventListener("touchmove", preventTouchMove);
+  }, [touchSelecting]);
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollRafRef.current) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = 0;
+    }
+    autoScrollPrevTsRef.current = 0;
+  }, []);
+
+  // Clean up any pending timer or auto-scroll rAF on unmount.
+  useEffect(() => {
+    return () => {
+      stopAutoScroll();
+      const active = interactionRef.current;
+      if (active?.kind === "touch-pending") {
+        window.clearTimeout(active.timerId);
+      }
+      interactionRef.current = null;
+    };
+  }, [stopAutoScroll]);
+
   useEffect(() => {
     const head = headRef.current;
     const scroller = scrollRef.current;
@@ -175,6 +334,8 @@ export const SheetView = memo(function SheetView({
       const track = stripTrackRef.current;
       head.style.height = `${Math.max(48, bottomGeom.systemH - 12)}px`;
       let frame = 0;
+      let lastBeat = Number.NaN;
+      let lastMode: BottomSheetFlow | null = null;
       const tick = () => {
         frame = requestAnimationFrame(tick);
         const rawBeat = clock.projectedEffectiveBeat
@@ -201,6 +362,7 @@ export const SheetView = memo(function SheetView({
         }
         const measure = layout.barToMeasure[bar] ?? 0;
         const noteOffsetX = noteX(beatInBar, span, measureW) * bottomGeom.scale;
+        const contentPlayheadX = measure * bottomGeom.measureW + noteOffsetX;
         const pos = computeBottomStripPlayhead({
           mode: bottomFlow,
           measureIndex: measure,
@@ -209,10 +371,30 @@ export const SheetView = memo(function SheetView({
           measuresPerPage: bottomGeom.measuresPerPage,
           viewportW,
         });
-        if (track) {
-          track.style.transform = `translate3d(${pos.trackTranslateX.toFixed(2)}px, 0, 0)`;
+        const beatChanged = !Number.isFinite(lastBeat) || Math.abs(beat - lastBeat) > 1e-4 || lastMode !== bottomFlow;
+        const userDragging =
+          interactionRef.current != null &&
+          (interactionRef.current.kind === "touch-drag" ||
+            interactionRef.current.kind === "handle" ||
+            (interactionRef.current.kind === "mouse-drag" && interactionRef.current.moved));
+
+        if (beatChanged && !userDragging) {
+          lastBeat = beat;
+          lastMode = bottomFlow;
+          if (pos.trackTranslateX < 0) {
+            if (track) track.style.transform = "translate3d(0px, 0, 0)";
+            const targetScrollLeft = Math.max(0, -pos.trackTranslateX);
+            if (Math.abs(scroller.scrollLeft - targetScrollLeft) > 0.5) {
+              scroller.scrollLeft = targetScrollLeft;
+            }
+          } else {
+            if (scroller.scrollLeft !== 0) scroller.scrollLeft = 0;
+            if (track) {
+              track.style.transform = `translate3d(${pos.trackTranslateX.toFixed(2)}px, 0, 0)`;
+            }
+          }
         }
-        head.style.transform = `translate3d(${pos.playheadX.toFixed(2)}px, 6px, 0)`;
+        head.style.transform = `translate3d(${contentPlayheadX.toFixed(2)}px, 6px, 0)`;
       };
       frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
@@ -249,6 +431,12 @@ export const SheetView = memo(function SheetView({
       const box = playheadBox(measure, beatInBar, span, perRow, measureW, renderedMeasureW);
       head.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
       if (box.row === lastRow) return;
+      const userDragging =
+        interactionRef.current != null &&
+        (interactionRef.current.kind === "touch-drag" ||
+          interactionRef.current.kind === "handle" ||
+          (interactionRef.current.kind === "mouse-drag" && interactionRef.current.moved));
+      if (userDragging) return;
       lastRow = box.row;
       const top = box.row * systemH;
       const view = scroller.clientHeight;
@@ -278,21 +466,13 @@ export const SheetView = memo(function SheetView({
     viewportW,
   ]);
 
-  const drag = useRef<{
-    startMin: number;
-    startMax: number;
-    lastMin: number;
-    lastMax: number;
-    clickBeatInBar: number;
-    moved: boolean;
-  } | null>(null);
   const rows: SheetMeasure[][] = [];
   for (let index = 0; index < layout.measures.length; index += perRow) {
     rows.push(layout.measures.slice(index, index + perRow));
   }
 
-  function barRangeFrom(event: { target: EventTarget | null }): { start: number; end: number; node: Element } | null {
-    const node = (event.target as Element | null)?.closest?.("[data-bar]");
+  function barRangeFromElement(element: Element | null): { start: number; end: number; node: Element } | null {
+    const node = element?.closest?.("[data-bar]");
     const rawStart = node?.getAttribute("data-bar");
     if (!node || rawStart == null) return null;
     const start = Number(rawStart);
@@ -302,11 +482,25 @@ export const SheetView = memo(function SheetView({
     return { start, end: Math.max(start, end), node };
   }
 
+  function barRangeAtPoint(
+    clientX: number,
+    clientY: number,
+    fallbackTarget?: EventTarget | null,
+  ): { start: number; end: number; node: Element } | null {
+    if (typeof document !== "undefined" && typeof document.elementFromPoint === "function") {
+      const hit = document.elementFromPoint(clientX, clientY);
+      const fromPoint = barRangeFromElement(hit);
+      if (fromPoint) return fromPoint;
+    }
+    return barRangeFromElement(fallbackTarget as Element | null);
+  }
+
   function clickBeatFrom(clientX: number, node: Element, barIndex: number): number {
     const rect = node.getBoundingClientRect();
     const localX = clientX - rect.left;
     const noteBeats = bars[barIndex]?.notes.map((n) => n.t);
-    return beatInMeasureFromX(localX, rect.width || renderedMeasureW, measureW, beats, noteBeats);
+    const fallbackW = leanBottom ? bottomGeom.measureW : renderedMeasureW;
+    return beatInMeasureFromX(localX, rect.width || fallbackW, measureW, beats, noteBeats);
   }
 
   function selectSectionAt(barIndex: number) {
@@ -316,83 +510,509 @@ export const SheetView = memo(function SheetView({
     while (start > 0 && bars[start - 1]?.section === name) start -= 1;
     let end = barIndex;
     while (end + 1 < bars.length && bars[end + 1]?.section === name) end += 1;
+    setMarkMode(IDLE_TWO_TAP_MARK);
     onSelect(start, end);
     onSeek?.(start, true);
   }
 
+  function applyDragProbe(clientX: number, clientY: number, fallbackTarget?: EventTarget | null) {
+    const state = interactionRef.current;
+    if (!state) return;
+    const range = barRangeAtPoint(clientX, clientY, fallbackTarget);
+    if (!range) return;
+
+    if (state.kind === "handle") {
+      const next = computeSelectionHandleRange(
+        state.handle,
+        state.anchorSelection,
+        range.start,
+        range.end,
+      );
+      if (next.start === state.lastMin && next.end === state.lastMax) return;
+      state.lastMin = next.start;
+      state.lastMax = next.end;
+      latestCallbacksRef.current.onSelect(next.start, next.end);
+      return;
+    }
+
+    if (state.kind === "mouse-drag" || state.kind === "touch-drag") {
+      if (range.start === state.lastMin && range.end === state.lastMax) return;
+      if (state.kind === "mouse-drag") state.moved = true;
+      state.lastMin = range.start;
+      state.lastMax = range.end;
+      const from = Math.min(state.startMin, range.start);
+      const to = Math.max(state.startMax, range.end);
+      latestCallbacksRef.current.onSelect(from, to);
+    }
+  }
+
+  function ensureAutoScrollLoop() {
+    if (autoScrollRafRef.current) return;
+    autoScrollPrevTsRef.current = performance.now();
+    const step = (now: number) => {
+      const state = interactionRef.current;
+      const scroller = scrollRef.current;
+      const activeDrag =
+        state != null &&
+        (state.kind === "touch-drag" ||
+          state.kind === "handle" ||
+          (state.kind === "mouse-drag" && state.moved));
+      if (!activeDrag || !scroller) {
+        autoScrollRafRef.current = 0;
+        autoScrollPrevTsRef.current = 0;
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.004, (now - autoScrollPrevTsRef.current) / 1000));
+      autoScrollPrevTsRef.current = now;
+      const rect = scroller.getBoundingClientRect();
+
+      if (latestCallbacksRef.current.leanBottom) {
+        const velX = computeEdgeAutoScrollVelocity(state.lastClientX, rect.left, rect.right);
+        if (velX !== 0) {
+          const prev = scroller.scrollLeft;
+          scroller.scrollLeft = Math.max(0, prev + velX * dt);
+          if (Math.abs(scroller.scrollLeft - prev) > 0.25) {
+            applyDragProbe(state.lastClientX, state.lastClientY);
+          }
+        }
+      } else {
+        const velY = computeEdgeAutoScrollVelocity(state.lastClientY, rect.top, rect.bottom);
+        if (velY !== 0) {
+          const prev = scroller.scrollTop;
+          scroller.scrollTop = Math.max(0, prev + velY * dt);
+          if (Math.abs(scroller.scrollTop - prev) > 0.25) {
+            applyDragProbe(state.lastClientX, state.lastClientY);
+          }
+        }
+      }
+
+      autoScrollRafRef.current = requestAnimationFrame(step);
+    };
+    autoScrollRafRef.current = requestAnimationFrame(step);
+  }
+
+  function finishTapOnBar(startMin: number, startMax: number, clickBeatInBar: number) {
+    if (embedded) {
+      onSelect(startMin, startMax);
+      onSeek?.(startMin, true);
+      return;
+    }
+
+    const currentMark = latestCallbacksRef.current.markMode;
+    if (currentMark.active) {
+      const res = applyTwoTapBar(currentMark, startMin, startMax);
+      if (res.handled) {
+        lastSeekedBarRef.current = null;
+        latestCallbacksRef.current.setMarkMode(res.nextState);
+        onSelect(res.range.start, res.range.end);
+        if (res.completed) {
+          onSeek?.(res.range.start, true);
+        }
+        return;
+      }
+    }
+
+    const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
+    const currentPlayheadBeat =
+      clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
+        ? clock.silentBeforeBeat
+        : rawBeat;
+    const action = decideSheetClickAction({
+      clickedStartBar: startMin,
+      clickedEndBar: startMax,
+      clickedBeatInBar: clickBeatInBar,
+      currentPlayheadBeat,
+      beatsPerBar: beats,
+      lastSeekedBar: lastSeekedBarRef.current,
+      selection,
+    });
+    if (action.kind === "select-bar") {
+      lastSeekedBarRef.current = null;
+      onSelect(action.start, action.end);
+      onSeek?.(action.start, true);
+    } else {
+      lastSeekedBarRef.current = action.bar;
+      onSeek?.(action.bar, false, action.beatInBar);
+    }
+  }
+
+  function handleScrollPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+
+    // Selection handle drag is handled on the handle button itself.
+    if ((event.target as Element | null)?.closest?.("[data-selection-handle]")) {
+      return;
+    }
+
+    const captionNode = (event.target as Element | null)?.closest?.("[data-section-bar]");
+    if (captionNode) {
+      const bar = Number(captionNode.getAttribute("data-section-bar"));
+      if (Number.isInteger(bar)) {
+        event.stopPropagation();
+        lastSeekedBarRef.current = null;
+        selectSectionAt(bar);
+      }
+      return;
+    }
+
+    const range = barRangeFromElement(event.target as Element | null);
+    if (!range) return;
+    const clickBeatInBar = clickBeatFrom(event.clientX, range.node, range.start);
+
+    if (isTouchLikePointer(event.pointerType)) {
+      // Touch / pen: preserve native scrolling for immediate swipes.
+      // Enter drag-selection ONLY after a stationary ~350 ms long-press (unless in 2-tap mode).
+      const pointerId = event.pointerId;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const timerId =
+        embedded || markMode.active
+          ? 0
+          : window.setTimeout(() => {
+              const cur = interactionRef.current;
+              if (!cur || cur.kind !== "touch-pending" || cur.pointerId !== pointerId) return;
+              interactionRef.current = {
+                kind: "touch-drag",
+                pointerId,
+                startMin: cur.startMin,
+                startMax: cur.startMax,
+                lastMin: cur.startMin,
+                lastMax: cur.startMax,
+                lastClientX: cur.lastClientX,
+                lastClientY: cur.lastClientY,
+              };
+              lastSeekedBarRef.current = null;
+              setTouchSelecting(true);
+              setTouchAnchorBar(cur.startMin);
+              try {
+                scrollRef.current?.setPointerCapture?.(pointerId);
+              } catch {
+                /* ignore if pointer already released */
+              }
+              try {
+                navigator.vibrate?.(15);
+              } catch {
+                /* vibrate unsupported */
+              }
+              latestCallbacksRef.current.onSelect(cur.startMin, cur.startMax);
+              ensureAutoScrollLoop();
+            }, TOUCH_LONG_PRESS_MS);
+
+      interactionRef.current = {
+        kind: "touch-pending",
+        pointerId,
+        startX,
+        startY,
+        lastClientX: startX,
+        lastClientY: startY,
+        startMin: range.start,
+        startMax: range.end,
+        lastMin: range.start,
+        lastMax: range.end,
+        clickBeatInBar,
+        timerId,
+      };
+      return;
+    }
+
+    // Mouse: keep immediate drag-to-select & 2-step click behavior intact.
+    interactionRef.current = {
+      kind: "mouse-drag",
+      pointerId: event.pointerId,
+      startMin: range.start,
+      startMax: range.end,
+      lastMin: range.start,
+      lastMax: range.end,
+      clickBeatInBar,
+      moved: false,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
+    };
+  }
+
+  function handleScrollPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const state = interactionRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+
+    state.lastClientX = event.clientX;
+    state.lastClientY = event.clientY;
+
+    if (state.kind === "touch-pending") {
+      if (exceededTouchMoveThreshold(state.startX, state.startY, event.clientX, event.clientY)) {
+        if (state.timerId) window.clearTimeout(state.timerId);
+        interactionRef.current = null;
+      }
+      return;
+    }
+
+    if (state.kind === "touch-drag" || state.kind === "handle") {
+      applyDragProbe(event.clientX, event.clientY, event.target);
+      ensureAutoScrollLoop();
+      return;
+    }
+
+    if (state.kind === "mouse-drag") {
+      applyDragProbe(event.clientX, event.clientY, event.target);
+      if (state.moved) {
+        ensureAutoScrollLoop();
+      }
+    }
+  }
+
+  function releasePointerInteraction(event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) {
+    const state = interactionRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    interactionRef.current = null;
+    stopAutoScroll();
+
+    if (state.kind === "touch-pending") {
+      if (state.timerId) window.clearTimeout(state.timerId);
+      if (!cancelled) {
+        finishTapOnBar(state.startMin, state.startMax, state.clickBeatInBar);
+      }
+      return;
+    }
+
+    if (state.kind === "touch-drag") {
+      setTouchSelecting(false);
+      setTouchAnchorBar(null);
+      try {
+        scrollRef.current?.releasePointerCapture?.(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      const from = Math.min(state.startMin, state.lastMin);
+      const to = Math.max(state.startMax, state.lastMax);
+      onSelect(from, to);
+      onSeek?.(from, true);
+      return;
+    }
+
+    if (state.kind === "handle") {
+      setTouchSelecting(false);
+      try {
+        scrollRef.current?.releasePointerCapture?.(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      const from = Math.min(state.lastMin, state.lastMax);
+      const to = Math.max(state.lastMin, state.lastMax);
+      onSelect(from, to);
+      onSeek?.(from, true);
+      return;
+    }
+
+    // mouse-drag
+    if (cancelled) return;
+    if (state.moved) {
+      lastSeekedBarRef.current = null;
+      if (markMode.active) setMarkMode(IDLE_TWO_TAP_MARK);
+      const from = Math.min(state.startMin, state.lastMin);
+      const to = Math.max(state.startMax, state.lastMax);
+      onSelect(from, to);
+      onSeek?.(from, true);
+      return;
+    }
+    finishTapOnBar(state.startMin, state.startMax, state.clickBeatInBar);
+  }
+
+  function handleStartResizeHandle(
+    handle: SelectionHandleKind,
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (!selection) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const selStart = Math.min(selection.start, selection.end);
+    const selEnd = Math.max(selection.start, selection.end);
+    lastSeekedBarRef.current = null;
+    if (markMode.active) setMarkMode(IDLE_TWO_TAP_MARK);
+    interactionRef.current = {
+      kind: "handle",
+      handle,
+      pointerId: event.pointerId,
+      anchorSelection: { start: selStart, end: selEnd },
+      lastMin: selStart,
+      lastMax: selEnd,
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
+    };
+    setTouchSelecting(true);
+    try {
+      scrollRef.current?.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+    ensureAutoScrollLoop();
+  }
+
+  function nudgeSelectionBoundary(handle: SelectionHandleKind, delta: -1 | 1) {
+    if (!selection || bars.length === 0) return;
+    const selStart = Math.min(selection.start, selection.end);
+    const selEnd = Math.max(selection.start, selection.end);
+    const maxBar = Math.max(0, bars.length - 1);
+    const nextStart =
+      handle === "start" ? Math.max(0, Math.min(selEnd, selStart + delta)) : selStart;
+    const nextEnd =
+      handle === "end" ? Math.max(selStart, Math.min(maxBar, selEnd + delta)) : selEnd;
+    onSelect(nextStart, nextEnd);
+    onSeek?.(nextStart, true);
+  }
+
   const hideChrome = embedded || leanBottom;
-  const effectiveSelection = leanBottom ? null : selection;
+  const effectiveSelection = selection;
+  const measureSpans = useMemo(
+    () =>
+      layout.measures.map((m, index) => ({
+        start: m.source,
+        end: endBars[index] ?? m.source,
+      })),
+    [endBars, layout.measures],
+  );
+  const boundaryCells = useMemo(
+    () => (embedded ? null : findSelectionBoundaryCells(measureSpans, effectiveSelection)),
+    [embedded, effectiveSelection, measureSpans],
+  );
+
+  const isTrainDisabled = trainDisabled ?? canTrain === false;
+  const resolvedTrainTooltip =
+    trainTooltip ??
+    (isTrainDisabled ? "Esta música não possui notas de bateria" : "Treinar");
+  const markHint = twoTapHintLabel(markMode);
+  const showRangeControls = !embedded && Boolean(onTrain);
 
   return (
     <div
-      className={`sheet${embedded ? " is-embedded" : ""}${leanBottom ? ` is-lean-bottom is-flow-${bottomFlow}` : ""}`}
+      className={`sheet${embedded ? " is-embedded" : ""}${leanBottom ? ` is-lean-bottom is-flow-${bottomFlow}` : ""}${markMode.active ? " is-mark-mode" : ""}`}
       data-sheet-form={effectiveForm}
       data-bottom-flow={leanBottom ? bottomFlow : undefined}
       data-playing-bar={playingBar ?? ""}
+      data-mark-mode={markMode.active ? "1" : "0"}
     >
       {hideChrome ? null : (
-      <div className="sheet-form">
-        <div className="sheet-form-left">
-          <button type="button" className="sheet-collapse" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapse}>
-            <CollapsePanelIcon />
-          </button>
-          {onDockBottom ? (
+        <div className="sheet-form">
+          <div className="sheet-form-left">
             <button
               type="button"
-              className="sheet-dock-bottom-btn"
-              aria-label="Mover partitura para baixo"
-              title="Mover partitura para baixo"
-              onClick={onDockBottom}
+              className="sheet-collapse"
+              aria-label={collapseLabel}
+              title={collapseLabel}
+              onClick={onCollapse}
             >
-              <BottomStaffPanelIcon />
+              <CollapsePanelIcon />
             </button>
-          ) : null}
-        </div>
-        <div className="sheet-form-actions">
-          {canTrain && onTrain ? (
-            <button type="button" className="sheet-train-btn" onClick={onTrain}>
-              Treinar
-            </button>
-          ) : null}
-          {onEditInStudio ? (
-            <button
-              type="button"
-              className="sheet-edit-btn icon-action-btn"
-              aria-label="Editar no Estúdio"
-              title="Editar no Estúdio"
-              onClick={onEditInStudio}
-            >
-              <PencilIcon />
-            </button>
-          ) : null}
-          <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
-            <button
-              type="button"
-              aria-pressed={form === "compact"}
-              aria-label="Partitura compacta"
-              title="Partitura compacta"
-              onClick={() => onForm("compact")}
-            >
-              <CompactStaffIcon />
-            </button>
-            <button
-              type="button"
-              aria-pressed={form === "expanded"}
-              aria-label="Partitura completa"
-              title="Partitura completa"
-              onClick={() => onForm("expanded")}
-            >
-              <ExpandedStaffIcon />
-            </button>
+            {onDockBottom ? (
+              <button
+                type="button"
+                className="sheet-dock-bottom-btn"
+                aria-label="Mover partitura para baixo"
+                title="Mover partitura para baixo"
+                onClick={onDockBottom}
+              >
+                <BottomStaffPanelIcon />
+              </button>
+            ) : null}
+          </div>
+          <div className="sheet-form-actions">
+            {showRangeControls ? (
+              <button
+                type="button"
+                className={`sheet-mark-btn${markMode.active ? " is-active" : ""}`}
+                aria-pressed={markMode.active}
+                aria-label={markMode.active ? "Cancelar marcação de trecho" : "Marcar trecho (2 toques)"}
+                title={markMode.active ? "Cancelar marcação de trecho" : "Marcar trecho (2 toques)"}
+                onClick={() => setMarkMode(toggleTwoTapMark(markMode))}
+              >
+                <RangeBracketIcon />
+                <span>Marcar</span>
+              </button>
+            ) : null}
+            {showRangeControls && effectiveSelection && onClearSelection ? (
+              <button
+                type="button"
+                className="sheet-clear-sel-btn"
+                aria-label="Limpar seleção"
+                title="Limpar seleção"
+                onClick={() => {
+                  setMarkMode(IDLE_TWO_TAP_MARK);
+                  onClearSelection();
+                }}
+              >
+                <CloseIcon />
+              </button>
+            ) : null}
+            {onTrain ? (
+              <button
+                type="button"
+                className="sheet-train-btn"
+                disabled={isTrainDisabled}
+                aria-label={resolvedTrainTooltip}
+                title={resolvedTrainTooltip}
+                onClick={onTrain}
+              >
+                <span>Treinar</span>
+                {trainRangeLabel && !isTrainDisabled ? (
+                  <span className="sheet-train-range">{trainRangeLabel}</span>
+                ) : null}
+              </button>
+            ) : null}
+            {onEditInStudio ? (
+              <button
+                type="button"
+                className="sheet-edit-btn icon-action-btn"
+                aria-label="Editar no Estúdio"
+                title="Editar no Estúdio"
+                onClick={onEditInStudio}
+              >
+                <PencilIcon />
+              </button>
+            ) : null}
+            <div className="sheet-form-modes" role="group" aria-label="Forma da partitura">
+              <button
+                type="button"
+                aria-pressed={form === "compact"}
+                aria-label="Partitura compacta"
+                title="Partitura compacta"
+                onClick={() => onForm("compact")}
+              >
+                <CompactStaffIcon />
+              </button>
+              <button
+                type="button"
+                aria-pressed={form === "expanded"}
+                aria-label="Partitura completa"
+                title="Partitura completa"
+                onClick={() => onForm("expanded")}
+              >
+                <ExpandedStaffIcon />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
       )}
+      {!hideChrome && markHint ? (
+        <div className="sheet-mark-banner" role="status" aria-live="polite">
+          <span>{markHint}</span>
+          <button
+            type="button"
+            className="sheet-mark-banner-cancel"
+            onClick={() => setMarkMode(IDLE_TWO_TAP_MARK)}
+          >
+            Cancelar
+          </button>
+        </div>
+      ) : null}
       {leanBottom ? (
         <div
-          className={`sheet-scroll is-strip is-flow-${bottomFlow}`}
+          className={`sheet-scroll is-strip is-flow-${bottomFlow}${touchSelecting ? " is-touch-selecting" : ""}`}
           ref={scrollRef}
           data-strip-layout="horizontal"
+          onPointerDown={handleScrollPointerDown}
+          onPointerMove={handleScrollPointerMove}
+          onPointerUp={(e) => releasePointerInteraction(e, false)}
+          onPointerCancel={(e) => releasePointerInteraction(e, true)}
         >
           <div
             className="sheet-strip-track"
@@ -402,13 +1022,20 @@ export const SheetView = memo(function SheetView({
             {layout.measures.map((measure, index) => {
               const mStart = measure.source;
               const mEnd = endBars[index] ?? mStart;
+              const selected =
+                effectiveSelection != null &&
+                mEnd >= Math.min(effectiveSelection.start, effectiveSelection.end) &&
+                mStart <= Math.max(effectiveSelection.start, effectiveSelection.end);
               const playing = playingBar != null && playingBar >= mStart && playingBar <= mEnd;
+              const isStartHandleCell = boundaryCells?.startIndex === index;
+              const isEndHandleCell = boundaryCells?.endIndex === index;
+              const isAnchor = touchAnchorBar === mStart;
               const showClef =
                 index === 0 || (bottomFlow === "paged" && index % bottomGeom.measuresPerPage === 0);
               return (
                 <div
                   key={`${measure.source}-${index}`}
-                  className={`sheet-measure is-strip-measure${playing ? " is-playing" : ""}`}
+                  className={`sheet-measure is-strip-measure${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}${isAnchor ? " is-selection-anchor" : ""}`}
                   style={{ width: bottomGeom.measureW, height: bottomGeom.systemH }}
                   data-bar={mStart}
                   data-bar-end={mEnd}
@@ -416,6 +1043,13 @@ export const SheetView = memo(function SheetView({
                   data-repeat-end={measure.repeatEnd ? "1" : undefined}
                   data-repeat-count={measure.repeatCount ?? undefined}
                 >
+                  {isStartHandleCell ? (
+                    <SelectionHandleButton
+                      kind="start"
+                      onPointerDown={(e) => handleStartResizeHandle("start", e)}
+                      onNudge={(d) => nudgeSelectionBoundary("start", d)}
+                    />
+                  ) : null}
                   <Measure
                     measure={measure}
                     bar={bars[measure.source]}
@@ -434,146 +1068,134 @@ export const SheetView = memo(function SheetView({
                     useUniversalStickingNotation={useUniversalStickingNotation}
                     leftHanded={leftHanded}
                   />
+                  {isEndHandleCell ? (
+                    <SelectionHandleButton
+                      kind="end"
+                      onPointerDown={(e) => handleStartResizeHandle("end", e)}
+                      onNudge={(d) => nudgeSelectionBoundary("end", d)}
+                    />
+                  ) : null}
                 </div>
               );
             })}
+            <div className="sheet-playhead is-strip" ref={headRef} data-playhead="" />
           </div>
-          <div className="sheet-playhead is-strip" ref={headRef} data-playhead="" />
         </div>
       ) : (
-      <div
-        className="sheet-scroll"
-        ref={scrollRef}
-        onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          const captionNode = (event.target as Element | null)?.closest?.("[data-section-bar]");
-          if (captionNode) {
-            const bar = Number(captionNode.getAttribute("data-section-bar"));
-            if (Number.isInteger(bar)) {
-              event.stopPropagation();
-              lastSeekedBarRef.current = null;
-              selectSectionAt(bar);
-            }
-            return;
-          }
-          const range = barRangeFrom(event);
-          if (!range) return;
-          const clickBeatInBar = clickBeatFrom(event.clientX, range.node, range.start);
-          drag.current = {
-            startMin: range.start,
-            startMax: range.end,
-            lastMin: range.start,
-            lastMax: range.end,
-            clickBeatInBar,
-            moved: false,
-          };
-        }}
-        onPointerMove={(event) => {
-          const state = drag.current;
-          if (!state) return;
-          const range = barRangeFrom(event);
-          if (!range || (range.start === state.lastMin && range.end === state.lastMax)) return;
-          state.moved = true;
-          state.lastMin = range.start;
-          state.lastMax = range.end;
-          onSelect(Math.min(state.startMin, range.start), Math.max(state.startMax, range.end));
-        }}
-        onPointerUp={() => {
-          const state = drag.current;
-          if (!state) return;
-          drag.current = null;
-          if (state.moved) {
-            lastSeekedBarRef.current = null;
-            const from = Math.min(state.startMin, state.lastMin);
-            const to = Math.max(state.startMax, state.lastMax);
-            onSelect(from, to);
-            onSeek?.(from, true);
-            return;
-          }
-          if (embedded) {
-            onSelect(state.startMin, state.startMax);
-            onSeek?.(state.startMin, true);
-            return;
-          }
-          const rawBeat = clock.projectedBeat ? clock.projectedBeat() : clock.currentBeat();
-          const currentPlayheadBeat =
-            clock.silentBeforeBeat != null && rawBeat < clock.silentBeforeBeat
-              ? clock.silentBeforeBeat
-              : rawBeat;
-          const action = decideSheetClickAction({
-            clickedStartBar: state.startMin,
-            clickedEndBar: state.startMax,
-            clickedBeatInBar: state.clickBeatInBar,
-            currentPlayheadBeat,
-            beatsPerBar: beats,
-            lastSeekedBar: lastSeekedBarRef.current,
-            selection,
-          });
-          if (action.kind === "select-bar") {
-            lastSeekedBarRef.current = null;
-            onSelect(action.start, action.end);
-            onSeek?.(action.start, true);
-          } else {
-            lastSeekedBarRef.current = action.bar;
-            onSeek?.(action.bar, false, action.beatInBar);
-          }
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
-      >
-        <div className="sheet-page" style={{ width: perRow * renderedMeasureW }}>
-          {rows.map((row, rowIndex) => (
-            <div className="sheet-system" key={rowIndex} style={{ height: systemH }}>
-              {row.map((measure, column) => {
-                const index = rowIndex * perRow + column;
-                const mStart = measure.source;
-                const mEnd = endBars[index] ?? mStart;
-                const selected =
-                  effectiveSelection != null &&
-                  mEnd >= Math.min(effectiveSelection.start, effectiveSelection.end) &&
-                  mStart <= Math.max(effectiveSelection.start, effectiveSelection.end);
-                const playing = playingBar != null && playingBar >= mStart && playingBar <= mEnd;
-                return (
-                  <div
-                    key={`${measure.source}-${index}`}
-                    className={`sheet-measure${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}`}
-                    data-bar={mStart}
-                    data-bar-end={mEnd}
-                    data-repeat-start={measure.repeatStart ? "1" : undefined}
-                    data-repeat-end={measure.repeatEnd ? "1" : undefined}
-                    data-repeat-count={measure.repeatCount ?? undefined}
-                  >
-                  <Measure
-                    measure={measure}
-                    bar={bars[measure.source]}
-                    caption={captions[index] ?? null}
-                    beats={beats}
-                    measureW={measureW}
-                    renderedMeasureW={renderedMeasureW}
-                    renderedSystemH={systemH}
-                    colored={colored}
-                    colors={colors}
-                    enabled={enabled}
-                    clef={column === 0}
-                    experienceMode={experienceMode}
-                    theme={theme}
-                    showSticking={showSticking}
-                    useUniversalStickingNotation={useUniversalStickingNotation}
-                    leftHanded={leftHanded}
-                  />
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-          <div className="sheet-playhead" ref={headRef} data-playhead="" />
+        <div
+          className={`sheet-scroll${touchSelecting ? " is-touch-selecting" : ""}`}
+          ref={scrollRef}
+          onPointerDown={handleScrollPointerDown}
+          onPointerMove={handleScrollPointerMove}
+          onPointerUp={(e) => releasePointerInteraction(e, false)}
+          onPointerCancel={(e) => releasePointerInteraction(e, true)}
+        >
+          <div className="sheet-page" style={{ width: perRow * renderedMeasureW }}>
+            {rows.map((row, rowIndex) => (
+              <div className="sheet-system" key={rowIndex} style={{ height: systemH }}>
+                {row.map((measure, column) => {
+                  const index = rowIndex * perRow + column;
+                  const mStart = measure.source;
+                  const mEnd = endBars[index] ?? mStart;
+                  const selected =
+                    effectiveSelection != null &&
+                    mEnd >= Math.min(effectiveSelection.start, effectiveSelection.end) &&
+                    mStart <= Math.max(effectiveSelection.start, effectiveSelection.end);
+                  const playing = playingBar != null && playingBar >= mStart && playingBar <= mEnd;
+                  const isStartHandleCell = boundaryCells?.startIndex === index;
+                  const isEndHandleCell = boundaryCells?.endIndex === index;
+                  const isAnchor = touchAnchorBar === mStart;
+                  return (
+                    <div
+                      key={`${measure.source}-${index}`}
+                      className={`sheet-measure${selected ? " is-selected" : ""}${playing ? " is-playing" : ""}${isAnchor ? " is-selection-anchor" : ""}`}
+                      data-bar={mStart}
+                      data-bar-end={mEnd}
+                      data-repeat-start={measure.repeatStart ? "1" : undefined}
+                      data-repeat-end={measure.repeatEnd ? "1" : undefined}
+                      data-repeat-count={measure.repeatCount ?? undefined}
+                    >
+                      {isStartHandleCell ? (
+                        <SelectionHandleButton
+                          kind="start"
+                          onPointerDown={(e) => handleStartResizeHandle("start", e)}
+                          onNudge={(d) => nudgeSelectionBoundary("start", d)}
+                        />
+                      ) : null}
+                      <Measure
+                        measure={measure}
+                        bar={bars[measure.source]}
+                        caption={captions[index] ?? null}
+                        beats={beats}
+                        measureW={measureW}
+                        renderedMeasureW={renderedMeasureW}
+                        renderedSystemH={systemH}
+                        colored={colored}
+                        colors={colors}
+                        enabled={enabled}
+                        clef={column === 0}
+                        experienceMode={experienceMode}
+                        theme={theme}
+                        showSticking={showSticking}
+                        useUniversalStickingNotation={useUniversalStickingNotation}
+                        leftHanded={leftHanded}
+                      />
+                      {isEndHandleCell ? (
+                        <SelectionHandleButton
+                          kind="end"
+                          onPointerDown={(e) => handleStartResizeHandle("end", e)}
+                          onNudge={(d) => nudgeSelectionBoundary("end", d)}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            <div className="sheet-playhead" ref={headRef} data-playhead="" />
+          </div>
         </div>
-      </div>
       )}
     </div>
   );
 });
+
+function SelectionHandleButton({
+  kind,
+  onPointerDown,
+  onNudge,
+}: {
+  kind: SelectionHandleKind;
+  onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onNudge: (delta: -1 | 1) => void;
+}) {
+  const label =
+    kind === "start" ? "Ajustar início da seleção" : "Ajustar fim da seleção";
+  return (
+    <button
+      type="button"
+      className={`sheet-sel-handle is-${kind}`}
+      data-selection-handle={kind}
+      aria-label={label}
+      title={`${label} (arraste ou use setas)`}
+      onPointerDown={onPointerDown}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          e.stopPropagation();
+          onNudge(-1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          e.stopPropagation();
+          onNudge(1);
+        }
+      }}
+    >
+      <span className="sheet-sel-handle-knob" aria-hidden="true" />
+    </button>
+  );
+}
 
 function Measure({
   measure,

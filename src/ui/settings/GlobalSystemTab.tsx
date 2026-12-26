@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { formatBuildStamp } from "../../buildInfo";
 import {
   SUPPORTED_LOCALES,
   type AppLocale,
@@ -117,6 +118,9 @@ export function GlobalSystemTab({
         <h3 className="gset-card-title">Armazenamento local</h3>
         <p className="gset-card-sub">
           Status: <strong className="is-ok">Local no navegador (offline-first)</strong>
+        </p>
+        <p className="gset-card-sub" data-build-stamp>
+          Versão instalada: <code>{formatBuildStamp()}</code>
         </p>
 
         <div className="gset-divider" />
