@@ -58,6 +58,7 @@ export function ProfilePicker({
   midiDevices,
   midiSelectedId,
   midiStatus,
+  onReconnectMidi,
   themePlaying,
   themeMutedByVolume,
   onToggleThemeMusic,
@@ -72,6 +73,7 @@ export function ProfilePicker({
   midiDevices: readonly MidiDevice[];
   midiSelectedId: string;
   midiStatus: MidiStatus;
+  onReconnectMidi?: () => void;
   themePlaying: boolean;
   themeMutedByVolume: boolean;
   onToggleThemeMusic: () => void;
@@ -261,13 +263,35 @@ export function ProfilePicker({
         <button
           type="button"
           className={`start-midi-pill${midiInfo.connected ? " is-connected" : ""}`}
-          onClick={() => onOpenGlobalSettings("midi")}
-          aria-label={`Status MIDI: ${midiInfo.deviceName} — ${midiInfo.label}. Abrir configurações de MIDI`}
+          onClick={() => {
+            if (midiStatus === "denied" || midiStatus === "error") {
+              onReconnectMidi?.();
+              return;
+            }
+            if (!midiInfo.connected && midiStatus !== "unsupported") {
+              onReconnectMidi?.();
+            }
+            onOpenGlobalSettings("midi");
+          }}
+          title={
+            midiStatus === "denied" || midiStatus === "error"
+              ? "Toque para tentar conectar MIDI novamente"
+              : "Abrir configurações de MIDI"
+          }
+          aria-label={
+            midiStatus === "denied" || midiStatus === "error"
+              ? `Status MIDI: ${midiInfo.label}. Toque para tentar conectar MIDI novamente`
+              : `Status MIDI: ${midiInfo.deviceName} — ${midiInfo.label}. Abrir configurações de MIDI`
+          }
         >
           <span className="start-midi-dot" aria-hidden="true" />
           <span className="start-midi-copy">
             <span className="start-midi-name">{midiInfo.deviceName}</span>
-            <span className="start-midi-state">{midiInfo.label}</span>
+            <span className="start-midi-state">
+              {midiStatus === "denied" || midiStatus === "error"
+                ? `${midiInfo.label} · Toque para reconectar`
+                : midiInfo.label}
+            </span>
           </span>
         </button>
 

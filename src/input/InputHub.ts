@@ -165,11 +165,39 @@ export function forEachMidiMessage(
   return count;
 }
 
+/**
+ * Classify errors thrown by `navigator.requestMIDIAccess({ sysex: false })`.
+ * Only true permission rejections (`SecurityError` / `NotAllowedError`) map to `"denied"`;
+ * all other errors map to `"error"` with the real `err.name: err.message` preserved for diagnostics.
+ */
+export function classifyMidiInitError(err: unknown): {
+  status: "denied" | "error";
+  detail: string;
+} {
+  let name = "";
+  let message = "";
+  if (err && typeof err === "object") {
+    if ("name" in err && typeof (err as { name: unknown }).name === "string") {
+      name = (err as { name: string }).name.trim();
+    }
+    if ("message" in err && typeof (err as { message: unknown }).message === "string") {
+      message = (err as { message: string }).message.trim();
+    }
+  } else if (err != null) {
+    message = String(err).trim();
+  }
+  const detail = name ? (message ? `${name}: ${message}` : name) : message || "Erro desconhecido";
+  if (name === "SecurityError" || name === "NotAllowedError") {
+    return { status: "denied", detail };
+  }
+  return { status: "error", detail };
+}
+
 export type InputListeners = {
   onMidiMonitor?: (text: string) => void;
   onMidiEvent?: (event: MidiMonitorEvent) => void;
   onDevices?: (devices: MidiDevice[], selectedId: string) => void;
-  onStatus?: (status: MidiStatus) => void;
+  onStatus?: (status: MidiStatus, errorDetail?: string | null) => void;
   onHit?: (text: string) => void;
   onPiece?: (piece: PieceId) => void;
   onMap?: () => void;
@@ -184,6 +212,8 @@ export class InputHub {
   /** Kit preset chosen from the connected port name. XL notes apply when this is the XL. */
   presetId = "generic";
   status: MidiStatus = "disconnected";
+  /** Real browser error (`name: message`) when Web MIDI init or port attachment fails. */
+  midiError: string | null = null;
   learnPiece: PieceId | null = null;
   lastKind: InputKind | null = null;
   readonly pads = new PadMap(browserMidiStorage);
@@ -202,6 +232,7 @@ export class InputHub {
   private playingInterceptor: (() => boolean) | null = null;
   private denied = false;
   private unsupported = false;
+  private permissionWatched = false;
   private _lastPieceAt: Record<string, number> = {};
   private _keyBound = false;
   private _padWas = new Map<string, boolean>();
@@ -219,26 +250,106 @@ export class InputHub {
   async init() {
     this._bindKeyboard();
     this._pollPads();
-    if (!navigator.requestMIDIAccess) {
+    this._watchMidiPermission();
+    await this.initMidi();
+  }
+
+  /**
+   * Request Web MIDI access (`sysex: false` always) and attach input ports in separate try/catch blocks
+   * so port-attachment errors or non-permission failures are never misreported as "Permissão MIDI negada".
+   */
+  async initMidi(force = false): Promise<boolean> {
+    if (typeof navigator === "undefined" || typeof navigator.requestMIDIAccess !== "function") {
       this.unsupported = true;
+      this.denied = false;
+      this.midiError = null;
       this.status = "unsupported";
       this.listeners.onMidiMonitor?.("Web MIDI indisponível neste navegador. O teclado segue ativo.");
       this.listeners.onDevices?.([], "");
-      this.listeners.onStatus?.(this.status);
-      return;
+      this.listeners.onStatus?.(this.status, null);
+      return false;
     }
+
+    if (force && this.midiAccess) {
+      this.detach();
+      this.midiAccess.onstatechange = null;
+      this.midiAccess = null;
+    }
+
+    this.unsupported = false;
+    this.denied = false;
+    this.midiError = null;
+
+    let access: MIDIAccess;
     try {
-      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
-      this._populateDevices();
-      this.midiAccess.onstatechange = () => this._populateDevices();
+      access = await navigator.requestMIDIAccess({ sysex: false });
     } catch (err) {
-      this.denied = true;
-      this.status = "denied";
-      this.listeners.onMidiMonitor?.("MIDI indisponível (permissão negada ou sem suporte). O teclado segue ativo.");
+      const classified = classifyMidiInitError(err);
+      this.midiAccess = null;
+      this.denied = classified.status === "denied";
+      this.midiError = classified.status === "error" ? classified.detail : null;
+      this.status = classified.status;
+      this.listeners.onMidiMonitor?.(
+        classified.status === "denied"
+          ? "Permissão MIDI negada pelo navegador. Libere nas configurações do site e tente reconectar."
+          : `Erro ao iniciar MIDI (${classified.detail}). O teclado segue ativo.`,
+      );
       this.listeners.onDevices?.([], "");
-      this.listeners.onStatus?.(this.status);
-      console.warn(err);
+      this.listeners.onStatus?.(this.status, this.midiError);
+      console.warn("[InputHub] requestMIDIAccess failed:", err);
+      return false;
     }
+
+    try {
+      this.midiAccess = access;
+      this._attachInputs();
+      return true;
+    } catch (err) {
+      const classified = classifyMidiInitError(err);
+      this.denied = false;
+      this.midiError = classified.detail;
+      this.status = "error";
+      this.listeners.onMidiMonitor?.(`Erro ao anexar portas MIDI (${classified.detail}).`);
+      this.listeners.onDevices?.([], "");
+      this.listeners.onStatus?.(this.status, this.midiError);
+      console.warn("[InputHub] Failed to attach MIDI inputs:", err);
+      return false;
+    }
+  }
+
+  private _attachInputs() {
+    if (!this.midiAccess) return;
+    this._populateDevices();
+    this.midiAccess.onstatechange = () => {
+      try {
+        this._populateDevices();
+      } catch (err) {
+        const classified = classifyMidiInitError(err);
+        this.midiError = classified.detail;
+        this.status = "error";
+        this.listeners.onStatus?.(this.status, this.midiError);
+        console.warn("[InputHub] onstatechange error:", err);
+      }
+    };
+  }
+
+  private _watchMidiPermission() {
+    if (this.permissionWatched) return;
+    if (typeof navigator === "undefined" || typeof navigator.permissions?.query !== "function") return;
+    this.permissionWatched = true;
+    void navigator.permissions
+      .query({ name: "midi" as PermissionName })
+      .then((permStatus) => {
+        const onGrant = () => {
+          if (permStatus.state === "granted" && (!this.midiAccess || this.status === "denied" || this.status === "error")) {
+            void this.initMidi(true);
+          }
+        };
+        permStatus.onchange = onGrant;
+      })
+      .catch(() => {
+        /* Permissions API for "midi" is optional across browsers */
+      });
   }
 
   setCrosstalkFilter(on: boolean) {
@@ -256,28 +367,18 @@ export class InputHub {
   }
 
   async refreshDevices() {
-    if (this.midiAccess) {
-      this._populateDevices();
+    if (this.midiAccess && this.status !== "denied" && this.status !== "error") {
+      try {
+        this._populateDevices();
+      } catch (err) {
+        const classified = classifyMidiInitError(err);
+        this.midiError = classified.detail;
+        this.status = "error";
+        this.listeners.onStatus?.(this.status, this.midiError);
+      }
       return;
     }
-    if (!navigator.requestMIDIAccess) {
-      this.unsupported = true;
-      this.status = "unsupported";
-      this.listeners.onDevices?.([], "");
-      this.listeners.onStatus?.(this.status);
-      return;
-    }
-    try {
-      this.denied = false;
-      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
-      this._populateDevices();
-      this.midiAccess.onstatechange = () => this._populateDevices();
-    } catch {
-      this.denied = true;
-      this.status = "denied";
-      this.listeners.onDevices?.([], "");
-      this.listeners.onStatus?.(this.status);
-    }
+    await this.initMidi(true);
   }
 
   /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
@@ -331,11 +432,12 @@ export class InputHub {
   private refreshStatus() {
     if (this.unsupported) this.status = "unsupported";
     else if (this.denied) this.status = "denied";
+    else if (this.midiError) this.status = "error";
     else if (this.activeInput && this.activeInput.state === "connected") this.status = "connected";
     else if (this.midiAccess && [...this.midiAccess.inputs.values()].some((input) => input.state === "connected")) {
       this.status = "available";
     } else this.status = "disconnected";
-    this.listeners.onStatus?.(this.status);
+    this.listeners.onStatus?.(this.status, this.midiError);
   }
 
   private _populateDevices() {
@@ -591,7 +693,7 @@ export class InputHub {
   }
 
   private _bindKeyboard() {
-    if (this._keyBound) return;
+    if (this._keyBound || typeof window === "undefined") return;
     this._keyBound = true;
     window.addEventListener("keydown", (event) => {
       if (event.repeat) return;
@@ -612,6 +714,7 @@ export class InputHub {
   }
 
   private _pollPads() {
+    if (typeof requestAnimationFrame === "undefined") return;
     const tick = () => {
       requestAnimationFrame(tick);
       const pads = navigator.getGamepads?.();

@@ -642,6 +642,10 @@ export function Shell() {
     void trainer.engine.refreshMidiDevices();
   }, [trainer.engine]);
 
+  const handleReconnectMidi = useCallback(() => {
+    void trainer.engine.reconnectMidi();
+  }, [trainer.engine]);
+
   const handleTestMetronome = useCallback(() => {
     void trainer.engine.playMetronomeTest(100);
   }, [trainer.engine]);
@@ -1206,6 +1210,7 @@ export function Shell() {
             midiDevices={trainer.hud.midiDevices}
             midiSelectedId={trainer.hud.midiSelectedId}
             midiStatus={trainer.hud.midiStatus}
+            midiError={trainer.hud.midiError}
             midiMonitor={trainer.hud.midiMonitor}
             lastMidiEvent={trainer.hud.lastMidiEvent}
             profileCount={profiles.players.length}
@@ -1273,6 +1278,7 @@ export function Shell() {
             }}
             onSelectMidiDevice={handleSelectMidiDevice}
             onRefreshMidiDevices={handleRefreshMidiDevices}
+            onReconnectMidi={handleReconnectMidi}
             onPatchGlobalMidi={global.patchMidi}
             onPatchGlobalAudio={handlePatchGlobalAudio}
             onPatchGlobalSystem={global.patchSystem}
@@ -1365,6 +1371,7 @@ export function Shell() {
             midiDevices={trainer.hud.midiDevices}
             midiSelectedId={trainer.hud.midiSelectedId}
             midiStatus={trainer.hud.midiStatus}
+            onReconnectMidi={handleReconnectMidi}
             themePlaying={startTheme.isPlaying}
             themeMutedByVolume={startTheme.mutedByVolume}
             onToggleThemeMusic={startTheme.toggle}
@@ -1387,11 +1394,13 @@ export function Shell() {
             devices={trainer.hud.midiDevices}
             selectedDeviceId={trainer.hud.midiSelectedId}
             midiStatus={trainer.hud.midiStatus}
+            midiError={trainer.hud.midiError}
             midiMonitor={trainer.hud.midiMonitor}
             lastMidiEvent={trainer.hud.lastMidiEvent}
             profileCount={profiles.players.length}
             onSelectDevice={handleSelectMidiDevice}
             onRefreshDevices={handleRefreshMidiDevices}
+            onReconnectMidi={handleReconnectMidi}
             onOpenPadMapping={() => setMapping(true)}
             onPatchMidi={global.patchMidi}
             onPatchAudio={handlePatchGlobalAudio}

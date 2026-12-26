@@ -32,6 +32,7 @@ export type HudSnapshot = {
   midiDevices: MidiDevice[];
   midiSelectedId: string;
   midiStatus: MidiStatus;
+  midiError?: string | null;
   midiHitNonce: number;
   midiHitText: string;
   lastMidiEvent: MidiMonitorEvent | null;
@@ -65,6 +66,7 @@ export type HudInput = {
   midiDevices: MidiDevice[];
   midiSelectedId: string;
   midiStatus: MidiStatus;
+  midiError?: string | null;
   midiHitNonce: number;
   midiHitText: string;
   lastMidiEvent: MidiMonitorEvent | null;
@@ -112,6 +114,7 @@ export function buildHudSnapshot(input: HudInput): HudSnapshot {
     midiDevices: input.midiDevices,
     midiSelectedId: input.midiSelectedId,
     midiStatus: input.midiStatus,
+    midiError: input.midiError ?? null,
     midiHitNonce: input.midiHitNonce,
     midiHitText: input.midiHitText,
     lastMidiEvent: input.lastMidiEvent,

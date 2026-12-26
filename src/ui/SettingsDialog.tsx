@@ -92,6 +92,7 @@ export function SettingsDialog({
   midiDevices,
   midiSelectedId,
   midiStatus,
+  midiError = null,
   midiMonitor,
   lastMidiEvent,
   profileCount,
@@ -125,6 +126,7 @@ export function SettingsDialog({
   onOpenPadMapping,
   onSelectMidiDevice,
   onRefreshMidiDevices,
+  onReconnectMidi,
   onPatchGlobalMidi,
   onPatchGlobalAudio,
   onPatchGlobalSystem,
@@ -170,6 +172,7 @@ export function SettingsDialog({
   midiDevices: readonly MidiDevice[];
   midiSelectedId: string;
   midiStatus: MidiStatus;
+  midiError?: string | null;
   midiMonitor: string;
   lastMidiEvent: MidiMonitorEvent | null;
   profileCount: number;
@@ -203,6 +206,7 @@ export function SettingsDialog({
   onOpenPadMapping?: () => void;
   onSelectMidiDevice: (id: string) => void;
   onRefreshMidiDevices: () => void;
+  onReconnectMidi?: () => void;
   onPatchGlobalMidi: (patch: Partial<GlobalMidiSettings>) => void;
   onPatchGlobalAudio: (patch: Partial<GlobalAudioSettings>) => void;
   onPatchGlobalSystem: (patch: Partial<GlobalSystemSettings>) => void;
@@ -777,11 +781,13 @@ export function SettingsDialog({
                 devices={midiDevices}
                 selectedDeviceId={midiSelectedId}
                 midiStatus={midiStatus}
+                midiError={midiError}
                 midiMonitor={midiMonitor}
                 lastMidiEvent={lastMidiEvent}
                 showPadMappingAction={Boolean(onOpenPadMapping)}
                 onSelectDevice={onSelectMidiDevice}
                 onRefreshDevices={onRefreshMidiDevices}
+                onReconnectMidi={onReconnectMidi}
                 onOpenPadMapping={onOpenPadMapping}
                 onChange={onPatchGlobalMidi}
               />
