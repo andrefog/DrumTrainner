@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { formatBuildStamp } from "../buildInfo";
+import { hitTrace } from "../debug/hitTrace";
+import { emptyLoop } from "../train/loop";
 import { AudioOutputQuickControls } from "./AudioOutputQuickControls";
 import { AudioSessionProvider } from "./AudioSessionContext";
 import { PlayTopBar } from "./PlayTopBar";
@@ -102,5 +104,51 @@ describe("Audio output quick controls & build stamp visibility", () => {
     expect(html).toContain("P2 0 ms");
     expect(html).toContain("Re-sincronizar");
     expect(formatBuildStamp()).toMatch(/^v\d+\.\d+\.\d+ · /);
+  });
+
+  it("renders the Trace control block between top-center (Play/Stop/Loop) and top-right (Metronome/3D/Hands) when Trace Mode is enabled", () => {
+    try {
+      hitTrace.setEnabled(true);
+      const html = renderToStaticMarkup(
+        <PlayTopBar
+          title="Seven Nation Army"
+          canEdit={false}
+          judgeDifficulty="baqueta"
+          onJudgeDifficulty={() => {}}
+          playing={false}
+          countIn={false}
+          loop={emptyLoop()}
+          loopError=""
+          songBpm={124}
+          rate={1}
+          freeBpm={124}
+          hasAudio
+          metronome={false}
+          mode="rockband"
+          scoreOpen
+          scoreLabel="Ocultar partitura"
+          onMenu={() => {}}
+          onPlay={() => {}}
+          onStop={() => {}}
+          onLoop={() => {}}
+          onTempo={() => {}}
+          onMetronome={() => {}}
+          onMode={() => {}}
+          onToggleScore={() => {}}
+          mixer={null}
+        />,
+      );
+      const centerIdx = html.indexOf('class="top-center"');
+      const traceIdx = html.indexOf('data-screen="top-trace"');
+      const rightIdx = html.indexOf('class="top-right"');
+      expect(html).toContain('data-trace-mode="1"');
+      expect(centerIdx).toBeGreaterThan(-1);
+      expect(traceIdx).toBeGreaterThan(centerIdx);
+      expect(rightIdx).toBeGreaterThan(traceIdx);
+      expect(html).toContain('aria-label="Começar a gravar trace"');
+      expect(html).toContain('aria-label="Limpar trace"');
+    } finally {
+      hitTrace.setEnabled(false);
+    }
   });
 });

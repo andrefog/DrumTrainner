@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { hitTrace, type HitTraceSnapshot } from "../debug/hitTrace";
+import { ClearIcon, CloseIcon, ExportIcon, RecordIcon, StopIcon } from "./toolIcons";
 
 export function useHitTraceSnapshot(): HitTraceSnapshot {
   return useSyncExternalStore(hitTrace.subscribe, hitTrace.getSnapshot, hitTrace.getSnapshot);
@@ -56,6 +57,96 @@ function downloadJsonFile(json: string) {
 }
 
 /**
+ * Dedicated Trace control block placed inside PlayTopBar right between
+ * the transport group (Play/Stop/Loop) and the right tools block (Metronome/Hands/3D/2D/Sheet)
+ * whenever Trace Mode is enabled.
+ */
+export function HitTraceTopBarBlock() {
+  const snap = useHitTraceSnapshot();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  if (!snap.enabled) return null;
+
+  const hasEvents = snap.eventCount > 0;
+
+  const handleCopy = async () => {
+    const ok = await copyTextToClipboard(hitTrace.formatSummaryText());
+    if (ok) setCopied(true);
+  };
+
+  return (
+    <div
+      className={`top-trace${snap.recording ? " is-recording" : ""}`}
+      role="group"
+      aria-label="Controles do modo Trace"
+      data-screen="top-trace"
+    >
+      <span className="top-trace-tag" title="Eventos capturados no Trace">
+        <span className="top-trace-dot" aria-hidden="true" />
+        <span>Trace</span>
+        <strong>{snap.eventCount}</strong>
+      </span>
+      <button
+        type="button"
+        className={`top-trace-btn${snap.recording ? " is-stop" : " is-rec"}`}
+        aria-pressed={snap.recording}
+        aria-label={snap.recording ? "Parar de gravar trace" : "Começar a gravar trace"}
+        title={snap.recording ? "Parar de gravar trace" : "Começar a gravar trace"}
+        onClick={() => hitTrace.toggle()}
+      >
+        {snap.recording ? <StopIcon /> : <RecordIcon />}
+        <span>{snap.recording ? "Parar" : "Gravar"}</span>
+      </button>
+      <button
+        type="button"
+        className="top-trace-btn is-icon"
+        disabled={!hasEvents}
+        aria-label="Limpar trace"
+        title="Limpar trace"
+        onClick={() => hitTrace.clear()}
+      >
+        <ClearIcon />
+      </button>
+      <button
+        type="button"
+        className="top-trace-btn"
+        disabled={!hasEvents}
+        aria-label="Copiar resumo do trace"
+        title="Copiar resumo do trace"
+        onClick={() => void handleCopy()}
+      >
+        <span>{copied ? "Copiado!" : "Copiar"}</span>
+      </button>
+      <button
+        type="button"
+        className="top-trace-btn is-icon"
+        disabled={!hasEvents}
+        aria-label="Baixar JSON do trace"
+        title="Baixar JSON do trace"
+        onClick={() => downloadJsonFile(hitTrace.exportJson())}
+      >
+        <ExportIcon />
+      </button>
+      <button
+        type="button"
+        className="top-trace-btn is-icon is-close"
+        aria-label="Desativar modo Trace"
+        title="Desativar modo Trace"
+        onClick={() => hitTrace.setEnabled(false)}
+      >
+        <CloseIcon />
+      </button>
+    </div>
+  );
+}
+
+/**
  * Compact MIDI -> Filter -> Judgment trace controls rendered inside Dispositivo -> MIDI.
  */
 export function HitTraceMidiSection() {
@@ -105,6 +196,19 @@ export function HitTraceMidiSection() {
           {snap.recording ? `Gravando · ${snap.eventCount}` : `${snap.eventCount} eventos`}
         </span>
       </div>
+
+      <label className="gset-toggle">
+        <input
+          type="checkbox"
+          aria-label="Ativar modo Trace na barra de jogo"
+          checked={snap.enabled}
+          onChange={(event) => hitTrace.setEnabled(event.target.checked)}
+        />
+        <span>
+          <strong>Ativar modo Trace na barra de jogo</strong>
+          <small>Exibe os botões de Gravar, Parar, Limpar e Copiar diretamente no topo da tela principal.</small>
+        </span>
+      </label>
 
       {hasEvents ? (
         <div className="gset-trace-stats">
@@ -165,12 +269,10 @@ export function HitTraceMidiSection() {
 }
 
 /**
- * Discrete floating pill visible during gameplay while recording (and right after stopping from
- * the pill so the user can copy/export immediately on a tablet without reopening Settings).
+ * Discrete floating pill used only in full-screen sub-modes (Learn / WaitMode) where PlayTopBar is hidden.
  */
-export function HitTraceFloatingPill() {
+export function HitTraceFloatingPill({ hidden = false }: { hidden?: boolean }) {
   const snap = useHitTraceSnapshot();
-  const [keepAfterStop, setKeepAfterStop] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -179,14 +281,9 @@ export function HitTraceFloatingPill() {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  if (!snap.recording && !(keepAfterStop && snap.eventCount > 0)) {
+  if (hidden || !snap.enabled) {
     return null;
   }
-
-  const handleStop = () => {
-    setKeepAfterStop(true);
-    hitTrace.stop();
-  };
 
   const handleCopy = async () => {
     const ok = await copyTextToClipboard(hitTrace.formatSummaryText());
@@ -197,26 +294,34 @@ export function HitTraceFloatingPill() {
     <div
       className={`hit-trace-pill${snap.recording ? " is-recording" : " is-paused"}`}
       role="region"
-      aria-label="Gravador de Trace MIDI ativo"
+      aria-label="Controles do modo Trace ativo"
       data-trace-pill="1"
     >
       <span className="hit-trace-pill-status">
         <span className="hit-trace-pill-dot" aria-hidden="true" />
         <span>
-          {snap.recording ? "Trace" : "Trace pausado"} · <strong>{snap.eventCount}</strong>
+          {snap.recording ? "Trace" : "Trace pronto"} · <strong>{snap.eventCount}</strong>
         </span>
       </span>
-      {snap.recording ? (
-        <button
-          type="button"
-          className="hit-trace-pill-btn is-stop"
-          aria-label="Parar trace"
-          title="Parar trace"
-          onClick={handleStop}
-        >
-          Parar
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={`hit-trace-pill-btn${snap.recording ? " is-stop" : " is-rec"}`}
+        aria-label={snap.recording ? "Parar de gravar trace" : "Começar a gravar trace"}
+        title={snap.recording ? "Parar de gravar trace" : "Começar a gravar trace"}
+        onClick={() => hitTrace.toggle()}
+      >
+        {snap.recording ? "Parar" : "Gravar"}
+      </button>
+      <button
+        type="button"
+        className="hit-trace-pill-btn"
+        disabled={snap.eventCount === 0}
+        aria-label="Limpar trace"
+        title="Limpar trace"
+        onClick={() => hitTrace.clear()}
+      >
+        Limpar
+      </button>
       <button
         type="button"
         className="hit-trace-pill-btn"
@@ -237,17 +342,15 @@ export function HitTraceFloatingPill() {
       >
         JSON
       </button>
-      {!snap.recording ? (
-        <button
-          type="button"
-          className="hit-trace-pill-btn is-close"
-          aria-label="Ocultar barra de trace"
-          title="Ocultar barra de trace"
-          onClick={() => setKeepAfterStop(false)}
-        >
-          ×
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className="hit-trace-pill-btn is-close"
+        aria-label="Desativar modo Trace"
+        title="Desativar modo Trace"
+        onClick={() => hitTrace.setEnabled(false)}
+      >
+        ×
+      </button>
     </div>
   );
 }

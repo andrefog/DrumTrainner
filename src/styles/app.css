@@ -1786,6 +1786,106 @@ html, body, #root {
 }
 .sheet-form button[aria-pressed="true"] { border-color: #7c3aed; color: #7c3aed; }
 
+.play-top[data-trace-mode="1"] {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.play-top[data-trace-mode="1"] .top-left {
+  max-width: none;
+  flex: 1 1 210px;
+}
+.play-top[data-trace-mode="1"] .top-center {
+  position: static;
+  transform: none;
+  flex: 0 0 auto;
+}
+.play-top[data-trace-mode="1"] .top-right {
+  margin-left: 0;
+}
+.top-trace {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel, #0f172a) 90%, transparent);
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.22);
+  flex: 0 0 auto;
+  z-index: 3;
+}
+.top-trace.is-recording {
+  border-color: rgba(239, 68, 68, 0.85);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.18), 0 4px 14px rgba(2, 6, 23, 0.26);
+}
+.top-trace-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.top-trace-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.top-trace.is-recording .top-trace-dot {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28);
+}
+.top-trace-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1.5px solid var(--dt-ctrl-secondary-border, var(--line));
+  background: var(--dt-ctrl-secondary-bg, var(--control));
+  color: var(--dt-ctrl-secondary-text, var(--control-text));
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  white-space: nowrap;
+}
+.top-trace-btn.is-icon {
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+}
+.top-trace-btn.is-rec {
+  background: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+}
+.top-trace-btn.is-stop {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+.top-trace-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.top-trace-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.hit-trace-pill-btn.is-rec {
+  background: #16a34a;
+  border-color: #22c55e;
+  color: #ffffff;
+}
+
 /* Discrete floating Trace recorder pill shown during gameplay when active */
 .hit-trace-pill {
   position: fixed;
