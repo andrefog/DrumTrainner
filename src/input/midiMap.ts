@@ -164,7 +164,7 @@ export const browserMidiStorage: MidiStorage = {
   },
 };
 
-export type MidiStatus = "unsupported" | "denied" | "disconnected" | "available" | "connected";
+export type MidiStatus = "unsupported" | "denied" | "error" | "disconnected" | "available" | "connected";
 
 export function midiStatusLabel(status: MidiStatus): string {
   switch (status) {
@@ -174,6 +174,8 @@ export function midiStatusLabel(status: MidiStatus): string {
       return "Disponível";
     case "denied":
       return "Permissão negada";
+    case "error":
+      return "Erro ao conectar MIDI";
     case "unsupported":
       return "Web MIDI indisponível";
     default:

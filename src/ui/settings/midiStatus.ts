@@ -39,6 +39,13 @@ export function midiStatusSummary(
       label: "Permissão MIDI negada",
     };
   }
+  if (status === "error") {
+    return {
+      connected: false,
+      deviceName: "Teclado / Toque",
+      label: "Erro ao conectar MIDI",
+    };
+  }
   return {
     connected: false,
     deviceName: "Modo Teclado / Toque",

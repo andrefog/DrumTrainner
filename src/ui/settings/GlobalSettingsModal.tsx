@@ -22,11 +22,13 @@ export function GlobalSettingsModal({
   devices,
   selectedDeviceId,
   midiStatus,
+  midiError = null,
   midiMonitor,
   lastMidiEvent,
   profileCount,
   onSelectDevice,
   onRefreshDevices,
+  onReconnectMidi,
   onOpenPadMapping,
   onPatchMidi,
   onPatchAudio,
@@ -44,11 +46,13 @@ export function GlobalSettingsModal({
   devices: readonly MidiDevice[];
   selectedDeviceId: string;
   midiStatus: MidiStatus;
+  midiError?: string | null;
   midiMonitor: string;
   lastMidiEvent: MidiMonitorEvent | null;
   profileCount: number;
   onSelectDevice: (id: string) => void;
   onRefreshDevices: () => void;
+  onReconnectMidi?: () => void;
   onOpenPadMapping: () => void;
   onPatchMidi: (patch: Partial<GlobalMidiSettings>) => void;
   onPatchAudio: (patch: Partial<GlobalAudioSettings>) => void;
@@ -132,11 +136,13 @@ export function GlobalSettingsModal({
               devices={devices}
               selectedDeviceId={selectedDeviceId}
               midiStatus={midiStatus}
+              midiError={midiError}
               midiMonitor={midiMonitor}
               lastMidiEvent={lastMidiEvent}
               showPadMappingAction
               onSelectDevice={onSelectDevice}
               onRefreshDevices={onRefreshDevices}
+              onReconnectMidi={onReconnectMidi}
               onOpenPadMapping={onOpenPadMapping}
               onChange={onPatchMidi}
             />

@@ -9,11 +9,13 @@ export function GlobalMidiTab({
   devices,
   selectedDeviceId,
   midiStatus,
+  midiError = null,
   midiMonitor,
   lastMidiEvent,
   showPadMappingAction = true,
   onSelectDevice,
   onRefreshDevices,
+  onReconnectMidi,
   onOpenPadMapping,
   onChange,
 }: {
@@ -21,16 +23,19 @@ export function GlobalMidiTab({
   devices: readonly MidiDevice[];
   selectedDeviceId: string;
   midiStatus: MidiStatus;
+  midiError?: string | null;
   midiMonitor: string;
   lastMidiEvent: MidiMonitorEvent | null;
   showPadMappingAction?: boolean;
   onSelectDevice: (id: string) => void;
   onRefreshDevices: () => void;
+  onReconnectMidi?: () => void;
   onOpenPadMapping?: () => void;
   onChange: (patch: Partial<GlobalMidiSettings>) => void;
 }) {
   const summary = midiStatusSummary(midiStatus, devices, selectedDeviceId);
   const velPct = lastMidiEvent ? Math.round((lastMidiEvent.velocity / 127) * 100) : 0;
+  const handleReconnect = onReconnectMidi ?? onRefreshDevices;
 
   return (
     <div className="gset-panel" data-tab="midi">
@@ -42,15 +47,36 @@ export function GlobalMidiTab({
               Status atual: <strong className={summary.connected ? "is-ok" : "is-warn"}>{summary.label}</strong>
             </p>
           </div>
-          <button
-            type="button"
-            className="gset-btn"
-            onClick={onRefreshDevices}
-            aria-label="Atualizar lista de dispositivos MIDI"
-          >
-            Atualizar
-          </button>
+          <div className="gset-card-actions" style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={`gset-btn${midiStatus === "denied" || midiStatus === "error" ? " is-accent" : ""}`}
+              onClick={handleReconnect}
+              aria-label="Tentar conectar MIDI novamente"
+            >
+              Tentar conectar MIDI novamente
+            </button>
+            <button
+              type="button"
+              className="gset-btn"
+              onClick={onRefreshDevices}
+              aria-label="Atualizar lista de dispositivos MIDI"
+            >
+              Atualizar
+            </button>
+          </div>
         </div>
+
+        {midiStatus === "error" && midiError ? (
+          <p className="gset-midi-note is-ignored" role="alert" data-midi-error="1">
+            Erro reportado pelo navegador: <code>{midiError}</code>
+          </p>
+        ) : midiStatus === "denied" ? (
+          <p className="gset-midi-note is-ignored" role="status">
+            O navegador recusou o acesso MIDI. Verifique se MIDI está permitido nas configurações do site e toque em{" "}
+            <strong>Tentar conectar MIDI novamente</strong>.
+          </p>
+        ) : null}
 
         <label className="gset-field">
           <span className="gset-field-label">Bateria / Módulo conectado</span>

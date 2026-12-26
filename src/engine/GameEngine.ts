@@ -110,6 +110,7 @@ export class GameEngine {
   private midiDevices: MidiDevice[] = [];
   private midiSelectedId = "";
   private midiStatus: MidiStatus = "disconnected";
+  private midiError: string | null = null;
   private midiHitNonce = 0;
   private midiHitText = "Nenhum hit ainda";
   private lastMidiEvent: MidiMonitorEvent | null = null;
@@ -164,10 +165,12 @@ export class GameEngine {
         this.midiDevices = devices;
         this.midiSelectedId = selectedId;
         this.midiStatus = this.input.status;
+        this.midiError = this.input.midiError;
         this.emitHud();
       },
-      onStatus: (status) => {
+      onStatus: (status, errorDetail) => {
         this.midiStatus = status;
+        this.midiError = errorDetail ?? null;
         this.emitHud();
       },
       onHit: (text) => {
@@ -214,6 +217,7 @@ export class GameEngine {
       midiDevices: this.midiDevices,
       midiSelectedId: this.midiSelectedId,
       midiStatus: this.midiStatus,
+      midiError: this.midiError,
       midiHitNonce: this.midiHitNonce,
       midiHitText: this.midiHitText,
       lastMidiEvent: this.lastMidiEvent,
@@ -1121,6 +1125,11 @@ export class GameEngine {
 
   async refreshMidiDevices(): Promise<void> {
     await this.input.refreshDevices();
+  }
+
+  /** Re-run Web MIDI initialization directly (ideal for click/tap user gesture recovery). */
+  async reconnectMidi(): Promise<boolean> {
+    return this.input.initMidi(true);
   }
 
   /** Plays a short groove preview respecting the global mixer (used by Start Screen "Testar Som"). */
