@@ -231,7 +231,15 @@ export function GameScreen({
   useEffect(() => {
     onSessionMascotChange?.(sessionMascot.id);
   }, [onSessionMascotChange, sessionMascot.id]);
-  const mood = useMascotMood(songKey, hud.perfect + hud.good, hud.miss);
+  const mood = useMascotMood({
+    songKey,
+    perfect: hud.perfect,
+    good: hud.good,
+    poor: hud.poor ?? 0,
+    miss: hud.miss,
+    songTimeSec: hud.songTimeSec ?? hud.positionSec,
+    resetNonce: hud.moodResetNonce ?? 0,
+  });
   const device = hud.midiDevices.find((item) => item.id === hud.midiSelectedId) ?? null;
   const profileId: KitProfileId | null = device ? detectKitProfile(device) : null;
 

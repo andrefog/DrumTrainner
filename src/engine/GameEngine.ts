@@ -87,6 +87,7 @@ export class GameEngine {
   private loopMarks: LoopMarks = emptyLoop();
   private summary: SessionSummary | null = null;
   private summarySeq = 0;
+  private moodResetNonce = 0;
   private restartPending = false;
   private lastEnabled: readonly PieceId[] = PIECE_ORDER;
   private lastAudioLoaded = false;
@@ -199,6 +200,8 @@ export class GameEngine {
       countIn: this.countIn.view,
       speed: this.clock.playbackRate,
       positionSec: this.positionSec(),
+      songTimeSec: Math.max(0, this.clock.audioTimeForBeat(this.clock.effectiveBeat())),
+      moodResetNonce: this.moodResetNonce,
       durationSec: this.durationSec(),
       loopA: this.loopMarks.aSec,
       loopB: this.loopMarks.bSec,
@@ -262,6 +265,7 @@ export class GameEngine {
     this.stopBackline();
     if (!keepAudio) this.stems.resetMixControls();
     this.judge.reset();
+    this.moodResetNonce += 1;
     this.clock.silentBeforeBeat = null;
     this.leadParked = false;
     this.phraseAnchor = null;
@@ -390,6 +394,7 @@ export class GameEngine {
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
+    this.moodResetNonce += 1;
     if (!this.armLeadIn() && this.loop.score) this.loop.ensureFuture(this.clock.currentBeat());
     this.emitHud();
   }
@@ -539,6 +544,7 @@ export class GameEngine {
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
+    this.moodResetNonce += 1;
     this.loop.ensureFuture(beat);
     return true;
   }
@@ -669,6 +675,7 @@ export class GameEngine {
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
+    this.moodResetNonce += 1;
     if (this.loop.score) this.loop.ensureFuture(this.clock.startBeat);
     this.emitHud();
   }
@@ -688,6 +695,7 @@ export class GameEngine {
     this.loop.resetQueue();
     this.judge.reset();
     this.judge.floaters = [];
+    this.moodResetNonce += 1;
     if (span <= 0) {
       this.leadParked = false;
       this.phraseAnchor = null;
@@ -757,6 +765,7 @@ export class GameEngine {
     this.countIn.armed = false;
     this.instruments.silence();
     this.judge.clearChordMemory();
+    this.moodResetNonce += 1;
   }
 
   seekFile(filePos: number, keepPlaying = false) {

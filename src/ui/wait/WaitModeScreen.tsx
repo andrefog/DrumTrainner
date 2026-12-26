@@ -699,11 +699,14 @@ export function WaitModeScreen({
     [autoHandsByKey, effectiveHandsActive, handsAuto],
   );
 
-  const mood = useMascotMood(
-    `${passage.title}|${passage.sourceStartBar}-${passage.sourceEndBar}`,
-    snap.challenge.perfect + snap.challenge.good + snap.challenge.poor,
-    snap.challenge.miss,
-  );
+  const mood = useMascotMood({
+    songKey: `${passage.title}|${passage.sourceStartBar}-${passage.sourceEndBar}`,
+    perfect: snap.challenge.perfect,
+    good: snap.challenge.good,
+    poor: snap.challenge.poor,
+    miss: snap.challenge.miss,
+    songTimeSec: Math.max(0, snap.continuousBeat * (60 / Math.max(30, snap.bpm))),
+  });
   const themeDef = getThemeById(theme);
   const bpmBlockedTarget = !canAdvanceRoadmapAtBpm(snap.bpm, resolvedTempoGoal)
     ? resolvedTempoGoal.targetBpm

@@ -15,6 +15,7 @@ export type HudSnapshot = {
   accuracy: number;
   perfect: number;
   good: number;
+  poor?: number;
   miss: number;
   maxCombo: number;
   judgment: string;
@@ -39,6 +40,10 @@ export type HudSnapshot = {
   countIn: CountInView | null;
   speed: number;
   positionSec: number;
+  /** Continuous musical time in seconds (frozen while paused, used for 30s rolling mascot mood). */
+  songTimeSec?: number;
+  /** Incremented on song switch, restart, or seek to clear rolling mood history. */
+  moodResetNonce?: number;
   durationSec: number;
   loopA: number | null;
   loopB: number | null;
@@ -65,6 +70,8 @@ export type HudInput = {
   countIn: CountInView | null;
   speed: number;
   positionSec: number;
+  songTimeSec?: number;
+  moodResetNonce?: number;
   durationSec: number;
   loopA: number | null;
   loopB: number | null;
@@ -86,6 +93,7 @@ export function buildHudSnapshot(input: HudInput): HudSnapshot {
     accuracy: input.judge.accuracy(),
     perfect: input.judge.perfect,
     good: input.judge.good,
+    poor: input.judge.poor,
     miss: input.judge.miss,
     maxCombo: input.judge.maxCombo,
     judgment,
@@ -110,6 +118,8 @@ export function buildHudSnapshot(input: HudInput): HudSnapshot {
     countIn: input.countIn,
     speed: input.speed,
     positionSec: input.positionSec,
+    songTimeSec: input.songTimeSec ?? input.positionSec,
+    moodResetNonce: input.moodResetNonce ?? 0,
     durationSec: input.durationSec,
     loopA: input.loopA,
     loopB: input.loopB,
