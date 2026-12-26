@@ -471,7 +471,22 @@ export const WaitDualRollingStage = forwardRef<WaitDualRollingHandle, Props>(
         <section className="wm-dual-staff" aria-label="Partitura rolante de 5 linhas">
           <div className="wm-staff-gutter">
             <span className={`wm-status-pill is-${snap.status}`}>{statusLabel}</span>
-            {feedback.word ? (
+            {snap.lastOutOfWindowHint ? (
+              <div
+                key={`hint-${snap.lastOutOfWindowHint.seq}`}
+                className={`wm-judge-chip is-hint is-${snap.lastOutOfWindowHint.kind}`}
+                data-out-of-window-hint={snap.lastOutOfWindowHint.kind}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="wm-judge-word">{snap.lastOutOfWindowHint.label}</span>
+                {snap.lastOutOfWindowHint.deltaMs != null ? (
+                  <span className="wm-judge-ms">
+                    {formatDeltaMs(snap.lastOutOfWindowHint.deltaMs)}
+                  </span>
+                ) : null}
+              </div>
+            ) : feedback.word ? (
               <div
                 key={snap.judgmentSeq}
                 className={`wm-judge-chip is-${feedback.tone}`}

@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  AUDIO_OUTPUT_PROFILE_META,
+  readSessionSyncByProfile,
+  resolveEffectiveLatencyMs,
+  writeSessionSyncByProfile,
+  type AudioOutputProfileId,
+  type SessionSyncByProfile,
+  type SessionSyncVerdict,
+} from "../audio/outputLatency";
 import { armEarlySamplePreload } from "../audio/Synth";
 import { songIdentity } from "../charts/library";
 import { useLocalCharts } from "../charts/useCharts";
@@ -76,6 +85,7 @@ import { AppMenu } from "./AppMenu";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
 import { ProfilePicker } from "./ProfilePicker";
+import { SessionSyncOverlay } from "./SessionSyncOverlay";
 import { SettingsDialog } from "./SettingsDialog";
 import { GlobalSettingsModal, type GlobalSettingsTabId } from "./settings/GlobalSettingsModal";
 import { SummaryModal } from "./SummaryModal";
@@ -94,6 +104,23 @@ export function Shell() {
   const global = useGlobalSettings();
   const [picking, setPicking] = useState(true);
   const [globalModalTab, setGlobalModalTab] = useState<GlobalSettingsTabId | null>(null);
+  const [sessionSync, setSessionSync] = useState<SessionSyncByProfile>(() => readSessionSyncByProfile());
+  const [syncOverlay, setSyncOverlay] = useState<{
+    bpm: number;
+    resumePlay: (() => void) | null;
+  } | null>(null);
+  const [syncActionBanner, setSyncActionBanner] = useState<{
+    profile: AudioOutputProfileId;
+    measuredMs: number;
+    previousMs: number;
+    savedProfileMs: number;
+  } | null>(null);
+  const activeOutputProfile = global.settings.audio.outputProfile;
+  const effectiveOutputLatencyMs = resolveEffectiveLatencyMs(
+    activeOutputProfile,
+    global.settings.audio.latencyMs,
+    sessionSync,
+  );
   const shellToast = useToastNotice(5500);
   const startTheme = useStartScreenTheme({
     active: picking || !profiles.active,
@@ -175,7 +202,8 @@ export function Shell() {
   }, [trainer.engine, experienceMode]);
   useEffect(() => {
     trainer.engine.applyGlobalSettings(global.settings);
-  }, [trainer.engine, global.settings, trainer.hud.midiDevices]);
+    trainer.engine.clock.setLatency(effectiveOutputLatencyMs);
+  }, [trainer.engine, global.settings, effectiveOutputLatencyMs, trainer.hud.midiDevices]);
   useEffect(() => {
     if (global.settings.audio.drumKitMode !== "acoustic") return;
     return armEarlySamplePreload(trainer.engine.synth);
@@ -571,17 +599,110 @@ export function Shell() {
     void trainer.engine.playMetronomeTest(100);
   }, [trainer.engine]);
 
+  const commitSessionSync = useCallback((updater: (prev: SessionSyncByProfile) => SessionSyncByProfile) => {
+    setSessionSync((prev) => {
+      const next = updater(prev);
+      writeSessionSyncByProfile(next);
+      return next;
+    });
+  }, []);
+
+  const handlePatchGlobalAudio = useCallback(
+    (patch: Parameters<typeof global.patchAudio>[0]) => {
+      const updated = global.patchAudio(patch);
+      if (patch.latencyMs !== undefined || patch.outputLatencyByProfile !== undefined) {
+        const targetProfile = updated.audio.outputProfile;
+        commitSessionSync((prev) => ({
+          ...prev,
+          [targetProfile]: { ...prev[targetProfile], overrideMs: null },
+        }));
+        setSyncActionBanner(null);
+      }
+    },
+    [commitSessionSync, global],
+  );
+
   const handleToggleOutputProfile = useCallback(() => {
     const nextProfile = global.settings.audio.outputProfile === "bluetooth" ? "wired" : "bluetooth";
     const updated = global.patchAudio({ outputProfile: nextProfile });
-    const ms = updated.audio.latencyMs;
+    const ms = resolveEffectiveLatencyMs(nextProfile, updated.audio.latencyMs, sessionSync);
+    setSyncActionBanner(null);
     shellToast.show(
       nextProfile === "bluetooth"
         ? `Saída Bluetooth (~${ms} ms) · retorno dos pads desligado`
         : `Saída Cabo P2 (${ms} ms)`,
       3200,
     );
-  }, [global, shellToast]);
+  }, [global, sessionSync, shellToast]);
+
+  const handleOpenResync = useCallback(
+    (songBpm: number) => {
+      if (trainer.engine.clock.playing && !trainer.engine.clock.paused) {
+        trainer.engine.clock.pause();
+      }
+      setSyncActionBanner(null);
+      setSyncOverlay({ bpm: songBpm, resumePlay: null });
+    },
+    [trainer.engine],
+  );
+
+  const handlePlayWithSessionSync = useCallback(
+    (songBpm: number, proceed: () => void) => {
+      const profileId = global.settings.audio.outputProfile;
+      const shouldPrompt =
+        global.settings.audio.sessionSyncOnFirstPlay && !sessionSync[profileId]?.synced;
+      if (shouldPrompt) {
+        setSyncActionBanner(null);
+        setSyncOverlay({ bpm: songBpm, resumePlay: proceed });
+        return;
+      }
+      proceed();
+    },
+    [global.settings.audio.outputProfile, global.settings.audio.sessionSyncOnFirstPlay, sessionSync],
+  );
+
+  const handleSessionSyncComplete = useCallback(
+    (verdict: Extract<SessionSyncVerdict, { status: "ok_keep" | "updated" }>) => {
+      const profileId = global.settings.audio.outputProfile;
+      const savedMs = global.settings.audio.latencyMs;
+      const prevEffectiveMs = effectiveOutputLatencyMs;
+      const resume = syncOverlay?.resumePlay ?? null;
+      setSyncOverlay(null);
+
+      if (verdict.status === "ok_keep") {
+        commitSessionSync((prev) => ({
+          ...prev,
+          [profileId]: { synced: true, overrideMs: prev[profileId].overrideMs },
+        }));
+        shellToast.show(`Sincronia OK (${prevEffectiveMs} ms)`, 2600, "success");
+      } else {
+        commitSessionSync((prev) => ({
+          ...prev,
+          [profileId]: { synced: true, overrideMs: verdict.appliedMs },
+        }));
+        trainer.engine.clock.setLatency(verdict.appliedMs);
+        setSyncActionBanner({
+          profile: profileId,
+          measuredMs: verdict.appliedMs,
+          previousMs: prevEffectiveMs,
+          savedProfileMs: savedMs,
+        });
+      }
+      resume?.();
+    },
+    [commitSessionSync, effectiveOutputLatencyMs, global.settings.audio.latencyMs, global.settings.audio.outputProfile, shellToast, syncOverlay, trainer.engine.clock],
+  );
+
+  const handleSessionSyncSkip = useCallback(() => {
+    const profileId = global.settings.audio.outputProfile;
+    const resume = syncOverlay?.resumePlay ?? null;
+    setSyncOverlay(null);
+    commitSessionSync((prev) => ({
+      ...prev,
+      [profileId]: { ...prev[profileId], synced: true },
+    }));
+    resume?.();
+  }, [commitSessionSync, global.settings.audio.outputProfile, syncOverlay]);
 
   const handleTestSound = useCallback(async () => {
     return trainer.engine.playSoundTest();
@@ -760,9 +881,11 @@ export function Shell() {
           locale={global.settings.system.locale}
           judgeDifficulty={judgeDifficulty}
           onJudgeDifficulty={(next) => save({ judgeDifficulty: next })}
-          outputProfile={global.settings.audio.outputProfile}
-          outputLatencyMs={global.settings.audio.latencyMs}
+          outputProfile={activeOutputProfile}
+          outputLatencyMs={effectiveOutputLatencyMs}
           onToggleOutputProfile={handleToggleOutputProfile}
+          onResyncSession={handleOpenResync}
+          onPlayOverride={handlePlayWithSessionSync}
           onMenu={() => { setMenuError(""); setMenu(true); }}
           onProfile={setColorProfile}
           onSheetForm={ui.setSheetForm}
@@ -1037,7 +1160,7 @@ export function Shell() {
             onSelectMidiDevice={handleSelectMidiDevice}
             onRefreshMidiDevices={handleRefreshMidiDevices}
             onPatchGlobalMidi={global.patchMidi}
-            onPatchGlobalAudio={global.patchAudio}
+            onPatchGlobalAudio={handlePatchGlobalAudio}
             onPatchGlobalSystem={global.patchSystem}
             onTestMetronome={handleTestMetronome}
             onTestSound={() => void handleTestSound()}
@@ -1153,7 +1276,7 @@ export function Shell() {
             onRefreshDevices={handleRefreshMidiDevices}
             onOpenPadMapping={() => setMapping(true)}
             onPatchMidi={global.patchMidi}
-            onPatchAudio={global.patchAudio}
+            onPatchAudio={handlePatchGlobalAudio}
             onPatchSystem={global.patchSystem}
             onTestMetronome={handleTestMetronome}
             onTestSound={() => void handleTestSound()}
@@ -1163,6 +1286,72 @@ export function Shell() {
             onClearCache={clearAppCache}
             onClose={() => setGlobalModalTab(null)}
           />
+        ) : null}
+        {syncOverlay ? (
+          <SessionSyncOverlay
+            profile={activeOutputProfile}
+            savedLatencyMs={global.settings.audio.latencyMs}
+            suggestedBpm={syncOverlay.bpm}
+            host={trainer.engine}
+            onComplete={handleSessionSyncComplete}
+            onSkip={handleSessionSyncSkip}
+          />
+        ) : null}
+        {syncActionBanner ? (
+          <div className="session-sync-action-bar" role="status" aria-live="polite" data-screen="session-sync-banner">
+            <span className="session-sync-action-text">
+              Sincronia da sessão ({AUDIO_OUTPUT_PROFILE_META[syncActionBanner.profile].shortBadge}):{" "}
+              <strong>{syncActionBanner.measuredMs} ms</strong>{" "}
+              <small>(anterior: {syncActionBanner.previousMs} ms)</small>
+            </span>
+            <div className="session-sync-action-btns">
+              <button
+                type="button"
+                className="session-sync-mini-btn is-accent"
+                onClick={() => {
+                  const target = syncActionBanner;
+                  handlePatchGlobalAudio({
+                    outputProfile: target.profile,
+                    latencyMs: target.measuredMs,
+                  });
+                  setSyncActionBanner(null);
+                  shellToast.show(
+                    `${AUDIO_OUTPUT_PROFILE_META[target.profile].label} salvo em ${target.measuredMs} ms`,
+                    2800,
+                    "success",
+                  );
+                }}
+              >
+                Salvar no perfil
+              </button>
+              <button
+                type="button"
+                className="session-sync-mini-btn"
+                onClick={() => {
+                  const target = syncActionBanner;
+                  const restoreOverride =
+                    target.previousMs === target.savedProfileMs ? null : target.previousMs;
+                  commitSessionSync((prev) => ({
+                    ...prev,
+                    [target.profile]: { synced: true, overrideMs: restoreOverride },
+                  }));
+                  trainer.engine.clock.setLatency(target.previousMs);
+                  setSyncActionBanner(null);
+                  shellToast.show(`Mantido em ${target.previousMs} ms`, 2400);
+                }}
+              >
+                Manter anterior / Desfazer
+              </button>
+              <button
+                type="button"
+                className="session-sync-mini-close"
+                aria-label="Fechar aviso de sincronia"
+                onClick={() => setSyncActionBanner(null)}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
       <ToastMessage message={shellToast.message} theme={theme} onDismiss={shellToast.dismiss} />

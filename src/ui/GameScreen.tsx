@@ -98,6 +98,8 @@ export function GameScreen({
   outputProfile,
   outputLatencyMs,
   onToggleOutputProfile,
+  onResyncSession,
+  onPlayOverride,
   countAnimation,
   accessory,
   onProfile,
@@ -143,6 +145,8 @@ export function GameScreen({
   outputProfile?: AudioOutputProfileId;
   outputLatencyMs?: number;
   onToggleOutputProfile?: () => void;
+  onResyncSession?: (songBpm: number) => void;
+  onPlayOverride?: (songBpm: number, proceed: () => void) => void;
   countAnimation: boolean;
   accessory: "hat" | null;
   onProfile: (profile: KitProfileId) => void;
@@ -619,6 +623,7 @@ export function GameScreen({
         outputProfile={outputProfile}
         outputLatencyMs={outputLatencyMs}
         onToggleOutputProfile={onToggleOutputProfile}
+        onResyncSession={onResyncSession ? () => onResyncSession(songBpm) : undefined}
         playing={hud.playing}
         countIn={Boolean(hud.countIn)}
         loop={trainer.loop}
@@ -640,7 +645,13 @@ export function GameScreen({
         compact={budget.compactHeader}
         onMenu={onMenu}
         onEdit={onEditInStudio || onForkCopy ? handleTopBarForkCopy : undefined}
-        onPlay={() => void trainer.onPlay()}
+        onPlay={() => {
+          if (!hud.playing && !hud.countIn && onPlayOverride) {
+            onPlayOverride(songBpm, () => void trainer.onPlay());
+            return;
+          }
+          void trainer.onPlay();
+        }}
         onStop={() => engine.stopReset()}
         onLoop={(marks, error) => {
           trainer.applyLoop(marks);

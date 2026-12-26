@@ -362,14 +362,20 @@ export class InputHub {
     this.listeners.onKind?.(kind);
   }
 
+  /**
+   * Single monotonic clock strictly for input hygiene (per-piece debounce and crosstalk window).
+   * Never mixes `performance.now()` with `AudioContext.currentTime`, which previously caused
+   * hits before AudioContext creation to block pads for tens of seconds after Play started.
+   */
   private nowMs(): number {
-    return this.clock.ctx ? this.clock.ctx.currentTime * 1000 : performance.now();
+    return typeof performance !== "undefined" ? performance.now() : Date.now();
   }
 
   emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
     const now = this.nowMs();
     const last = this._lastPieceAt[pieceId] ?? -Infinity;
-    if (now - last < this.debounceMs) return;
+    const elapsed = now - last;
+    if (elapsed >= 0 && elapsed < this.debounceMs) return;
     this._lastPieceAt[pieceId] = now;
     if (this.hitInterceptor) {
       this.hitInterceptor(pieceId, velocity, source);

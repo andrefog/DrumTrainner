@@ -86,7 +86,7 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
     expect(report.platinum).toBe(true);
   });
 
-  it("Junto: keeps real delay clock running while waiting on Hit Line (late past Ruim -> Errou) and resets temporal anchor for the next note", () => {
+  it("Junto: waits on Hit Line without punitive miss (late assisted hit -> poor) and resets temporal anchor for the next note", () => {
     const passage = makePassage(
       [
         { bar: 0, beatInBar: 1, piece: "snare" }, // beat 1 -> expected at 0.50s
@@ -117,19 +117,18 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
     // Metronome yields zero clicks while frozen in wait state
     expect(engine.collectMetronomeClicks(0.6, 0.15)).toEqual([]);
 
-    // Wrong piece does not release wait; ultra-low velocity is rejected
-    expect(engine.registerHit("snare", 5, 1.0).accepted).toBe(false);
+    // Wrong piece does not release wait
     expect(engine.registerHit("kick", 100, 1.1).releasedWait).toBe(false);
     expect(engine.status).toBe("waiting");
 
-    // Playing snare at t = 2.50s (2000ms late!) -> releases wait, but counts as Errou (miss)!
+    // Playing snare at t = 2.50s (2000ms late!) -> releases wait as assisted late hit (poor, not punitive miss)
     const res = engine.registerHit("snare", 95, 2.5);
     expect(res.releasedWait).toBe(true);
     expect(res.completedStep).toBe(true);
-    expect(res.judgment).toBe("miss");
+    expect(res.judgment).toBe("poor");
     expect(res.deltaMs).toBe(2000);
     expect(engine.status).toBe("playing");
-    expect(engine.snapshot().missedStepIds.size).toBe(1);
+    expect(engine.snapshot().missedStepIds.size).toBe(0);
 
     // ANCHOR RESET VERIFICATION:
     // Musical interval between beat 1 and beat 3 at 120 BPM is (3 - 1) * 0.5s = 1.00s.
@@ -149,14 +148,14 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
     expect(hit2.judgment).toBe("perfect");
     expect(Math.abs(hit2.deltaMs!)).toBeLessThanOrEqual(15);
 
-    // Finish bar (1 beat = 0.50s left -> ends at t = 4.00s) -> 1 hit + 1 miss = 50% (1 star)
+    // Finish bar (1 beat = 0.50s left -> ends at t = 4.00s) -> 1 perfect + 1 assisted late (poor), 0 miss
     engine.advance(4.1);
     const report = engine.snapshot().lastPassReport!;
     expect(report.perfect).toBe(1);
-    expect(report.miss).toBe(1);
-    expect(report.accuracy).toBe(50);
-    expect(report.stars).toBe(1);
-    expect(report.platinum).toBe(false);
+    expect(report.poor).toBe(1);
+    expect(report.miss).toBe(0);
+    expect(report.waitedSteps).toBe(1);
+    expect(report.accuracy).toBe(100);
   });
 
   it("Junto: still judges Perfeito/Bom/Ruim if hit shortly after crossing Hit Line", () => {
@@ -195,11 +194,11 @@ describe("WaitModeEngine — Junto (wait with real delay clock) & Livre (continu
     expect(together.registerHit("hihat_closed", 100, 1.3).releasedWait).toBe(false);
     expect(together.status).toBe("waiting");
 
-    // 80ms apart -> completes and releases (late past 160ms -> judged miss)
+    // 80ms apart -> completes and releases as assisted late hit (poor)
     expect(together.registerHit("kick", 100, 2.0).releasedWait).toBe(false);
     const second = together.registerHit("hihat_closed", 100, 2.08);
     expect(second.releasedWait).toBe(true);
-    expect(second.judgment).toBe("miss");
+    expect(second.judgment).toBe("poor");
     expect(together.status).toBe("playing");
   });
 

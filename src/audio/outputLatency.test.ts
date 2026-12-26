@@ -5,11 +5,19 @@ import {
   DEFAULT_BLUETOOTH_LATENCY_MS,
   DEFAULT_WIRED_LATENCY_MS,
   buildCalibrationClickTimes,
+  buildSessionSyncSchedule,
   calibrationVisualPulseAt,
+  clampSessionSyncBpm,
+  defaultSessionSyncByProfile,
+  evaluateSessionSyncResult,
   formatOutputProfileBadge,
   matchCalibrationTapDeltaMs,
+  matchSessionSyncTapDeltaMs,
   readBrowserReportedLatency,
+  readSessionSyncByProfile,
+  resolveEffectiveLatencyMs,
   summarizeCalibrationSamples,
+  writeSessionSyncByProfile,
 } from "./outputLatency";
 import { WaitModeEngine } from "../engine/waitMode";
 import type { WaitPassage } from "../engine/waitPassage";
@@ -165,5 +173,88 @@ describe("WaitModeEngine output latency compensation", () => {
     expect(clicks.length).toBeGreaterThanOrEqual(1);
     expect(clicks[0].whenSec).toBeGreaterThanOrEqual(tAudio - 1e-4);
     expect(clicks[0].whenSec).toBeCloseTo(tAudio, 3);
+  });
+});
+
+describe("Session Sync Mode (1-2-3-4 listen -> 1-2-3-4 tap)", () => {
+  it("clamps BPM into 80..120 and schedules 4 listen + 4 tap clicks", () => {
+    expect(clampSessionSyncBpm(undefined)).toBe(100);
+    expect(clampSessionSyncBpm(60)).toBe(80);
+    expect(clampSessionSyncBpm(165)).toBe(120);
+    expect(clampSessionSyncBpm(108)).toBe(108);
+
+    const sched = buildSessionSyncSchedule(5.0, 100);
+    expect(sched.listenClicksSec).toHaveLength(4);
+    expect(sched.tapClicksSec).toHaveLength(4);
+    expect(sched.allClicksSec).toHaveLength(8);
+    expect(sched.tapClicksSec[0]).toBeCloseTo(5.0 + 4 * 0.6, 5);
+  });
+
+  it("matches wide-window (-100..+700 ms) taps for both P2 and Bluetooth without applying old latency", () => {
+    const sched = buildSessionSyncSchedule(10.0, 120); // 500ms interval
+    const recorded = new Set<number>();
+    const measured: number[] = [];
+
+    // Bluetooth taps arriving ~446 ms after each Bar 2 click at 120 BPM
+    for (let i = 0; i < 4; i++) {
+      const m = matchSessionSyncTapDeltaMs(sched.tapClicksSec[i] + 0.446, sched.tapClicksSec, recorded, 446);
+      expect(m?.clickIndex).toBe(i);
+      if (m) {
+        recorded.add(m.clickIndex);
+        measured.push(m.deltaMs);
+      }
+    }
+    expect(measured).toEqual([446, 446, 446, 446]);
+
+    // Rejects taps outside -100..+700 ms window
+    expect(matchSessionSyncTapDeltaMs(sched.tapClicksSec[0] - 0.15, sched.tapClicksSec)).toBeNull();
+    expect(matchSessionSyncTapDeltaMs(sched.tapClicksSec[3] + 0.75, sched.tapClicksSec)).toBeNull();
+  });
+
+  it("uses median after outlier rejection, keeps saved value when diff <= 25 ms, and updates when > 25 ms", () => {
+    // Fewer than 3 valid taps -> insufficient
+    expect(evaluateSessionSyncResult([440, 445], 446).status).toBe("insufficient");
+
+    // 3 steady taps around 458 ms + 1 wild outlier at 690 ms -> median 458 ms (diff +12 ms <= 25 ms -> ok_keep!)
+    const keep = evaluateSessionSyncResult([456, 458, 460, 690], 446);
+    expect(keep.status).toBe("ok_keep");
+    expect(keep.discardedSamplesMs).toEqual([690]);
+    expect(keep.measuredMs).toBe(458);
+    expect(keep.appliedMs).toBe(446);
+    expect(keep.diffMs).toBe(12);
+
+    // Bluetooth reconnected at ~508 ms (diff +62 ms > 25 ms -> updated to median 508 ms!)
+    const updated = evaluateSessionSyncResult([504, 508, 512, 120], 446);
+    expect(updated.status).toBe("updated");
+    expect(updated.discardedSamplesMs).toEqual([120]);
+    expect(updated.measuredMs).toBe(508);
+    expect(updated.appliedMs).toBe(508);
+    expect(updated.diffMs).toBe(62);
+  });
+
+  it("persists session sync state and overrides separately per output profile", () => {
+    const bag = new Map<string, string>();
+    const fakeSessionStorage = {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        bag.set(k, v);
+      },
+    };
+
+    const initial = defaultSessionSyncByProfile();
+    initial.bluetooth = { synced: true, overrideMs: 492 };
+    writeSessionSyncByProfile(initial, fakeSessionStorage);
+
+    const loaded = readSessionSyncByProfile(fakeSessionStorage);
+    expect(loaded.bluetooth).toEqual({ synced: true, overrideMs: 492 });
+    expect(loaded.wired).toEqual({ synced: false, overrideMs: null });
+    expect(resolveEffectiveLatencyMs("bluetooth", 446, loaded)).toBe(492);
+    expect(resolveEffectiveLatencyMs("wired", 0, loaded)).toBe(0);
+
+    // Default sessionSyncOnFirstPlay is ON for Bluetooth and OFF for wired
+    const store = new GlobalSettingsStore(new MemoryStorage());
+    expect(store.get().audio.sessionSyncOnFirstPlay).toBe(false);
+    store.patchAudio({ outputProfile: "bluetooth" });
+    expect(store.get().audio.sessionSyncOnFirstPlay).toBe(true);
   });
 });

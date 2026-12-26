@@ -180,6 +180,21 @@ export type WaitMetronomeClick = {
   beat: number;
 };
 
+export type WaitOutOfWindowHintKind =
+  | "early"
+  | "late"
+  | "outside"
+  | "wait_turn"
+  | "muted_piece";
+
+export type WaitOutOfWindowHint = {
+  readonly kind: WaitOutOfWindowHintKind;
+  readonly label: string;
+  readonly deltaMs: number | null;
+  readonly piece: PieceId;
+  readonly seq: number;
+};
+
 export type WaitHitResult = {
   accepted: boolean;
   matchedStepId: number | null;
@@ -189,6 +204,7 @@ export type WaitHitResult = {
   completedStep: boolean;
   judgment: Judgment | null;
   deltaMs: number | null;
+  outOfWindowHint?: WaitOutOfWindowHint | null;
 };
 
 export type WaitPassReport = {
@@ -248,6 +264,7 @@ export type WaitSnapshot = {
   lastJudgment: Judgment | null;
   lastDeltaMs: number;
   judgmentSeq: number;
+  lastOutOfWindowHint: WaitOutOfWindowHint | null;
   completedPasses: number;
   lastPassReport: WaitPassReport | null;
   challenge: WaitChallengeProgress;
@@ -299,7 +316,8 @@ const EIGHTH_GRID_EPS = 0.06;
 const BEGINNER_PIECES = new Set<PieceId>(["kick", "snare", "hihat_closed", "hihat_open", "ride"]);
 const DEFAULT_BARS_PER_PAGE = 2;
 const DEFAULT_TOGETHER_WINDOW_SEC = 0.16;
-const DEFAULT_MIN_VELOCITY = 12;
+/** InputHub already applies `global.midi.minVelocity`; default 0 avoids silently dropping accepted MIDI hits. */
+const DEFAULT_MIN_VELOCITY = 0;
 
 type PartialPieceHit = {
   timeSec: number;
@@ -374,14 +392,29 @@ export function filterNotesByDifficulty(
     return new Set(eighths.length > 0 ? eighths : notes);
   }
 
-  // Intermediate: keeps groove + fills across kit pieces, drops very soft ghost notes (<45)
-  // and hi-hat pedal chicks / sub-sixteenth ornamental flams.
-  const mid = notes.filter((n) => {
+  // Intermediate: keeps groove + fills across kit pieces and explicit rudiment grace notes
+  // (e.g. flams / drags at vel ~40), dropping only isolated soft groove ghosts (<45) and pedal chicks.
+  const mid = notes.filter((n, idx) => {
     if (n.piece === "hihat_pedal") return false;
+    if (n.graceHand != null) return true;
+    if (isRudimentGraceCompanion(notes, idx)) return true;
     if (n.vel < 45) return false;
     return isNearMultiple(n.beatInBar, 4);
   });
   return new Set(mid.length > 0 ? mid : notes);
+}
+
+function isRudimentGraceCompanion(notes: readonly WaitPassageNote[], idx: number): boolean {
+  const note = notes[idx];
+  for (let j = idx + 1; j < notes.length; j++) {
+    const next = notes[j];
+    const gap = next.absBeat - note.absBeat;
+    if (gap > 0.14) break;
+    if (gap > 1e-4 && next.piece === note.piece && (next.graceHand != null || next.vel >= 100)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -448,6 +481,8 @@ export class WaitModeEngine {
   private _lastJudgment: Judgment | null = null;
   private _lastDeltaMs = 0;
   private _judgmentSeq = 0;
+  private _lastHint: WaitOutOfWindowHint | null = null;
+  private _hintSeq = 0;
 
   private _completedPasses = 0;
   private _lastPassReport: WaitPassReport | null = null;
@@ -801,6 +836,7 @@ export class WaitModeEngine {
     this.resetWindowState();
     this._lastJudgment = null;
     this._lastDeltaMs = 0;
+    this._lastHint = null;
     this._nextMetroBeat = 0;
     if (keepPlaying && nowSec != null) {
       this._status = "ready";
@@ -1199,8 +1235,8 @@ export class WaitModeEngine {
       return this.registerArmedHit(piece, nowSec);
     }
 
-    const target = this.targetInstanceForHit(piece, nowSec);
-    if (!target) {
+    if (!this._enabledPieces.has(piece)) {
+      const hint = this.recordOutOfWindowHint("muted_piece", "Peça desativada", null, piece);
       return {
         accepted: true,
         matchedStepId: null,
@@ -1210,6 +1246,42 @@ export class WaitModeEngine {
         completedStep: false,
         judgment: null,
         deltaMs: null,
+        outOfWindowHint: hint,
+      };
+    }
+
+    if (
+      this._callResponse &&
+      (this.callPhase === "listen" || this.callPhase === "pause") &&
+      this.targetInstanceForHit(piece, nowSec) == null
+    ) {
+      const hint = this.recordOutOfWindowHint("wait_turn", "Aguarde sua vez", null, piece);
+      return {
+        accepted: true,
+        matchedStepId: null,
+        matchedInstanceId: null,
+        matchedCycle: null,
+        releasedWait: false,
+        completedStep: false,
+        judgment: null,
+        deltaMs: null,
+        outOfWindowHint: hint,
+      };
+    }
+
+    const target = this.targetInstanceForHit(piece, nowSec);
+    if (!target) {
+      const hint = this.buildNoMatchHint(piece, nowSec);
+      return {
+        accepted: true,
+        matchedStepId: null,
+        matchedInstanceId: null,
+        matchedCycle: null,
+        releasedWait: false,
+        completedStep: false,
+        judgment: null,
+        deltaMs: null,
+        outOfWindowHint: hint,
       };
     }
 
@@ -1249,7 +1321,12 @@ export class WaitModeEngine {
       finalDeltaMs = wasWaitingThisInstance
         ? deltaMs
         : this.resolveInstanceDeltaMs(instance, deltaMs);
-      judgment = classifyHitDelta(finalDeltaMs, this._hitWindowPreset);
+      const rawJudgment = classifyHitDelta(finalDeltaMs, this._hitWindowPreset);
+      // In Junto ("together") mode, waiting on the Hit Line is assisted practice:
+      // a late strike past `poorMs` completes the note as a late assisted hit (`poor`)
+      // instead of punishing the learner with a `miss`.
+      judgment = wasWaitingThisInstance && rawJudgment === "miss" ? "poor" : rawJudgment;
+      this._lastHint = null;
       this.finalizeInstance(instance, judgment, finalDeltaMs);
       if (instance.instanceId === this._initialChordGraceInstanceId) {
         this._initialChordGraceInstanceId = null;
@@ -1282,7 +1359,7 @@ export class WaitModeEngine {
       releasedWait,
       completedStep: complete,
       judgment,
-      deltaMs: finalDeltaMs != null ? Math.round(finalDeltaMs) : null,
+      deltaMs: finalDeltaMs != null ? Math.round(finalDeltaMs) || 0 : null,
     };
   }
 
@@ -1323,6 +1400,7 @@ export class WaitModeEngine {
     const firstNoteTimeSec = inst.absBeat * secPerBeat;
     this._armedWrongPiece = null;
     this._armedInstanceId = null;
+    this._lastHint = null;
     this._status = "playing";
     this._continuousBeat = inst.absBeat;
     this._anchorAudioTimeSec = nowSec - firstNoteTimeSec;
@@ -1556,6 +1634,7 @@ export class WaitModeEngine {
       lastJudgment: this._lastJudgment,
       lastDeltaMs: this._lastDeltaMs,
       judgmentSeq: this._judgmentSeq,
+      lastOutOfWindowHint: this._lastHint,
       completedPasses: this._completedPasses,
       lastPassReport: this._lastPassReport,
       challenge: this.buildChallengeProgress(),
@@ -1669,7 +1748,7 @@ export class WaitModeEngine {
       accent: c.accent,
       scheduled: false,
     }));
-    this._countInLabel = this._countInQueue[0]?.label ?? null;
+    this._countInLabel = this.resolveCountInLabel(this._continuousBeat);
     this._nextMetroBeat = 0;
   }
 
@@ -1725,7 +1804,7 @@ export class WaitModeEngine {
 
   private resolveCountInLabel(beat: number): string | null {
     if (this._countInQueue.length === 0 || beat >= 0) return null;
-    let label: string | null = this._countInQueue[0]?.label ?? null;
+    let label: string | null = null;
     for (const click of this._countInQueue) {
       if (click.beat <= beat + 1e-4) label = click.label;
       else break;
@@ -2011,6 +2090,53 @@ export class WaitModeEngine {
     return worst;
   }
 
+  private recordOutOfWindowHint(
+    kind: WaitOutOfWindowHintKind,
+    label: string,
+    deltaMs: number | null,
+    piece: PieceId,
+  ): WaitOutOfWindowHint {
+    this._hintSeq += 1;
+    const hint: WaitOutOfWindowHint = {
+      kind,
+      label,
+      deltaMs,
+      piece,
+      seq: this._hintSeq,
+    };
+    this._lastHint = hint;
+    this.bump();
+    return hint;
+  }
+
+  private buildNoMatchHint(piece: PieceId, nowSec: number): WaitOutOfWindowHint | null {
+    if (this._status !== "playing" && this._status !== "counting_in") return null;
+    const beatsPerSec = this._bpm / 60;
+    const dtSinceTick = this._lastTickSec != null ? Math.max(0, nowSec - this._lastTickSec) : 0;
+    const liveBeat = this._continuousBeat + dtSinceTick * beatsPerSec;
+    const maxCycle = this.maxActiveCycle();
+
+    let nearestDeltaMs: number | null = null;
+    for (const inst of this._windowInstances) {
+      if (inst.step.required.length === 0 || inst.judged) continue;
+      if (this.isListenCycle(inst.cycle)) continue;
+      if (inst.cycle >= maxCycle) continue;
+      if (!inst.step.required.includes(piece)) continue;
+      const deltaMs = ((liveBeat - inst.absBeat) / beatsPerSec) * 1000;
+      if (nearestDeltaMs === null || Math.abs(deltaMs) < Math.abs(nearestDeltaMs)) {
+        nearestDeltaMs = deltaMs;
+      }
+    }
+
+    if (nearestDeltaMs !== null && Math.abs(nearestDeltaMs) <= 1500) {
+      const rounded = Math.round(nearestDeltaMs);
+      return rounded < 0
+        ? this.recordOutOfWindowHint("early", "Cedo", rounded, piece)
+        : this.recordOutOfWindowHint("late", "Tarde", rounded, piece);
+    }
+    return this.recordOutOfWindowHint("outside", "Fora", null, piece);
+  }
+
   private targetInstanceForHit(
     piece: PieceId,
     nowSec: number,
@@ -2030,7 +2156,10 @@ export class WaitModeEngine {
 
     this.materializeThrough(this.cycleForBeat(Math.max(0, liveBeat)) + 1);
 
-    let bestMatching: { instance: WaitStepInstance; deltaMs: number } | null = null;
+    // Chronological matching: select the EARLIEST unjudged instance of `piece` inside
+    // `[-poorMs, +poorMs]` so fast flams, drags, and double strokes never consume note #2
+    // while leaving note #1 orphaned.
+    let firstMatching: { instance: WaitStepInstance; deltaMs: number } | null = null;
     let bestAny: { instance: WaitStepInstance; deltaMs: number } | null = null;
 
     const maxCycle = this.maxActiveCycle();
@@ -2048,19 +2177,17 @@ export class WaitModeEngine {
         bestAny = candidate;
       }
       const alreadyHasPiece = inst.partialHits.has(piece);
-      if (inst.step.required.includes(piece) && !alreadyHasPiece) {
-        if (!bestMatching || Math.abs(deltaMs) < Math.abs(bestMatching.deltaMs) - 1e-4) {
-          bestMatching = candidate;
-        }
+      if (!firstMatching && inst.step.required.includes(piece) && !alreadyHasPiece) {
+        firstMatching = candidate;
       }
     }
 
     // During count-in, ignore stray hits that aren't early downbeat strikes on a matching piece.
     if (this._status === "counting_in") {
-      return bestMatching;
+      return firstMatching;
     }
 
-    const chosen = bestMatching ?? bestAny;
+    const chosen = firstMatching ?? bestAny;
     if (chosen && this._chordMode === "together") {
       this.pruneInstanceHits(chosen.instance, nowSec);
     }
@@ -2127,7 +2254,8 @@ export class WaitModeEngine {
       if (inst && inst.step.required.length > 0) {
         const expectedSec = this._waitingExpectedSec ?? t;
         const deltaMs = (t - expectedSec) * 1000;
-        this.finalizeInstance(inst, classifyHitDelta(deltaMs, this._hitWindowPreset), deltaMs);
+        const raw = classifyHitDelta(deltaMs, this._hitWindowPreset);
+        this.finalizeInstance(inst, raw === "miss" ? "poor" : raw, deltaMs);
       } else if (inst) {
         inst.judged = true;
         inst.partialHits.clear();
