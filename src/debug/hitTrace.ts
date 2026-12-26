@@ -114,6 +114,7 @@ export type HitTraceCounters = {
 };
 
 export type HitTraceSnapshot = {
+  enabled: boolean;
   recording: boolean;
   eventCount: number;
   droppedCount: number;
@@ -175,6 +176,7 @@ export class HitTraceRecorder {
   private count = 0;
   private dropped = 0;
   private seq = 0;
+  private enabled = false;
   private recording = false;
   private startedAtIso: string | null = null;
   private counters: HitTraceCounters = emptyCounters();
@@ -194,12 +196,28 @@ export class HitTraceRecorder {
     this.contextProvider = provider;
   }
 
+  isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  setEnabled(on: boolean) {
+    const next = Boolean(on);
+    if (this.enabled === next && (next || !this.recording)) return;
+    this.enabled = next;
+    if (!next) {
+      this.recording = false;
+      this.activeInputEvent = null;
+    }
+    this.notify();
+  }
+
   isRecording(): boolean {
     return this.recording;
   }
 
   start() {
-    if (this.recording) return;
+    if (this.recording && this.enabled) return;
+    this.enabled = true;
     this.recording = true;
     this.startedAtIso = new Date().toISOString();
     this.notify();
@@ -606,6 +624,7 @@ export class HitTraceRecorder {
 
   private buildSnapshot(): HitTraceSnapshot {
     return {
+      enabled: this.enabled,
       recording: this.recording,
       eventCount: this.count,
       droppedCount: this.dropped,

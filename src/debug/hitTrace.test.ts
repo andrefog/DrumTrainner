@@ -135,4 +135,27 @@ describe("HitTraceRecorder (ring buffer & NOTE_MISSED nearby inputs)", () => {
     expect(parsed.counters.notesMissed).toBe(1);
     expect(parsed.events).toHaveLength(4);
   });
+
+  it("toggles enabled Trace Mode independently of recording and stops recording when disabled", () => {
+    const trace = new HitTraceRecorder(20);
+    expect(trace.isEnabled()).toBe(false);
+    expect(trace.isRecording()).toBe(false);
+
+    trace.setEnabled(true);
+    expect(trace.isEnabled()).toBe(true);
+    expect(trace.isRecording()).toBe(false);
+
+    trace.start();
+    expect(trace.isEnabled()).toBe(true);
+    expect(trace.isRecording()).toBe(true);
+
+    trace.stop();
+    expect(trace.isEnabled()).toBe(true);
+    expect(trace.isRecording()).toBe(false);
+
+    trace.start();
+    trace.setEnabled(false);
+    expect(trace.isEnabled()).toBe(false);
+    expect(trace.isRecording()).toBe(false);
+  });
 });

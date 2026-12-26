@@ -4,6 +4,7 @@ import { useFullscreen, type FullscreenState } from "../hooks/useFullscreen";
 import type { JudgeDifficultyId } from "../judge/difficulty";
 import { spanPreview, toggleLoop, type LoopMarks } from "../train/loop";
 import { AudioOutputQuickControls } from "./AudioOutputQuickControls";
+import { HitTraceTopBarBlock, useHitTraceSnapshot } from "./HitTraceControls";
 import {
   BackIcon,
   Maximize2Icon,
@@ -114,10 +115,16 @@ export function PlayTopBar({
 }) {
   const autoFullscreen = useFullscreen();
   const fs = fullscreen ?? autoFullscreen;
+  const traceSnap = useHitTraceSnapshot();
   const passage = spanPreview(loop) != null;
   const playLabel = countIn ? "Contagem" : playing ? "Pausar" : "Tocar";
   return (
-    <header className="play-top" data-screen="topbar" data-compact={compact ? "1" : "0"}>
+    <header
+      className="play-top"
+      data-screen="topbar"
+      data-compact={compact ? "1" : "0"}
+      data-trace-mode={traceSnap.enabled ? "1" : "0"}
+    >
       <div className="top-left">
         <button type="button" className="round-btn" data-tone="blue" aria-label="Menu" title="Menu" onClick={onMenu}>
           <MenuIcon />
@@ -219,6 +226,7 @@ export function PlayTopBar({
         </div>
         {loopError ? <p className="transport-error" role="status">{loopError}</p> : null}
       </div>
+      <HitTraceTopBarBlock />
       <div className="top-right">
         <div className="top-right-row">
           <button

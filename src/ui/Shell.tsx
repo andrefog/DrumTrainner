@@ -1464,7 +1464,7 @@ export function Shell() {
           </div>
         ) : null}
       </div>
-      <HitTraceFloatingPill />
+      <HitTraceFloatingPill hidden={topRoute.kind === "game"} />
       <ToastMessage message={shellToast.message} theme={theme} onDismiss={shellToast.dismiss} />
       <span hidden data-map-rev={mapRev} />
       </AudioSessionProvider>
