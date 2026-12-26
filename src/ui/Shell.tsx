@@ -575,8 +575,9 @@ export function Shell() {
     mode: "play" as TraceMode,
     outputLatencyMs: 0,
     crosstalkEnabled: true,
-    minVelocity: 10,
+    minVelocity: 4,
     debounceMs: 25,
+    isPlaying: false,
   });
   const activeTraceMode: TraceMode = isLearningActive
     ? "learn"
@@ -595,6 +596,7 @@ export function Shell() {
     crosstalkEnabled: global.settings.midi.crosstalkFilter,
     minVelocity: global.settings.midi.minVelocity,
     debounceMs: global.settings.midi.debounceMs,
+    isPlaying: trainer.hud.playing || Boolean(trainer.hud.countIn),
   };
   useEffect(() => {
     hitTrace.setContextProvider(() => traceContextRef.current);

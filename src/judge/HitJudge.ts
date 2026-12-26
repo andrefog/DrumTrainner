@@ -151,6 +151,7 @@ export class HitJudge {
           source,
           verdict: "no_match",
           rejectReason: this.clock.paused ? "paused" : "not_playing",
+          isPlaying: false,
         });
       }
       this.listeners.onFlashPiece?.(pieceId);

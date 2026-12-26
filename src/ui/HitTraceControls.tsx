@@ -210,13 +210,31 @@ export function HitTraceMidiSection() {
         </span>
       </label>
 
-      {hasEvents ? (
+      <label className="gset-toggle">
+        <input
+          type="checkbox"
+          aria-label="Gravar apenas tocando"
+          checked={snap.recordOnlyWhilePlaying}
+          onChange={(event) => hitTrace.setRecordOnlyWhilePlaying(event.target.checked)}
+        />
+        <span>
+          <strong>Gravar apenas tocando</strong>
+          <small>
+            Ignora batidas fora do Play para que testes antes ou depois da música não sobrescrevam o trace.
+          </small>
+        </span>
+      </label>
+
+      {hasEvents || snap.counters.cc4Count > 0 || snap.counters.otherMidiCount > 0 ? (
         <div className="gset-trace-stats">
           <span>Inputs: <strong>{snap.counters.totalInputs}</strong></span>
           <span>Bloqueados: <strong>{blockedTotal}</strong></span>
           <span>Misses: <strong>{snap.counters.notesMissed}</strong></span>
           {snap.counters.crosstalkBypassed > 0 ? (
             <span>Protegidos (acorde): <strong>{snap.counters.crosstalkBypassed}</strong></span>
+          ) : null}
+          {snap.counters.cc4Count > 0 ? (
+            <span>CC4 pedal: <strong>{snap.counters.cc4Count}</strong></span>
           ) : null}
         </div>
       ) : null}

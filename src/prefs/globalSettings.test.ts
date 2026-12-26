@@ -289,9 +289,9 @@ describe("backup export and import validation", () => {
 describe("debounceMs, minVelocity, and muteInternalPads", () => {
   it("filters MIDI hits below minVelocity and applies configurable debounceMs", () => {
     expect(DEFAULT_DEBOUNCE_MS).toBe(25);
-    expect(DEFAULT_MIN_VELOCITY).toBe(10);
-    expect(shouldIgnoreMidiVelocity(9, 10)).toBe(true);
-    expect(shouldIgnoreMidiVelocity(10, 10)).toBe(false);
+    expect(DEFAULT_MIN_VELOCITY).toBe(4);
+    expect(shouldIgnoreMidiVelocity(3, 4)).toBe(true);
+    expect(shouldIgnoreMidiVelocity(4, 4)).toBe(false);
     expect(shouldIgnoreMidiVelocity(0, 0)).toBe(false);
 
     const clock = new AudioClock();

@@ -146,14 +146,14 @@ export function GlobalMidiTab({
           </div>
           <input
             type="range"
-            min={0}
-            max={80}
+            min={1}
+            max={40}
             step={1}
             aria-label="Velocity mínima MIDI"
             value={settings.minVelocity}
             onChange={(event) => onChange({ minVelocity: Number(event.target.value) })}
           />
-          <small className="gset-hint">Ignora vibrações muito fracas abaixo desse limiar (padrão: 10).</small>
+          <small className="gset-hint">Ignora vibrações muito fracas abaixo desse limiar (padrão: 4).</small>
         </label>
 
         <label className="gset-toggle">

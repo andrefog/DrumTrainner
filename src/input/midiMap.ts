@@ -23,7 +23,7 @@ export const GM_COMPAT_NOTES: Record<PieceId, readonly number[]> = {
   kick: [35],
   snare: [37],
   hihat_closed: [22, 23],
-  hihat_open: [26],
+  hihat_open: [26, 21],
   hihat_pedal: [],
   tom_high: [],
   tom_mid: [],

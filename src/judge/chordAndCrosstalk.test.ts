@@ -51,9 +51,10 @@ function setupLiveHarness(score: Score) {
   const setTimeSec = (sec: number) => {
     fakeNowSec = sec;
   };
-  const sendMidi = (note: number, velocity: number, status = 0x99) => {
+  const sendMidi = (note: number, velocity: number, status = 0x99, timeStamp?: number) => {
     (hub as unknown as { _onMidi: (ev: MIDIMessageEvent) => void })._onMidi({
       data: new Uint8Array([status, note, velocity]),
+      timeStamp: timeStamp ?? performance.now(),
     } as MIDIMessageEvent);
   };
 
@@ -188,5 +189,40 @@ describe("Simultaneous chords (doubles/trios), CrosstalkFilter protection, and H
     expect(miss.piece).toBe("snare");
     expect(miss.expectedChordPieces).toEqual(expect.arrayContaining(["kick", "tom_floor", "snare"]));
     expect(miss.nearbyRawInputs.some((r) => r.rawNote === 38 && r.stageBlocked === "minVelocity")).toBe(true);
+  });
+
+  it("records midiEventTimeStamp, callbackLagMs, and non-NoteOn CC4/other MIDI counters in InputHub", () => {
+    const score = makeChordScore(["hihat_closed"]);
+    const { hub, sendMidi } = setupLiveHarness(score);
+
+    let fakePerfMs = 20_000;
+    vi.spyOn(performance, "now").mockImplementation(() => fakePerfMs);
+
+    hitTrace.clear();
+    hitTrace.start();
+
+    // Hi-hat pedal CC4 message (0xB9, controller=4, value=64)
+    sendMidi(4, 64, 0xb9, fakePerfMs - 1);
+    // NoteOff (0x89)
+    sendMidi(42, 0, 0x89, fakePerfMs - 1);
+    // 1-byte Active Sensing (0xFE)
+    (hub as unknown as { _onMidi: (ev: MIDIMessageEvent) => void })._onMidi({
+      data: new Uint8Array([0xfe]),
+      timeStamp: fakePerfMs,
+    } as MIDIMessageEvent);
+    // Real hi-hat hit delayed 45ms in browser callback queue
+    sendMidi(42, 70, 0x99, fakePerfMs - 45);
+
+    const snap = hitTrace.getSnapshot();
+    expect(snap.counters.cc4Count).toBe(1);
+    expect(snap.counters.noteOffCount).toBe(1);
+    expect(snap.counters.otherMidiCount).toBe(1);
+
+    const inputEv = hitTrace.getEvents().find((e) => e.type === "INPUT");
+    expect(inputEv?.type).toBe("INPUT");
+    if (inputEv?.type === "INPUT") {
+      expect(inputEv.midiEventTimeStamp).toBe(19_955);
+      expect(inputEv.callbackLagMs).toBe(45);
+    }
   });
 });
