@@ -486,7 +486,7 @@ export function useTrainer() {
     resetRoute();
     const initialSpeed = savedPrefs?.speed != null ? clampSpeed(savedPrefs.speed) : 1;
     setSpeed(initialSpeed);
-    engine.clock.setPlaybackRate(initialSpeed);
+    engine.setBasePlaybackRate(initialSpeed);
     const defaultBpm = Math.round(song.tempo[0]?.bpm ?? 120);
     setBpm(defaultBpm);
     setSeparateHint("");
@@ -1046,7 +1046,7 @@ export function useTrainer() {
     resetPracticeLoop();
     resetRoute();
     setSpeed(1);
-    engine.clock.setPlaybackRate(1);
+    engine.setBasePlaybackRate(1);
     const score = scoreById(id);
     const targetBpm = savedPrefs?.bpm ?? score?.bpm ?? 100;
     void engine.loadPreset(id).then(() => {

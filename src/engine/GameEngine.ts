@@ -39,6 +39,10 @@ import type { Song } from "../song/types";
 import { songToScore } from "../song/toScore";
 import { CountInGate } from "../train/CountInGate";
 import { countInSpanBeats, type CountInStyle } from "../train/countIn";
+import {
+  BAND_FOLLOWER_PITCH_PRESERVING_MAX_DEVIATION,
+  BandTempoFollower,
+} from "./bandFollower";
 import { conductCountIn, countInLeadMs } from "./countInConductor";
 import { buildHudSnapshot, type HudSnapshot } from "./hudSnapshot";
 import { RenderBridge } from "./renderBridge";
@@ -66,6 +70,11 @@ export class GameEngine {
   judge = new HitJudge(this.clock, this.synth, this.loop);
   input = new InputHub(this.clock, this.judge);
   render = new Render(this.clock, this.loop, this.judge);
+  /** Adaptive PLL band follower ("Baterista Noob"): ±8% via pitch-preserving SignalsmithStretch. */
+  readonly bandFollower = new BandTempoFollower({
+    maxDeviation: BAND_FOLLOWER_PITCH_PRESERVING_MAX_DEVIATION,
+  });
+  private basePlaybackRate = 1;
   private frames = new RenderBridge();
 
   /** Where Play and Parar e Zerar put the transport. Default trims only dead silence. */
@@ -128,6 +137,18 @@ export class GameEngine {
           this.flashPiece = null;
           this.emitHud();
         }, 120);
+      },
+      onMatchedHit: (info) => {
+        if (
+          !this.bandFollower.isEnabled() ||
+          !this.clock.playing ||
+          this.clock.paused ||
+          this.countIn.counting
+        ) {
+          return;
+        }
+        const nextMult = this.bandFollower.recordHit(info);
+        if (nextMult != null) this.applyEffectivePlaybackRate();
       },
     };
     this.input.listeners = {
@@ -198,7 +219,8 @@ export class GameEngine {
       lastMidiEvent: this.lastMidiEvent,
       flashPiece: this.flashPiece,
       countIn: this.countIn.view,
-      speed: this.clock.playbackRate,
+      speed: this.basePlaybackRate,
+      bandFollower: this.bandFollower.status(),
       positionSec: this.positionSec(),
       songTimeSec: Math.max(0, this.clock.audioTimeForBeat(this.clock.effectiveBeat())),
       moodResetNonce: this.moodResetNonce,
@@ -261,6 +283,7 @@ export class GameEngine {
     this.clock.beatsPerBar = score.timeSignature[0] || 4;
     if (!once) this.clock.setTransport(null);
     this.clock.stop();
+    this.resetBandFollowerToBaseRate();
     this.restartPending = false;
     this.stopBackline();
     if (!keepAudio) this.stems.resetMixControls();
@@ -389,6 +412,7 @@ export class GameEngine {
     this.countIn.lock = false;
     this.synth.cancelSticks();
     this.clock.stop();
+    this.resetBandFollowerToBaseRate();
     this.stopBackline();
     this.parkedIntro = false;
     this.loop.resetQueue();
@@ -423,6 +447,7 @@ export class GameEngine {
     const step = nextTransport(this.transportHold(), this.loopMarks);
     if (step.action === "pause") {
       this.clock.pause();
+      this.resetBandFollowerToBaseRate();
       this.parkedIntro = false;
       this.countIn.armed = false;
       this.emitHud();
@@ -620,9 +645,42 @@ export class GameEngine {
     return this.stems.hasFullMix();
   }
 
+  setBandFollowDrummer(enabled: boolean) {
+    const changed = this.bandFollower.setEnabled(enabled);
+    if (changed) {
+      this.applyEffectivePlaybackRate();
+      return;
+    }
+    this.emitHud();
+  }
+
+  /** Set the user's baseline playback speed cleanly (used when loading a song/preset). */
+  setBasePlaybackRate(rate: number) {
+    this.basePlaybackRate = clampSpeed(rate);
+    this.bandFollower.reset();
+    this.clock.setPlaybackRate(this.basePlaybackRate);
+  }
+
   async setPlaybackRate(rate: number) {
-    const next = clampSpeed(rate);
+    this.basePlaybackRate = clampSpeed(rate);
+    this.bandFollower.reset();
     if (this.countIn.counting) this.abortCountIn();
+    this.applyEffectivePlaybackRate(true);
+  }
+
+  private resetBandFollowerToBaseRate() {
+    this.bandFollower.reset();
+    if (Math.abs(this.clock.playbackRate - this.basePlaybackRate) >= 0.0005) {
+      this.clock.setPlaybackRate(this.basePlaybackRate);
+    }
+  }
+
+  private applyEffectivePlaybackRate(force = false) {
+    const next = clampSpeed(this.basePlaybackRate * this.bandFollower.currentMultiplier());
+    if (!force && Math.abs(next - this.clock.playbackRate) < 0.0005) {
+      this.emitHud();
+      return;
+    }
     // Apply immediately so visuals, metronome, scoring, and stretched audio update live without pausing.
     this.instruments.silence();
     this.clock.setPlaybackRate(next);
@@ -665,6 +723,7 @@ export class GameEngine {
     this.abortCountIn();
     this.clock.silentBeforeBeat = null;
     this.clock.stop();
+    this.resetBandFollowerToBaseRate();
     this.stopBackline();
     this.synth.cancelSticks();
     this.finished = false;
@@ -765,6 +824,7 @@ export class GameEngine {
     this.countIn.armed = false;
     this.instruments.silence();
     this.judge.clearChordMemory();
+    this.resetBandFollowerToBaseRate();
     this.moodResetNonce += 1;
   }
 
@@ -826,6 +886,17 @@ export class GameEngine {
     this.loop.scheduleGuideWindow();
     this.instruments.schedule();
     this.refreshCountIn();
+    if (
+      this.bandFollower.isEnabled() &&
+      this.clock.playing &&
+      !this.clock.paused &&
+      !this.countIn.counting
+    ) {
+      const beat = this.clock.effectiveBeat();
+      const audioSec = Math.max(0, this.clock.audioTimeForBeat(beat));
+      const nextMult = this.bandFollower.tick(audioSec, beat);
+      if (nextMult != null) this.applyEffectivePlaybackRate();
+    }
     this.maybeFinish();
   }
 

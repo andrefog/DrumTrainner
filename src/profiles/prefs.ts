@@ -57,6 +57,8 @@ export type ProfilePrefs = {
   zoom: number;
   /** Whether to display the static groove reference card when available. */
   showGrooveCard: boolean;
+  /** "Baterista Noob": smoothly adapts band playbackRate to follow a steady early/late drummer. */
+  bandFollowDrummer: boolean;
   /** Explicitly enabled drum pieces persisted strictly per profile (never mutated by visual song-lane filtering). */
   enabledPieces: PieceId[];
 };
@@ -93,6 +95,7 @@ export function defaultPrefs(kind: ProfileKind): ProfilePrefs {
     autoStickingDefault: false,
     zoom: 1.2,
     showGrooveCard: true,
+    bandFollowDrummer: false,
     enabledPieces: [...PIECE_ORDER],
   };
 }
@@ -155,6 +158,8 @@ export function parsePrefs(value: unknown, kind: ProfileKind): ProfilePrefs {
       typeof value.autoStickingDefault === "boolean" ? value.autoStickingDefault : base.autoStickingDefault,
     zoom: Math.round(clamp(value.zoom, 0.8, 2, base.zoom) * 10) / 10,
     showGrooveCard: typeof value.showGrooveCard === "boolean" ? value.showGrooveCard : base.showGrooveCard,
+    bandFollowDrummer:
+      typeof value.bandFollowDrummer === "boolean" ? value.bandFollowDrummer : base.bandFollowDrummer,
     enabledPieces: parseEnabledPieces(value.enabledPieces),
   };
 }

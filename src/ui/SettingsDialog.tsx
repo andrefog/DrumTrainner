@@ -86,6 +86,7 @@ export function SettingsDialog({
   leftHanded,
   autoStickingDefault,
   showGrooveCard,
+  bandFollowDrummer = false,
   bindingBook,
   globalSettings,
   midiDevices,
@@ -118,6 +119,7 @@ export function SettingsDialog({
   onLeftHanded,
   onAutoStickingDefault,
   onShowGrooveCard,
+  onBandFollowDrummer,
   onBindKeyboardKey,
   onResetBindings,
   onOpenPadMapping,
@@ -162,6 +164,7 @@ export function SettingsDialog({
   leftHanded: boolean;
   autoStickingDefault: boolean;
   showGrooveCard: boolean;
+  bandFollowDrummer?: boolean;
   bindingBook: BindingBook;
   globalSettings: GlobalSettings;
   midiDevices: readonly MidiDevice[];
@@ -194,6 +197,7 @@ export function SettingsDialog({
   onLeftHanded: (on: boolean) => void;
   onAutoStickingDefault: (on: boolean) => void;
   onShowGrooveCard: (on: boolean) => void;
+  onBandFollowDrummer?: (on: boolean) => void;
   onBindKeyboardKey?: (piece: PieceId, code: string) => void;
   onResetBindings?: () => void;
   onOpenPadMapping?: () => void;
@@ -489,6 +493,20 @@ export function SettingsDialog({
               <span>
                 Modo Pro
                 <small className="settings-hint">Exibe indicador de precisão (ms) e contadores P / B / E no HUD.</small>
+              </span>
+            </label>
+            <label className="touch-check">
+              <input
+                type="checkbox"
+                checked={bandFollowDrummer}
+                onChange={(event) => onBandFollowDrummer?.(event.target.checked)}
+              />
+              <span>
+                Baterista Noob — a banda precisa se adaptar ao tempo dele
+                <small className="settings-hint">
+                  Se você tocar em um ritmo constante, mas um pouco adiantado, atrasado ou em outro andamento,
+                  os outros instrumentos ajustam suavemente a velocidade para correr atrás de você.
+                </small>
               </span>
             </label>
 

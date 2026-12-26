@@ -17,6 +17,7 @@ import { Scoreboard, classifyDelta, hitDeltaMs, windowBeats } from "./scoring";
 export type JudgeListeners = {
   onHud?: () => void;
   onFlashPiece?: (pieceId: PieceId) => void;
+  onMatchedHit?: (info: { deltaMs: number; audioSec: number; beat: number }) => void;
 };
 
 export class HitJudge {
@@ -395,6 +396,11 @@ export class HitJudge {
     });
     this.listeners.onFlashPiece?.(pieceId);
     this.listeners.onHud?.();
+    if (this.listeners.onMatchedHit) {
+      const beat = this.clock.effectiveBeat();
+      const audioSec = Math.max(0, this.clock.audioTimeForBeat(beat));
+      this.listeners.onMatchedHit({ deltaMs, audioSec, beat });
+    }
   }
 
   private recordExtraMiss(pieceId: PieceId, deltaMs: number) {
@@ -412,6 +418,11 @@ export class HitJudge {
     });
     this.listeners.onFlashPiece?.(pieceId);
     this.listeners.onHud?.();
+    if (this.listeners.onMatchedHit) {
+      const beat = this.clock.effectiveBeat();
+      const audioSec = Math.max(0, this.clock.audioTimeForBeat(beat));
+      this.listeners.onMatchedHit({ deltaMs, audioSec, beat });
+    }
   }
 
   scanMisses() {

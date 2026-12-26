@@ -1,4 +1,5 @@
 import type { HitJudge } from "../judge/HitJudge";
+import type { BandFollowerStatus } from "./bandFollower";
 import { liveTimingLabel, timingGauge } from "../judge/scoring";
 import type { SessionSummary } from "../judge/scoring";
 import type { MidiDevice, MidiMonitorEvent } from "../input/InputHub";
@@ -39,6 +40,7 @@ export type HudSnapshot = {
   flashPiece: PieceId | null;
   countIn: CountInView | null;
   speed: number;
+  bandFollower?: BandFollowerStatus;
   positionSec: number;
   /** Continuous musical time in seconds (frozen while paused, used for 30s rolling mascot mood). */
   songTimeSec?: number;
@@ -69,6 +71,7 @@ export type HudInput = {
   flashPiece: PieceId | null;
   countIn: CountInView | null;
   speed: number;
+  bandFollower?: BandFollowerStatus;
   positionSec: number;
   songTimeSec?: number;
   moodResetNonce?: number;
@@ -117,6 +120,7 @@ export function buildHudSnapshot(input: HudInput): HudSnapshot {
     flashPiece: input.flashPiece,
     countIn: input.countIn,
     speed: input.speed,
+    bandFollower: input.bandFollower,
     positionSec: input.positionSec,
     songTimeSec: input.songTimeSec ?? input.positionSec,
     moodResetNonce: input.moodResetNonce ?? 0,
