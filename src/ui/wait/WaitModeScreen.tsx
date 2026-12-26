@@ -23,6 +23,7 @@ import {
 import type { TempoState } from "../../learn/tempo";
 import { formatBarRangeLabel, type WaitPassage } from "../../engine/waitPassage";
 import { shouldPlayHitSound, type InputSource } from "../../input/hitAudio";
+import { sanitizeCallbackLagMs } from "../../input/InputHub";
 import { hitWindowPresetForExperienceMode } from "../../judge/hitWindows";
 import { inferAutoSticking, isFootPiece, type StickingOrigin } from "../../notation/sticking";
 import { WAIT_GUTTER_PX } from "../../notation/waitLayout";
@@ -326,7 +327,7 @@ export function WaitModeScreen({
   }, []);
 
   const handlePieceInput = useCallback(
-    (pieceId: PieceId, velocity: number, source: InputSource = "pointer") => {
+    (pieceId: PieceId, velocity: number, source: InputSource = "pointer", callbackLagMs = 0) => {
       const ctx = engine.clock.ensure();
       if (ctx.state === "suspended") {
         void ctx.resume();
@@ -342,7 +343,8 @@ export function WaitModeScreen({
         }
       }
       triggerFlash(pieceId);
-      const effectiveT = t - engine.clock.latencyMs / 1000;
+      const lagSec = sanitizeCallbackLagMs(callbackLagMs) / 1000;
+      const effectiveT = t - engine.clock.latencyMs / 1000 - lagSec;
       const res = wait.registerHit(pieceId, velocity, effectiveT);
       if (hitTrace.isRecording()) {
         const waitPlaying =

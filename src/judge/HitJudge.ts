@@ -2,6 +2,7 @@ import type { AudioClock } from "../audio/AudioClock";
 import type { Synth } from "../audio/Synth";
 import { hitTrace } from "../debug/hitTrace";
 import { shouldPlayHitSound, type InputSource } from "../input/hitAudio";
+import { sanitizeCallbackLagMs } from "../input/InputHub";
 import { PIECES } from "../pieces/mapping";
 import type { ScoreLoop } from "../score/ScoreLoop";
 import type { Floater, Judgment, PieceId, RuntimeNote } from "../types/score";
@@ -128,7 +129,12 @@ export class HitJudge {
     return false;
   }
 
-  registerInput(pieceId: PieceId, velocity: number, source: InputSource = "pointer") {
+  registerInput(
+    pieceId: PieceId,
+    velocity: number,
+    source: InputSource = "pointer",
+    callbackLagMs = 0,
+  ) {
     const tracing = hitTrace.isRecording();
     this.flash(pieceId);
     const muteInternalPads = typeof this.synth.getMix === "function" ? this.synth.getMix().muteInternalPads : false;
@@ -159,8 +165,14 @@ export class HitJudge {
       return;
     }
 
-    const audioNow = this.clock.effectiveNow();
-    const beatNow = this.clock.effectiveBeat();
+    const lagSec = sanitizeCallbackLagMs(callbackLagMs) / 1000;
+    const audioNow = this.clock.effectiveNow() - lagSec;
+    const rawBeatNow = this.clock.effectiveBeat();
+    const beatDur = this.clock.beatDuration(rawBeatNow);
+    const beatNow =
+      lagSec > 0 && beatDur > 0
+        ? rawBeatNow - (lagSec * (this.clock.playbackRate || 1)) / beatDur
+        : rawBeatNow;
     const windows = getHitWindows(this.windowPreset);
     const window = windowBeats(windows.poorMs, this.clock.beatDuration(beatNow), this.clock.playbackRate);
 

@@ -136,6 +136,9 @@ export type HitTraceCounters = {
   cc4Count: number;
   noteOffCount: number;
   otherMidiCount: number;
+  otherMidiByStatus: Record<string, number>;
+  multiMessagePackets: number;
+  maxPacketBytes: number;
   skippedNotPlaying: number;
 };
 
@@ -175,6 +178,12 @@ const DEFAULT_CONTEXT: TraceContextInfo = {
   debounceMs: 25,
 };
 
+/** Precomputed hex labels (`"0x00"`..`"0xff"`) so export/summary never formats hex in hot paths. */
+const HEX_STATUS_LABELS: readonly string[] = Array.from(
+  { length: 256 },
+  (_, code) => `0x${code.toString(16).padStart(2, "0")}`,
+);
+
 function emptyCounters(): HitTraceCounters {
   return {
     totalInputs: 0,
@@ -194,6 +203,9 @@ function emptyCounters(): HitTraceCounters {
     cc4Count: 0,
     noteOffCount: 0,
     otherMidiCount: 0,
+    otherMidiByStatus: {},
+    multiMessagePackets: 0,
+    maxPacketBytes: 0,
     skippedNotPlaying: 0,
   };
 }
@@ -231,6 +243,8 @@ export class HitTraceRecorder {
   private recordOnlyWhilePlaying = true;
   private startedAtIso: string | null = null;
   private counters: HitTraceCounters = emptyCounters();
+  /** Flat zero-allocation status histogram for `otherMidiCount` (indexed by byte 0..255). */
+  private otherMidiByStatusCode = new Uint32Array(256);
   private rawHistory: RawInputRecord[] = [];
   private activeInputEvent: TraceInputEvent | null = null;
   private contextProvider: (() => Partial<TraceContextInfo>) | null = null;
@@ -304,6 +318,7 @@ export class HitTraceRecorder {
     this.dropped = 0;
     this.seq = 0;
     this.counters = emptyCounters();
+    this.otherMidiByStatusCode.fill(0);
     this.rawHistory = [];
     this.activeInputEvent = null;
     this.startedAtIso = this.recording ? new Date().toISOString() : null;
@@ -323,15 +338,37 @@ export class HitTraceRecorder {
 
   /**
    * Count non-NoteOn MIDI traffic (hi-hat pedal CC4, NoteOff, Active Sensing, Clock, Aftertouch)
-   * without allocating events or triggering UI re-renders on high-frequency streams.
+   * without allocating strings/objects or triggering UI re-renders on high-frequency streams.
    */
-  recordNonNoteOnMidi(kind: TraceNonNoteOnKind, isPlaying?: boolean) {
+  recordNonNoteOnMidi(kind: TraceNonNoteOnKind, isPlaying?: boolean, statusByte?: number) {
     if (!this.recording) return;
     const playing = isPlaying ?? this.readContext().isPlaying ?? true;
     if (this.recordOnlyWhilePlaying && !playing) return;
     if (kind === "cc4") this.counters.cc4Count += 1;
     else if (kind === "noteOff") this.counters.noteOffCount += 1;
-    else this.counters.otherMidiCount += 1;
+    else {
+      this.counters.otherMidiCount += 1;
+      if (statusByte !== undefined) {
+        this.otherMidiByStatusCode[statusByte & 0xff] += 1;
+      }
+    }
+  }
+
+  /**
+   * Track packet size and multi-message packet frequency (zero allocations).
+   * Only notifies subscribers on rare multi-message packets, never on 1-byte real-time streams.
+   */
+  recordMidiPacketMeta(byteLength: number, messageCount: number, isPlaying?: boolean) {
+    if (!this.recording) return;
+    const playing = isPlaying ?? this.readContext().isPlaying ?? true;
+    if (this.recordOnlyWhilePlaying && !playing) return;
+    if (byteLength > this.counters.maxPacketBytes) {
+      this.counters.maxPacketBytes = byteLength;
+    }
+    if (byteLength > 3 || messageCount > 1) {
+      this.counters.multiMessagePackets += 1;
+      this.notify();
+    }
   }
 
   /** Begin recording a raw input event (MIDI, keyboard, gamepad, or pointer). */
@@ -674,7 +711,7 @@ export class HitTraceRecorder {
         context: ctx,
         capacity: this.capacity,
         droppedCount: this.dropped,
-        counters: { ...this.counters },
+        counters: this.snapshotCounters(),
         byPiece,
         events,
       },
@@ -692,19 +729,24 @@ export class HitTraceRecorder {
    */
   formatSummaryText(maxHighlightEvents = 25): string {
     const ctx = this.readContext();
-    const c = this.counters;
+    const c = this.snapshotCounters();
     const events = this.getEvents();
     const byPiece = this.computeByPieceStats(events);
     const lags = events
       .filter((ev): ev is TraceInputEvent => ev.type === "INPUT" && ev.callbackLagMs != null)
       .map((ev) => ev.callbackLagMs as number);
+    const otherStatusEntries = Object.entries(c.otherMidiByStatus);
+    const otherStatusPart =
+      otherStatusEntries.length > 0
+        ? ` (${otherStatusEntries.map(([k, v]) => `${k}:${v}`).join(", ")})`
+        : "";
 
     const lines: string[] = [
       "=== DrumTrainner MIDI Trace ===",
       `Música: ${ctx.songTitle || "(sem música)"} | Modo: ${ctx.mode} | BPM: ${Math.round(ctx.bpm)} | Latência: ${ctx.outputLatencyMs} ms | Só tocando: ${this.recordOnlyWhilePlaying ? "ON" : "OFF"}`,
       `Filtros: crosstalk=${ctx.crosstalkEnabled ? "ON" : "OFF"} | minVel=${ctx.minVelocity} | debounce=${ctx.debounceMs} ms`,
       `Totais: inputs=${c.totalInputs} (passaram=${c.passedInputs}, ignoradosForaPlay=${c.skippedNotPlaying}) | bloqueados: minVel=${c.blockedMinVelocity}, crosstalk=${c.blockedCrosstalk}, debounce=${c.blockedDebounce}, unmapped=${c.blockedUnmapped}, disabled=${c.blockedDisabledPiece} | crosstalkBypass=${c.crosstalkBypassed}`,
-      `MIDI não-NoteOn: cc4(pedal)=${c.cc4Count}, noteOff=${c.noteOffCount}, outros=${c.otherMidiCount}`,
+      `MIDI não-NoteOn: cc4(pedal)=${c.cc4Count}, noteOff=${c.noteOffCount}, outros=${c.otherMidiCount}${otherStatusPart} | pacotesMulti=${c.multiMessagePackets}, maxBytes=${c.maxPacketBytes}`,
       `Julgamento: perfect=${c.verdictPerfect}, good=${c.verdictGood}, bad=${c.verdictBad}, extraMiss=${c.verdictMiss}, noMatch=${c.verdictNoMatch} | NOTE_MISSED=${c.notesMissed} | buffer=${events.length}/${this.capacity} (descartados=${this.dropped})`,
     ];
 
@@ -822,6 +864,18 @@ export class HitTraceRecorder {
     return { ...DEFAULT_CONTEXT, ...partial };
   }
 
+  private snapshotCounters(): HitTraceCounters {
+    const otherMidiByStatus: Record<string, number> = {};
+    for (let code = 0; code < 256; code++) {
+      const n = this.otherMidiByStatusCode[code];
+      if (n > 0) otherMidiByStatus[HEX_STATUS_LABELS[code]] = n;
+    }
+    return {
+      ...this.counters,
+      otherMidiByStatus,
+    };
+  }
+
   private buildSnapshot(): HitTraceSnapshot {
     return {
       enabled: this.enabled,
@@ -830,7 +884,7 @@ export class HitTraceRecorder {
       eventCount: this.count,
       droppedCount: this.dropped,
       capacity: this.capacity,
-      counters: { ...this.counters },
+      counters: this.snapshotCounters(),
       startedAtIso: this.startedAtIso,
     };
   }
