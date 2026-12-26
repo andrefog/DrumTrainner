@@ -26,6 +26,145 @@ export function shouldIgnoreMidiVelocity(velocity: number, minVelocity: number):
   return velocity < Math.max(0, Math.min(127, minVelocity));
 }
 
+/** Max callback scheduling lag (ms) safe to compensate in hit timing without trusting bogus epochs. */
+export const MAX_COMPENSABLE_CALLBACK_LAG_MS = 100;
+
+/**
+ * Clamp a measured Web MIDI callback lag (`performance.now() - event.timeStamp`) to the safe
+ * compensation range `(0, 100] ms`, returning `0` when negative, zero, NaN, or out of range.
+ */
+export function sanitizeCallbackLagMs(rawLagMs: number | null | undefined): number {
+  if (rawLagMs == null || !Number.isFinite(rawLagMs)) return 0;
+  return rawLagMs > 0 && rawLagMs <= MAX_COMPENSABLE_CALLBACK_LAG_MS ? rawLagMs : 0;
+}
+
+/**
+ * Zero-allocation MIDI 1.0 packet parser supporting multi-message `MIDIMessageEvent.data` buffers:
+ * - System Real-Time 1-byte messages (`0xF8..0xFF`: MIDI Clock, Active Sensing, etc.), even interleaved
+ * - Channel Voice 2-byte (`0xC0..0xDF`) and 3-byte (`0x80..0xBF`, `0xE0..0xEF`) messages
+ * - System Common (`0xF1..0xF7`) and SysEx (`0xF0..0xF7`)
+ * - Running Status inside the same packet
+ * Returns the total number of decoded MIDI messages.
+ */
+export function forEachMidiMessage(
+  data: Uint8Array,
+  onMessage: (status: number, d1: number, d2: number) => void,
+): number {
+  const len = data.length;
+  let i = 0;
+  let runningStatus = 0;
+  let count = 0;
+
+  while (i < len) {
+    const b = data[i];
+
+    // 1. System Real-Time (0xF8..0xFF): 1 byte, never alters runningStatus
+    if (b >= 0xf8) {
+      count += 1;
+      onMessage(b, 0, 0);
+      i += 1;
+      continue;
+    }
+
+    // 2. SysEx (0xF0 ... 0xF7): clears runningStatus, skips payload while preserving interleaved real-time
+    if (b === 0xf0) {
+      runningStatus = 0;
+      count += 1;
+      onMessage(0xf0, 0, 0);
+      i += 1;
+      while (i < len) {
+        const sb = data[i];
+        if (sb >= 0xf8) {
+          count += 1;
+          onMessage(sb, 0, 0);
+          i += 1;
+          continue;
+        }
+        if (sb === 0xf7) {
+          i += 1;
+          break;
+        }
+        if (sb >= 0x80) {
+          // Terminated implicitly by a new non-realtime status byte; leave `i` on it.
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    // 3. System Common (0xF1..0xF7): clears runningStatus
+    if (b >= 0xf1) {
+      runningStatus = 0;
+      const expectedData = b === 0xf2 ? 2 : b === 0xf1 || b === 0xf3 ? 1 : 0;
+      i += 1;
+      let d1 = 0;
+      let d2 = 0;
+      let read = 0;
+      while (read < expectedData && i < len) {
+        const nb = data[i];
+        if (nb >= 0xf8) {
+          count += 1;
+          onMessage(nb, 0, 0);
+          i += 1;
+          continue;
+        }
+        if (nb >= 0x80) break;
+        if (read === 0) d1 = nb;
+        else d2 = nb;
+        read += 1;
+        i += 1;
+      }
+      count += 1;
+      onMessage(b, d1, d2);
+      continue;
+    }
+
+    // 4. Channel Voice status (0x80..0xEF) or Running Status data byte (< 0x80)
+    let status: number;
+    let d1 = 0;
+    let d2 = 0;
+    let read = 0;
+    if (b >= 0x80) {
+      status = b;
+      runningStatus = b;
+      i += 1;
+    } else if (runningStatus >= 0x80 && runningStatus < 0xf0) {
+      status = runningStatus;
+      d1 = b;
+      read = 1;
+      i += 1;
+    } else {
+      // Stray data byte without running status
+      i += 1;
+      continue;
+    }
+
+    const cmd = status & 0xf0;
+    const expectedData = cmd === 0xc0 || cmd === 0xd0 ? 1 : 2;
+    while (read < expectedData && i < len) {
+      const nb = data[i];
+      if (nb >= 0xf8) {
+        count += 1;
+        onMessage(nb, 0, 0);
+        i += 1;
+        continue;
+      }
+      if (nb >= 0x80) break;
+      if (read === 0) d1 = nb;
+      else d2 = nb;
+      read += 1;
+      i += 1;
+    }
+    if (read === expectedData) {
+      count += 1;
+      onMessage(status, d1, d2);
+    }
+  }
+
+  return count;
+}
+
 export type InputListeners = {
   onMidiMonitor?: (text: string) => void;
   onMidiEvent?: (event: MidiMonitorEvent) => void;
@@ -54,7 +193,9 @@ export class InputHub {
   minVelocity = DEFAULT_MIN_VELOCITY;
   listeners: InputListeners = {};
   /** Optional modal/mode interceptor that receives debounced hits instead of HitJudge. */
-  private hitInterceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null = null;
+  private hitInterceptor:
+    | ((pieceId: PieceId, velocity: number, source: InputSource, callbackLagMs?: number) => void)
+    | null = null;
   /** Optional predicate for isolated modes (e.g. WaitMode) indicating whether a piece is expected right now. */
   private expectedPieceInterceptor: ((pieceId: PieceId) => boolean) | null = null;
   /** Optional predicate for isolated modes indicating whether playback is currently active. */
@@ -141,7 +282,9 @@ export class InputHub {
 
   /** Redirect debounced MIDI/keyboard/gamepad hits to an isolated mode (e.g. Wait Mode). */
   setHitInterceptor(
-    interceptor: ((pieceId: PieceId, velocity: number, source: InputSource) => void) | null,
+    interceptor:
+      | ((pieceId: PieceId, velocity: number, source: InputSource, callbackLagMs?: number) => void)
+      | null,
     expectedPieceCheck?: ((pieceId: PieceId) => boolean) | null,
     isPlayingCheck?: (() => boolean) | null,
   ) {
@@ -262,25 +405,42 @@ export class InputHub {
   private _onMidi(event: MIDIMessageEvent) {
     const data = event.data;
     const tracing = hitTrace.isRecording();
-    if (!data || data.length < 3) {
-      if (tracing) hitTrace.recordNonNoteOnMidi("other", this.isActivelyPlaying());
+    const isPlaying = tracing ? this.isActivelyPlaying() : false;
+    if (!data || data.length === 0) {
+      if (tracing) hitTrace.recordNonNoteOnMidi("other", isPlaying);
       return;
     }
-    const status = data[0];
-    const note = data[1];
-    const velocity = data[2];
-    const cmd = status & 0xf0;
-    if (cmd === 0x80 || (cmd === 0x90 && velocity === 0)) {
-      if (tracing) hitTrace.recordNonNoteOnMidi("noteOff", this.isActivelyPlaying());
-      return;
-    }
-    if (cmd !== 0x90) {
-      if (tracing) {
-        hitTrace.recordNonNoteOnMidi(cmd === 0xb0 && note === 4 ? "cc4" : "other", this.isActivelyPlaying());
-      }
-      return;
-    }
+    const rawTimeStamp =
+      typeof event.timeStamp === "number" && Number.isFinite(event.timeStamp) ? event.timeStamp : null;
 
+    const messageCount = forEachMidiMessage(data, (status, d1, d2) => {
+      const cmd = status & 0xf0;
+      if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
+        if (tracing) hitTrace.recordNonNoteOnMidi("noteOff", isPlaying, status);
+        return;
+      }
+      if (cmd !== 0x90) {
+        if (tracing) {
+          hitTrace.recordNonNoteOnMidi(cmd === 0xb0 && d1 === 4 ? "cc4" : "other", isPlaying, status);
+        }
+        return;
+      }
+      this._handleMidiNoteOn(status, d1, d2, rawTimeStamp, tracing, isPlaying);
+    });
+
+    if (tracing) {
+      hitTrace.recordMidiPacketMeta(data.length, messageCount, isPlaying);
+    }
+  }
+
+  private _handleMidiNoteOn(
+    status: number,
+    note: number,
+    velocity: number,
+    rawTimeStamp: number | null,
+    tracing: boolean,
+    isPlaying: boolean,
+  ) {
     if (this.learnPiece) {
       this.capture(this.learnPiece, { kind: "midi", note });
       return;
@@ -290,16 +450,11 @@ export class InputHub {
     const label = piece ? PIECES[piece].label : "sem peça";
     const now = this.nowMs();
     const channel = status & 0x0f;
-    const isPlaying = tracing ? this.isActivelyPlaying() : false;
-    const midiEventTimeStamp =
-      tracing && typeof event.timeStamp === "number" && Number.isFinite(event.timeStamp)
-        ? event.timeStamp
-        : null;
-    const callbackLagMs =
-      midiEventTimeStamp != null && Math.abs(now - midiEventTimeStamp) < 60_000
-        ? Math.round((now - midiEventTimeStamp) * 100) / 100
-        : null;
-    const audioSec = tracing && this.clock.ctx ? this.clock.effectiveNow() : null;
+    const rawLagMs =
+      rawTimeStamp != null && Math.abs(now - rawTimeStamp) < 60_000 ? now - rawTimeStamp : null;
+    const callbackLagMs = rawLagMs != null ? Math.round(rawLagMs * 100) / 100 : null;
+    const lagCompMs = sanitizeCallbackLagMs(rawLagMs);
+    const audioSec = tracing && this.clock.ctx ? this.clock.effectiveNow() - lagCompMs / 1000 : null;
     const effectiveBeat = tracing && this.clock.playing ? this.clock.effectiveBeat() : null;
 
     if (shouldIgnoreMidiVelocity(velocity, this.minVelocity)) {
@@ -307,7 +462,7 @@ export class InputHub {
       if (tracing) {
         hitTrace.recordInput({
           wallMs: now,
-          midiEventTimeStamp,
+          midiEventTimeStamp: rawTimeStamp,
           callbackLagMs,
           audioSec,
           effectiveBeat,
@@ -347,7 +502,7 @@ export class InputHub {
         if (tracing) {
           hitTrace.recordInput({
             wallMs: now,
-            midiEventTimeStamp,
+            midiEventTimeStamp: rawTimeStamp,
             callbackLagMs,
             audioSec,
             effectiveBeat,
@@ -397,7 +552,7 @@ export class InputHub {
       if (tracing) {
         hitTrace.recordInput({
           wallMs: now,
-          midiEventTimeStamp,
+          midiEventTimeStamp: rawTimeStamp,
           callbackLagMs,
           audioSec,
           effectiveBeat,
@@ -416,7 +571,7 @@ export class InputHub {
     if (tracing) {
       hitTrace.recordInput({
         wallMs: now,
-        midiEventTimeStamp,
+        midiEventTimeStamp: rawTimeStamp,
         callbackLagMs,
         audioSec,
         effectiveBeat,
@@ -432,7 +587,7 @@ export class InputHub {
         isPlaying,
       });
     }
-    this.emit(piece, velocity, "midi", true);
+    this.emit(piece, velocity, "midi", true, lagCompMs);
   }
 
   private _bindKeyboard() {
@@ -505,7 +660,13 @@ export class InputHub {
     return typeof performance !== "undefined" ? performance.now() : Date.now();
   }
 
-  emit(pieceId: PieceId, velocity: number, source: InputSource = "pointer", alreadyTraced = false) {
+  emit(
+    pieceId: PieceId,
+    velocity: number,
+    source: InputSource = "pointer",
+    alreadyTraced = false,
+    callbackLagMs = 0,
+  ) {
     const now = this.nowMs();
     const tracing = hitTrace.isRecording();
     if (tracing && !alreadyTraced) {
@@ -533,10 +694,10 @@ export class InputHub {
     }
     this._lastPieceAt[pieceId] = now;
     if (this.hitInterceptor) {
-      this.hitInterceptor(pieceId, velocity, source);
+      this.hitInterceptor(pieceId, velocity, source, callbackLagMs);
       return;
     }
     this.listeners.onPiece?.(pieceId);
-    this.judge.registerInput(pieceId, velocity, source);
+    this.judge.registerInput(pieceId, velocity, source, callbackLagMs);
   }
 }
