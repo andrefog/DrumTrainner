@@ -293,6 +293,7 @@ describe("ProfilePicker start screen cards — uniform start-menu appearance", (
       prefs: { ...defaultPrefs(theme.category === "kids" ? "kid" : "adult"), theme: theme.id },
       lessons: {},
       songs: {},
+      bestRuns: {},
       practiceDays: [],
       stickers: [],
       extraStageUnlocked: false,

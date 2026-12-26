@@ -15,6 +15,11 @@ import { downloadChart } from "../enchor/client";
 import { sngFileName, type DrumChartHit } from "../enchor/map";
 import { waitPassToSessionSummary } from "../engine/waitMode";
 import type { KitProfileId } from "../input/kitProfile";
+import {
+  bestRunKey,
+  isFullSongRunEligible,
+  type BestRunComparison,
+} from "../judge/bestRun";
 import { DEFAULT_JUDGE_DIFFICULTY, type JudgeDifficultyId } from "../judge/difficulty";
 import { hitWindowPresetForExperienceMode } from "../judge/hitWindows";
 import { COPY } from "../learn/copy";
@@ -769,29 +774,64 @@ export function Shell() {
     activePayloadRef.current = payload;
   }, [activeProfileId, experienceMode, player?.extraStageUnlocked, shelf, startTheme, trainer]);
 
-  // Unlock secret Extra Stage when active profile clears Final Boss with 100% Perfect
+  // Evaluate/save full-song BestRun (reading previousBest before persisting) and check Final Boss Extra Stage unlock
   const lastCheckedSummarySeqRef = useRef(0);
+  const [summaryBestRun, setSummaryBestRun] = useState<{
+    seq: number;
+    comparison: BestRunComparison;
+  } | null>(null);
   useEffect(() => {
     const summary = trainer.hud.summary;
     const seq = trainer.hud.summarySeq;
-    if (!player || !summary || seq === 0 || seq === lastCheckedSummarySeqRef.current) return;
+    if (!player || !summary || seq === 0 || isLearningActive || seq === lastCheckedSummarySeqRef.current) return;
     lastCheckedSummarySeqRef.current = seq;
-    if (currentSongEntry.id !== localChartSongId(FINAL_BOSS_ID)) return;
-    const expectedNotes = trainer.engine.loop.score?.notes.length;
-    if (!isPerfectFinalBossClear(summary, expectedNotes)) return;
-    const unlockedNow = profiles.store.unlockExtraStage(player.id);
-    if (unlockedNow) {
-      profiles.refresh();
-      shellToast.show(`⚡ 100% PERFEITO! EXTRA STAGE secreto desbloqueado: ${EXTRA_STAGE_TITLE}!`);
+
+    const activePieceSet = new Set(trainer.activePieces);
+    const scoreNotes = trainer.engine.loop.score?.notes ?? [];
+    const eligibleNoteCount = scoreNotes.filter((n) => activePieceSet.has(n.piece)).length;
+    const eligibleForRecord = isFullSongRunEligible({
+      summary,
+      hasManualSelection: mainSelectionRef.current != null,
+      hasLoopMarks: Boolean(trainer.loop.enabled || trainer.loop.aSec != null || trainer.loop.bSec != null),
+      eligibleNoteCount,
+    });
+    const recordKey = bestRunKey({
+      songId: currentSongEntry.id,
+      experienceMode,
+      judgeDifficulty,
+    });
+    const comparison = profiles.store.recordBestRun(player.id, recordKey, summary, {
+      eligibleForRecord,
+    });
+    setSummaryBestRun({ seq, comparison });
+    let shouldRefreshProfiles = comparison.didSave;
+
+    if (currentSongEntry.id === localChartSongId(FINAL_BOSS_ID)) {
+      const expectedNotes = trainer.engine.loop.score?.notes.length;
+      if (isPerfectFinalBossClear(summary, expectedNotes)) {
+        const unlockedNow = profiles.store.unlockExtraStage(player.id);
+        if (unlockedNow) {
+          shouldRefreshProfiles = true;
+          shellToast.show(`⚡ 100% PERFEITO! EXTRA STAGE secreto desbloqueado: ${EXTRA_STAGE_TITLE}!`);
+        }
+      }
     }
+    if (shouldRefreshProfiles) profiles.refresh();
   }, [
     currentSongEntry.id,
+    experienceMode,
+    isLearningActive,
+    judgeDifficulty,
     player,
     profiles,
     shellToast,
-    trainer.engine.loop.score?.notes.length,
+    trainer.activePieces,
+    trainer.engine.loop.score?.notes,
     trainer.hud.summary,
     trainer.hud.summarySeq,
+    trainer.loop.aSec,
+    trainer.loop.bSec,
+    trainer.loop.enabled,
   ]);
 
   const handleCloseSummary = useCallback(() => {
@@ -1248,6 +1288,10 @@ export function Shell() {
           <Modal title="Resumo da música" className="is-summary-modal" onClose={handleCloseSummary}>
             <SummaryModal
               summary={trainer.openSummary}
+              experienceMode={experienceMode}
+              comparison={
+                summaryBestRun?.seq === trainer.hud.summarySeq ? summaryBestRun.comparison : null
+              }
               mascotId={activeSessionMascot}
               showMascot={showSideMascot}
               onClose={handleCloseSummary}

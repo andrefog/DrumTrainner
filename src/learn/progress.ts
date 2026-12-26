@@ -8,6 +8,14 @@ import {
   type LessonRunRecord,
 } from "../engine/consistency";
 import type { SessionSummary } from "../judge/scoring";
+import {
+  cloneBestRun,
+  evaluateBestRun,
+  sanitizeBestRunsMap,
+  summaryToBestRun,
+  type BestRun,
+  type BestRunComparison,
+} from "../judge/bestRun";
 import { defaultPrefs, parsePrefs, sanitizeAvatar, type ProfileKind, type ProfilePrefs } from "../profiles/prefs";
 import {
   defaultThemeForExperienceMode,
@@ -70,6 +78,8 @@ export type PlayerProfile = {
   lessons: Record<string, LessonProgress>;
   /** Stars per chart identity, then per section id. */
   songs: Record<string, Record<string, LessonProgress>>;
+  /** Best full-song run snapshots keyed by `bestRunKey({ songId, experienceMode, judgeDifficulty })`. */
+  bestRuns: Record<string, BestRun>;
   practiceDays: string[];
   stickers: string[];
   /** Unlocked exclusively by achieving a 100% Perfect clear on the Final Boss. */
@@ -224,6 +234,7 @@ export class ProgressStore {
       prefs,
       lessons: {},
       songs: {},
+      bestRuns: {},
       practiceDays: [],
       stickers: [],
       extraStageUnlocked: false,
@@ -291,6 +302,38 @@ export class ProgressStore {
     player.extraStageUnlocked = true;
     this.persist();
     return true;
+  }
+
+  /** Read the saved best full-song run for a profile and scoped song/mode/difficulty key. */
+  getBestRun(playerId: string, key: string): BestRun | null {
+    const player = this.state.players.find((item) => item.id === playerId);
+    const saved = player?.bestRuns[key];
+    return saved ? cloneBestRun(saved) : null;
+  }
+
+  /**
+   * Evaluate a finished song run against the previously saved best run (reading `previousBest`
+   * strictly BEFORE persisting) and update `player.bestRuns[key]` only when eligible and improved.
+   */
+  recordBestRun(
+    playerId: string,
+    key: string,
+    summary: SessionSummary,
+    options?: { eligibleForRecord?: boolean },
+  ): BestRunComparison {
+    const current = summaryToBestRun(summary, this.now().getTime());
+    const player = this.state.players.find((item) => item.id === playerId);
+    const previousBest = player?.bestRuns[key] ? cloneBestRun(player.bestRuns[key]) : null;
+    const eligible = options?.eligibleForRecord ?? true;
+    const comparison = evaluateBestRun(current, previousBest, eligible);
+    if (player && comparison.didSave && comparison.savedBest) {
+      player.bestRuns = {
+        ...player.bestRuns,
+        [key]: cloneBestRun(comparison.savedBest),
+      };
+      this.persist();
+    }
+    return comparison;
   }
 
   patchAppearance(
@@ -625,6 +668,9 @@ function clonePlayer(player: PlayerProfile): PlayerProfile {
         Object.fromEntries(Object.entries(book).map(([id, progress]) => [id, cloneProgress(progress)])),
       ]),
     ),
+    bestRuns: Object.fromEntries(
+      Object.entries(player.bestRuns ?? {}).map(([key, run]) => [key, cloneBestRun(run)]),
+    ),
     practiceDays: [...player.practiceDays],
     stickers: [...player.stickers],
   };
@@ -702,6 +748,7 @@ function sanitizePlayer(value: unknown): PlayerProfile | null {
     prefs,
     lessons,
     songs: sanitizeSongs(value.songs, migrated.experienceMode),
+    bestRuns: sanitizeBestRunsMap(value.bestRuns),
     practiceDays: Array.isArray(value.practiceDays) ? value.practiceDays.filter((day): day is string => typeof day === "string" && isDay(day)) : [],
     stickers: Array.isArray(value.stickers) ? [...new Set(value.stickers.filter((id): id is string => typeof id === "string" && id.length > 0))] : [],
     extraStageUnlocked: value.extraStageUnlocked === true,
