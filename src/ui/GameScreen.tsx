@@ -3,11 +3,17 @@ import { useWakeLock } from "../hooks/useWakeLock";
 import { extractWaitPassage, type WaitPassage } from "../engine/waitPassage";
 import { beatForSheetBar, loopSpanForBars, shouldDisableLoopOnSeek } from "../notation/sheetSeek";
 import {
+  IDLE_TWO_TAP_MARK,
+  toggleTwoTapMark,
+  type TwoTapMarkState,
+} from "../notation/sheetSelection";
+import {
   AUTO_STICKING_TOAST_MESSAGE,
   hasExplicitSticking,
   resolveScoreSticking,
   shouldTriggerAutoStickingToast,
 } from "../notation/sticking";
+import { drumActiveMeasureRange, formatTrainButtonMeta } from "../train/drumActiveMeasureRange";
 import { clearLoop } from "../train/loop";
 import { togglePiece } from "../train/pieces";
 import { KIT_PROFILES, detectKitProfile, enableExtraPiece, initialPieces, type KitProfileId } from "../input/kitProfile";
@@ -43,7 +49,7 @@ import { PieceFooter } from "./PieceFooter";
 import { PerspectiveMascotHud, PlayOverlay } from "./PlayOverlay";
 import { PlayTopBar } from "./PlayTopBar";
 import type { AudioOutputProfileId } from "../audio/outputLatency";
-import { PagedStaffIcon, RollingStaffIcon, StaffPanelIcon } from "./toolIcons";
+import { CloseIcon, PagedStaffIcon, RangeBracketIcon, RollingStaffIcon, StaffPanelIcon } from "./toolIcons";
 import { SeparationProgressBalloon } from "./SeparationProgressBalloon";
 import { SheetView } from "./SheetView";
 import { ToastMessage } from "./ToastMessage";
@@ -167,6 +173,10 @@ export function GameScreen({
     mascotEnabled: showSideMascot && trainer.mode === "rockband" && !hud.countIn,
   });
   const [bars, setBars] = useState<{ key: string; start: number; end: number } | null>(null);
+  const [markModeState, setMarkModeState] = useState<{ key: string; state: TwoTapMarkState }>({
+    key: "",
+    state: IDLE_TWO_TAP_MARK,
+  });
   const [localWaitPassage, setLocalWaitPassage] = useState<WaitPassage | null>(null);
   const isWaitControlled = controlledWaitPassage !== undefined;
   const waitPassage = isWaitControlled ? controlledWaitPassage : localWaitPassage;
@@ -182,6 +192,21 @@ export function GameScreen({
   const highwayMode = useRef<VisualMode>(trainer.mode === "staff" ? "rockband" : trainer.mode);
   const songKey = trainer.chart ? `${trainer.chart.artist ?? ""}|${trainer.chart.title}` : trainer.presetId;
   const activeSelection = bars?.key === songKey ? bars : null;
+  const markMode: TwoTapMarkState =
+    markModeState.key === songKey ? markModeState.state : IDLE_TWO_TAP_MARK;
+  const handleMarkModeChange = useCallback(
+    (next: TwoTapMarkState) => {
+      setMarkModeState({ key: songKey, state: next });
+    },
+    [songKey],
+  );
+  const handleClearSelection = useCallback(() => {
+    const { trainer: t } = latestRef.current;
+    setBars(null);
+    setMarkModeState({ key: songKey, state: IDLE_TWO_TAP_MARK });
+    t.applyLoop(clearLoop());
+    t.setLoopError("");
+  }, [songKey]);
   useEffect(() => {
     onSelectionChange?.(activeSelection ? { start: activeSelection.start, end: activeSelection.end } : null);
   }, [activeSelection, onSelectionChange]);
@@ -451,20 +476,56 @@ export function GameScreen({
     setExplicitSticking((prev) => !prev);
   }, [handsAuto, toast]);
 
-  const canTrainSelection = activeSelection != null;
+  // Compute full-song drum-active measure span from ALL chart drum notes (independent of muted dock pieces).
+  const drumActiveRange = useMemo(() => {
+    if (!rawScore) return null;
+    return drumActiveMeasureRange({
+      notes: rawScore.notes,
+      timeSignature: rawScore.timeSignature,
+      timeSignatures: trainer.chart?.timeSignatures,
+      resolution: trainer.chart?.resolution,
+      scoreBeatsPerBar: rawScore.timeSignature[0],
+    });
+  }, [rawScore, trainer.chart?.resolution, trainer.chart?.timeSignatures]);
+
+  const trainMeta = useMemo(
+    () =>
+      formatTrainButtonMeta({
+        selection: activeSelection ? { start: activeSelection.start, end: activeSelection.end } : null,
+        drumActiveRange,
+      }),
+    [activeSelection, drumActiveRange],
+  );
 
   const handleOpenWaitMode = useCallback(() => {
     const score = engine.loop.score;
-    if (!score || !activeSelection) return;
+    if (!score) return;
+    let startBar: number;
+    let endBar: number;
+    let startBeat: number;
+    let endBeat: number;
+
+    if (activeSelection) {
+      startBar = Math.min(activeSelection.start, activeSelection.end);
+      endBar = Math.max(activeSelection.start, activeSelection.end);
+      startBeat = startBar * beats;
+      endBeat = (endBar + 1) * beats;
+    } else if (drumActiveRange) {
+      startBeat = drumActiveRange.startBeat;
+      endBeat = drumActiveRange.endBeat;
+      startBar = Math.max(0, Math.floor(startBeat / Math.max(1, beats) + 1e-6));
+      endBar = Math.max(startBar, Math.ceil((endBeat - 1e-6) / Math.max(1, beats)) - 1);
+    } else {
+      return;
+    }
+
     const { trainer: t } = latestRef.current;
     engine.clock.pause();
-    const startBar = Math.min(activeSelection.start, activeSelection.end);
-    const endBar = Math.max(activeSelection.start, activeSelection.end);
-    const beatDur = engine.clock.beatDuration(startBar * beats);
+    const beatDur = engine.clock.beatDuration(startBeat);
     const baseBpm = beatDur > 0 ? 60 / beatDur : hasAudio ? songBpm : t.bpm;
     const effectiveBpm = Math.round(baseBpm * (hasAudio ? t.speed : 1));
-    const startSec = Math.max(0, engine.clock.audioTimeForBeat(startBar * beats));
-    const endSec = Math.max(startSec + 0.1, engine.clock.audioTimeForBeat((endBar + 1) * beats));
+    const startSec = Math.max(0, engine.clock.audioTimeForBeat(startBeat));
+    const endSec = Math.max(startSec + 0.1, engine.clock.audioTimeForBeat(endBeat));
     const songAudioSpan = hasAudio
       ? { startSec, endSec, baseBpm: Math.max(30, baseBpm) }
       : null;
@@ -481,7 +542,7 @@ export function GameScreen({
     } else {
       setLocalWaitPassage(nextPassage);
     }
-  }, [activeSelection, beats, engine, hasAudio, isWaitControlled, onOpenWaitPassage, songBpm, title]);
+  }, [activeSelection, beats, drumActiveRange, engine, hasAudio, isWaitControlled, onOpenWaitPassage, songBpm, title]);
 
   const [pendingScope, setPendingScope] = useState<{
     startBar: number;
@@ -806,8 +867,43 @@ export function GameScreen({
           ) : null}
         </section>
         <section className={`sheet-pane${sheetInBottom ? " is-bottom" : ""}`} aria-label="Partitura">
-          {sheetInBottom && (onSheetDock || onBottomSheetFlow) ? (
+          {sheetInBottom ? (
             <div className="sheet-bottom-dock-controls" role="group" aria-label="Controles da partitura inferior">
+              <button
+                type="button"
+                className={`sheet-mark-btn${markMode.active ? " is-active" : ""}`}
+                aria-pressed={markMode.active}
+                aria-label={markMode.active ? "Cancelar marcação de trecho" : "Marcar trecho (2 toques)"}
+                title={markMode.active ? "Cancelar marcação de trecho" : "Marcar trecho (2 toques)"}
+                onClick={() => handleMarkModeChange(toggleTwoTapMark(markMode))}
+              >
+                <RangeBracketIcon />
+                <span>Marcar</span>
+              </button>
+              {activeSelection ? (
+                <button
+                  type="button"
+                  className="sheet-clear-sel-btn"
+                  aria-label="Limpar seleção"
+                  title="Limpar seleção"
+                  onClick={handleClearSelection}
+                >
+                  <CloseIcon />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="sheet-train-btn"
+                disabled={trainMeta.disabled}
+                aria-label={trainMeta.tooltip}
+                title={trainMeta.tooltip}
+                onClick={handleOpenWaitMode}
+              >
+                <span>Treinar</span>
+                {trainMeta.rangeLabel && !trainMeta.disabled ? (
+                  <span className="sheet-train-range">{trainMeta.rangeLabel}</span>
+                ) : null}
+              </button>
               {onBottomSheetFlow ? (
                 <button
                   type="button"
@@ -856,8 +952,13 @@ export function GameScreen({
             showSticking={handsActive}
             useUniversalStickingNotation={useUniversalStickingNotation}
             leftHanded={leftHanded}
-            canTrain={canTrainSelection}
+            trainDisabled={trainMeta.disabled}
+            trainTooltip={trainMeta.tooltip}
+            trainRangeLabel={trainMeta.rangeLabel}
             onTrain={handleOpenWaitMode}
+            onClearSelection={handleClearSelection}
+            markMode={markMode}
+            onMarkModeChange={handleMarkModeChange}
             onEditInStudio={canForkCopy && (onEditInStudio || onForkCopy) ? handleTopBarForkCopy : undefined}
             onDockBottom={onSheetDock && trainer.mode !== "staff" ? () => onSheetDock("bottom") : undefined}
             leanBottom={sheetInBottom}

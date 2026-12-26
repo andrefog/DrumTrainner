@@ -35,6 +35,7 @@ import {
 import { ThemeBackdrop } from "../../theme/ThemeBackdrop";
 import { getThemeById, type ExperienceMode, type ThemeId } from "../../theme/themes";
 import type { Hand, PieceId } from "../../types/score";
+import { useAudioSession } from "../AudioSessionContext";
 import { resolveMascotForSession, type MascotChoice } from "../mascot/mood";
 import { useMascotMood } from "../mascot/useMascotMood";
 import { WaitDualRollingStage, type WaitDualRollingHandle } from "./WaitDualRollingStage";
@@ -127,6 +128,7 @@ export function WaitModeScreen({
   const [startMode, setStartModeState] = useState<PracticeStartMode>(() =>
     readPracticeStartMode(browserPrefs),
   );
+  const audioSession = useAudioSession();
 
   const [wait] = useState(
     () =>
@@ -425,7 +427,7 @@ export function WaitModeScreen({
     return ctx.currentTime;
   }, [engine.clock]);
 
-  const handleStartChallenge = useCallback(async () => {
+  const startChallengeNow = useCallback(async () => {
     const t = await ensureAudioRunning();
     if (t == null) return;
     const lat = latencySec();
@@ -435,17 +437,17 @@ export function WaitModeScreen({
     publishSnap();
   }, [ensureAudioRunning, latencySec, publishSnap, wait]);
 
-  const handleTogglePlay = useCallback(async () => {
-    if (
-      wait.status === "playing" ||
-      wait.status === "waiting" ||
-      wait.status === "counting_in" ||
-      wait.status === "armed"
-    ) {
-      wait.pause();
-      publishSnap();
+  const handleStartChallenge = useCallback(() => {
+    if (audioSession) {
+      audioSession.runWithSessionSync(wait.bpm, () => {
+        void startChallengeNow();
+      });
       return;
     }
+    void startChallengeNow();
+  }, [audioSession, startChallengeNow, wait.bpm]);
+
+  const startOrResumePlayNow = useCallback(async () => {
     const t = await ensureAudioRunning();
     if (t == null) return;
     const lat = latencySec();
@@ -458,6 +460,26 @@ export function WaitModeScreen({
     }
     publishSnap();
   }, [ensureAudioRunning, latencySec, publishSnap, wait]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (
+      wait.status === "playing" ||
+      wait.status === "waiting" ||
+      wait.status === "counting_in" ||
+      wait.status === "armed"
+    ) {
+      wait.pause();
+      publishSnap();
+      return;
+    }
+    if (audioSession) {
+      audioSession.runWithSessionSync(wait.bpm, () => {
+        void startOrResumePlayNow();
+      });
+      return;
+    }
+    void startOrResumePlayNow();
+  }, [audioSession, publishSnap, startOrResumePlayNow, wait]);
 
   const handleRestart = useCallback(() => {
     const wasRunning =
@@ -726,6 +748,11 @@ export function WaitModeScreen({
         onStartMode={handleStartMode}
         onNoteStyle={onNoteStyle}
         onEditInStudio={onEditInStudio}
+        onPauseForResync={() => {
+          wait.pause();
+          stopSongAudio();
+          publishSnap();
+        }}
       />
 
       {/* Compact Mini-Game HUD strip (P1) */}

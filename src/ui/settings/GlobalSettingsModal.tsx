@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatBuildStamp } from "../../buildInfo";
 import type { MidiDevice, MidiMonitorEvent } from "../../input/InputHub";
 import type { MidiStatus } from "../../input/midiMap";
 import type {
@@ -160,6 +161,9 @@ export function GlobalSettingsModal({
         </div>
 
         <footer className="gset-footer">
+          <span className="gset-build-stamp" data-build-stamp title="Versão e commit em execução neste aparelho">
+            {formatBuildStamp()}
+          </span>
           <button type="button" className="gset-btn is-accent" onClick={onClose}>
             Concluir
           </button>

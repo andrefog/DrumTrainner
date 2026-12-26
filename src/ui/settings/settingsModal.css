@@ -1025,3 +1025,23 @@
   font-size: 0.78rem;
   opacity: 0.85;
 }
+
+.gset-footer {
+  justify-content: space-between;
+}
+
+.settings-build-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, rgba(148, 163, 184, 0.2));
+}
+
+.gset-build-stamp {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  opacity: 0.65;
+  letter-spacing: 0.02em;
+}

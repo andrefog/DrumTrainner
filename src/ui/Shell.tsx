@@ -82,6 +82,7 @@ import {
   type NavigationStack,
 } from "./navigationStack";
 import { AppMenu } from "./AppMenu";
+import { AudioSessionProvider, type AudioSessionContextValue } from "./AudioSessionContext";
 import { MappingDialog } from "./MappingDialog";
 import { Modal } from "./Modal";
 import { ProfilePicker } from "./ProfilePicker";
@@ -636,7 +637,7 @@ export function Shell() {
   }, [global, sessionSync, shellToast]);
 
   const handleOpenResync = useCallback(
-    (songBpm: number) => {
+    (songBpm = 100) => {
       if (trainer.engine.clock.playing && !trainer.engine.clock.paused) {
         trainer.engine.clock.pause();
       }
@@ -659,6 +660,23 @@ export function Shell() {
       proceed();
     },
     [global.settings.audio.outputProfile, global.settings.audio.sessionSyncOnFirstPlay, sessionSync],
+  );
+
+  const audioSessionValue = useMemo<AudioSessionContextValue>(
+    () => ({
+      outputProfile: activeOutputProfile,
+      outputLatencyMs: effectiveOutputLatencyMs,
+      toggleOutputProfile: handleToggleOutputProfile,
+      openResync: handleOpenResync,
+      runWithSessionSync: handlePlayWithSessionSync,
+    }),
+    [
+      activeOutputProfile,
+      effectiveOutputLatencyMs,
+      handleOpenResync,
+      handlePlayWithSessionSync,
+      handleToggleOutputProfile,
+    ],
   );
 
   const handleSessionSyncComplete = useCallback(
@@ -819,6 +837,7 @@ export function Shell() {
 
   return (
     <ThemeProvider theme={theme} experienceMode={experienceMode}>
+      <AudioSessionProvider value={audioSessionValue}>
       <ThemeBackdrop theme={themeDef} variant="gameplay" quiet={playing} fixed />
       <SeasonalLayer id={festivity} subtle={subtle || playing} still={playing} />
       <div
@@ -1356,6 +1375,7 @@ export function Shell() {
       </div>
       <ToastMessage message={shellToast.message} theme={theme} onDismiss={shellToast.dismiss} />
       <span hidden data-map-rev={mapRev} />
+      </AudioSessionProvider>
     </ThemeProvider>
   );
 }
