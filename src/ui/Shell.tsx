@@ -194,6 +194,10 @@ export function Shell() {
   const mainSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const [activeSessionMascot, setActiveSessionMascot] = useState<PlayMascotId>("liz");
   const judgeDifficulty: JudgeDifficultyId = player?.prefs.judgeDifficulty ?? DEFAULT_JUDGE_DIFFICULTY;
+  const bandFollowDrummer = player?.prefs.bandFollowDrummer ?? false;
+  useEffect(() => {
+    trainer.engine.setBandFollowDrummer(bandFollowDrummer);
+  }, [trainer.engine, bandFollowDrummer]);
   const playing = trainer.hud.playing;
   useEffect(() => {
     trainer.engine.setVisualOptions({
@@ -1196,6 +1200,7 @@ export function Shell() {
             leftHanded={player.prefs.leftHanded}
             autoStickingDefault={player.prefs.autoStickingDefault}
             showGrooveCard={player.prefs.showGrooveCard}
+            bandFollowDrummer={player.prefs.bandFollowDrummer}
             bindingBook={trainer.engine.input.bindings.book}
             globalSettings={global.settings}
             midiDevices={trainer.hud.midiDevices}
@@ -1259,6 +1264,7 @@ export function Shell() {
             onLeftHanded={(on) => save({ leftHanded: on })}
             onAutoStickingDefault={(on) => save({ autoStickingDefault: on })}
             onShowGrooveCard={(on) => save({ showGrooveCard: on })}
+            onBandFollowDrummer={(on) => save({ bandFollowDrummer: on })}
             onBindKeyboardKey={handleBindKeyboardKey}
             onResetBindings={handleResetBindings}
             onOpenPadMapping={() => {

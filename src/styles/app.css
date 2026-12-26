@@ -1558,6 +1558,35 @@ html, body, #root {
   gap: 6px;
 }
 .play-overlay.is-spread .judgment-pop { position: absolute; left: 50%; top: 18%; z-index: 4; }
+.band-follower-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  color: var(--dt-text, #f8fafc);
+  background: var(--dt-surface-elevated, rgba(15, 23, 42, 0.86));
+  border: 1px solid var(--dt-border, rgba(255, 255, 255, 0.18));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.band-follower-pill.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .band-follower-pill {
+    transition: none;
+  }
+}
 .play-overlay.is-spread.has-mascot .combo-card {
   max-width: 9.5rem;
   margin-left: 0;

@@ -118,6 +118,14 @@ export function PlayOverlay({
         {feedback.offset ? <span className="hit-offset">{feedback.offset}</span> : null}
         {feedback.word ? <span className="hit-word">{feedback.word}</span> : null}
       </div>
+      <div
+        className={`band-follower-pill${hud.playing && hud.bandFollower?.active ? " is-visible" : ""}`}
+        data-band-follower={hud.bandFollower?.active ? "active" : "idle"}
+        role="status"
+        aria-live="polite"
+      >
+        {hud.playing && hud.bandFollower?.active ? hud.bandFollower.label : ""}
+      </div>
     </div>
   );
 }
